@@ -11,17 +11,7 @@ import { useERPStore, DEPARTMENTS } from "@/lib/erp-store";
 import { useActiveTenant } from "@/lib/tenant-context";
 import { useAuth } from "@/components/nexa/AuthContext";
 import { hrCalendarFetch, useSignedInERPUser } from "@/lib/hr-calendar-client";
-import { Plus, Copy, CheckCircle2, Clock, Users } from "lucide-react";
-
-const CATEGORIES = [
-  { value: "company_event", label: "Company Event" },
-  { value: "staff_welfare", label: "Staff Welfare" },
-  { value: "employee_engagement", label: "Employee Engagement" },
-  { value: "public_holiday", label: "Public Holiday" },
-  { value: "staff_recognition", label: "Staff Recognition" },
-  { value: "hr_announcement", label: "HR Announcement" },
-  { value: "other", label: "Other HR Activity" },
-];
+import { Plus, Copy, CheckCircle2, Clock, Users, Tag, Sliders, Trash2 } from "lucide-react";
 
 export default function HrCalendarAdminPage() {
   const { user: authUser } = useAuth();
@@ -33,7 +23,11 @@ export default function HrCalendarAdminPage() {
   const [year, setYear] = useState<number>(now.getFullYear());
   const [month, setMonth] = useState<number>(now.getMonth());
   const [calMode, setCalMode] = useState<"month" | "annual">("month");
+  const [showConfig, setShowConfig] = useState(false);
+
   const [events, setEvents] = useState<any[]>([]);
+  const [categories, setCategories] = useState<any[]>([]);
+  const [tags, setTags] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
   const [feedback, setFeedback] = useState<{ type: "ok" | "err"; msg: string } | null>(null);
 
@@ -45,11 +39,18 @@ export default function HrCalendarAdminPage() {
   const [startTime, setStartTime] = useState("09:00");
   const [endTime, setEndTime] = useState("17:00");
   const [category, setCategory] = useState("company_event");
+  const [selectedTags, setSelectedTags] = useState<string[]>([]);
   const [visibility, setVisibility] = useState("company_wide");
   const [targetDepartment, setTargetDepartment] = useState("");
   const [recurrence, setRecurrence] = useState("none");
   const [reminderDaysBefore, setReminderDaysBefore] = useState(1);
   const [status, setStatus] = useState("published");
+
+  // Config form state
+  const [newCatLabel, setNewCatLabel] = useState("");
+  const [newCatColor, setNewCatColor] = useState("#2563EB");
+  const [newTagName, setNewTagName] = useState("");
+  const [newTagColor, setNewTagColor] = useState("#7C3AED");
 
   const loadEvents = useCallback(async () => {
     setLoading(true);
@@ -59,6 +60,11 @@ export default function HrCalendarAdminPage() {
         actor,
       });
       setEvents(res.events || []);
+      setCategories(res.categories || []);
+      setTags(res.tags || []);
+      if (res.categories?.length && !res.categories.some((c: any) => c.key === category)) {
+        setCategory(res.categories[0].key);
+      }
     } catch (err: any) {
       setFeedback({ type: "err", msg: err.message });
     } finally {
@@ -76,7 +82,8 @@ export default function HrCalendarAdminPage() {
     setDescription("");
     setStartDate(`${year}-${String(month + 1).padStart(2, "0")}-15`);
     setEndDate(`${year}-${String(month + 1).padStart(2, "0")}-15`);
-    setCategory("company_event");
+    setCategory(categories[0]?.key || "company_event");
+    setSelectedTags([]);
     setVisibility("company_wide");
     setTargetDepartment("");
     setRecurrence("none");
@@ -97,6 +104,7 @@ export default function HrCalendarAdminPage() {
         startTime,
         endTime,
         category,
+        tags: selectedTags,
         visibility,
         targetDepartment: visibility === "department" ? targetDepartment : "",
         recurrence,
@@ -112,6 +120,55 @@ export default function HrCalendarAdminPage() {
       });
       setFeedback({ type: "ok", msg: editingId ? "Calendar event updated." : "Calendar event created." });
       resetForm();
+      await loadEvents();
+    } catch (err: any) {
+      setFeedback({ type: "err", msg: err.message });
+    }
+  };
+
+  const handleSaveCategory = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setFeedback(null);
+    try {
+      await hrCalendarFetch("/api/erp/hr-calendar/events/config", {
+        method: "POST",
+        tenantSlug: activeTenant?.slug,
+        actor,
+        body: { action: "save_category", label: newCatLabel, color: newCatColor },
+      });
+      setNewCatLabel("");
+      setFeedback({ type: "ok", msg: "Event category saved." });
+      await loadEvents();
+    } catch (err: any) {
+      setFeedback({ type: "err", msg: err.message });
+    }
+  };
+
+  const handleSaveTag = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setFeedback(null);
+    try {
+      await hrCalendarFetch("/api/erp/hr-calendar/events/config", {
+        method: "POST",
+        tenantSlug: activeTenant?.slug,
+        actor,
+        body: { action: "save_tag", name: newTagName, color: newTagColor },
+      });
+      setNewTagName("");
+      setFeedback({ type: "ok", msg: "Event tag saved." });
+      await loadEvents();
+    } catch (err: any) {
+      setFeedback({ type: "err", msg: err.message });
+    }
+  };
+
+  const handleDeleteConfig = async (type: "category" | "tag", id: string) => {
+    try {
+      await hrCalendarFetch(`/api/erp/hr-calendar/events/config?type=${type}&id=${encodeURIComponent(id)}`, {
+        method: "DELETE",
+        tenantSlug: activeTenant?.slug,
+        actor,
+      });
       await loadEvents();
     } catch (err: any) {
       setFeedback({ type: "err", msg: err.message });
@@ -172,6 +229,7 @@ export default function HrCalendarAdminPage() {
     setStartTime(ev.startTime || "09:00");
     setEndTime(ev.endTime || "17:00");
     setCategory(ev.category || "company_event");
+    setSelectedTags(Array.isArray(ev.tags) ? ev.tags : []);
     setVisibility(ev.visibility || "company_wide");
     setTargetDepartment(ev.targetDepartment || "");
     setRecurrence(ev.recurrence || "none");
@@ -179,12 +237,21 @@ export default function HrCalendarAdminPage() {
     setStatus(ev.status || "published");
   };
 
+  const toggleTag = (name: string) => {
+    setSelectedTags((prev) =>
+      prev.includes(name) ? prev.filter((t) => t !== name) : [...prev, name]
+    );
+  };
+
   return (
     <BusinessShell
       title="HR Calendar & Annual Programme"
-      subtitle="Plan, schedule, and publish company-wide HR events, public holidays, and departmental activities."
+      subtitle="Plan, schedule, and publish company-wide HR events, categories, colour-coded tags, and public holidays."
       action={
         <div className="flex flex-wrap items-center gap-2">
+          <NexaButton variant={showConfig ? "primary" : "outline"} size="sm" onClick={() => setShowConfig(!showConfig)}>
+            <Sliders className="w-3.5 h-3.5 mr-1.5" /> Categories &amp; Tags
+          </NexaButton>
           <NexaButton variant="outline" size="sm" onClick={handleClonePreviousYear}>
             <Copy className="w-3.5 h-3.5 mr-1.5" /> Clone {year - 1}
           </NexaButton>
@@ -203,6 +270,62 @@ export default function HrCalendarAdminPage() {
           }`}
         >
           {feedback.msg}
+        </div>
+      )}
+
+      {showConfig && (
+        <div className="grid grid-cols-1 md:grid-cols-2 gap-4 mb-6">
+          <NexaCard className="p-4 space-y-3">
+            <h3 className="text-sm font-bold flex items-center gap-2">
+              <Sliders className="w-4 h-4 text-blue-600" /> Configurable Event Categories
+            </h3>
+            <form onSubmit={handleSaveCategory} className="flex items-center gap-2">
+              <NexaInput value={newCatLabel} onChange={(e) => setNewCatLabel(e.target.value)} placeholder="New category label..." required />
+              <input type="color" value={newCatColor} onChange={(e) => setNewCatColor(e.target.value)} className="w-10 h-9 rounded border border-[var(--nexa-border)] cursor-pointer" />
+              <NexaButton type="submit" size="sm" variant="primary">Add</NexaButton>
+            </form>
+            <div className="flex flex-wrap gap-2">
+              {categories.map((c) => (
+                <div
+                  key={c.id}
+                  style={{ borderColor: c.color, backgroundColor: `${c.color}15` }}
+                  className="px-2.5 py-1 rounded-full border text-xs font-semibold flex items-center gap-1.5"
+                >
+                  <span style={{ backgroundColor: c.color }} className="w-2.5 h-2.5 rounded-full inline-block" />
+                  <span>{c.label}</span>
+                  <button type="button" onClick={() => handleDeleteConfig("category", c.id)} className="text-slate-500 hover:text-rose-600">
+                    <Trash2 className="w-3 h-3" />
+                  </button>
+                </div>
+              ))}
+            </div>
+          </NexaCard>
+
+          <NexaCard className="p-4 space-y-3">
+            <h3 className="text-sm font-bold flex items-center gap-2">
+              <Tag className="w-4 h-4 text-purple-600" /> Configurable Colour-Coded Tags
+            </h3>
+            <form onSubmit={handleSaveTag} className="flex items-center gap-2">
+              <NexaInput value={newTagName} onChange={(e) => setNewTagName(e.target.value)} placeholder="New tag name..." required />
+              <input type="color" value={newTagColor} onChange={(e) => setNewTagColor(e.target.value)} className="w-10 h-9 rounded border border-[var(--nexa-border)] cursor-pointer" />
+              <NexaButton type="submit" size="sm" variant="primary">Add</NexaButton>
+            </form>
+            <div className="flex flex-wrap gap-2">
+              {tags.map((t) => (
+                <div
+                  key={t.id}
+                  style={{ borderColor: t.color, backgroundColor: `${t.color}15` }}
+                  className="px-2.5 py-1 rounded-full border text-xs font-semibold flex items-center gap-1.5"
+                >
+                  <span style={{ backgroundColor: t.color }} className="w-2.5 h-2.5 rounded-full inline-block" />
+                  <span>{t.name}</span>
+                  <button type="button" onClick={() => handleDeleteConfig("tag", t.id)} className="text-slate-500 hover:text-rose-600">
+                    <Trash2 className="w-3 h-3" />
+                  </button>
+                </div>
+              ))}
+            </div>
+          </NexaCard>
         </div>
       )}
 
@@ -246,8 +369,8 @@ export default function HrCalendarAdminPage() {
                   onChange={(e) => setCategory(e.target.value)}
                   className="w-full rounded-lg border border-[var(--nexa-border)] bg-[var(--nexa-bg-surface)] px-2.5 py-2 text-sm"
                 >
-                  {CATEGORIES.map((c) => (
-                    <option key={c.value} value={c.value}>{c.label}</option>
+                  {categories.map((c) => (
+                    <option key={c.key} value={c.key}>{c.label}</option>
                   ))}
                 </select>
               </div>
@@ -265,6 +388,31 @@ export default function HrCalendarAdminPage() {
                 </select>
               </div>
             </div>
+            {tags.length > 0 && (
+              <div>
+                <label className="text-xs font-semibold block mb-1">Tags</label>
+                <div className="flex flex-wrap gap-1.5">
+                  {tags.map((t) => {
+                    const active = selectedTags.includes(t.name);
+                    return (
+                      <button
+                        key={t.id}
+                        type="button"
+                        onClick={() => toggleTag(t.name)}
+                        style={{
+                          backgroundColor: active ? t.color : `${t.color}15`,
+                          color: active ? "#ffffff" : t.color,
+                          borderColor: t.color,
+                        }}
+                        className="px-2 py-0.5 rounded-full border text-[11px] font-bold transition-colors"
+                      >
+                        {t.name}
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+            )}
             {visibility === "department" && (
               <div>
                 <label className="text-xs font-semibold block mb-1">Target Department</label>
@@ -347,7 +495,7 @@ export default function HrCalendarAdminPage() {
 
           <NexaCard className="divide-y divide-[var(--nexa-border)]">
             <div className="px-4 py-3 flex items-center justify-between">
-              <h4 className="text-sm font-bold">Upcoming & Planned Events ({events.length})</h4>
+              <h4 className="text-sm font-bold">Upcoming &amp; Planned Events ({events.length})</h4>
               {loading && <span className="text-xs text-[var(--nexa-text-secondary)]">Syncing...</span>}
             </div>
             {events.length === 0 ? (
@@ -358,10 +506,24 @@ export default function HrCalendarAdminPage() {
               events.map((ev) => (
                 <div key={ev.id} className="p-3.5 flex items-center justify-between gap-4">
                   <div>
-                    <div className="flex items-center gap-2">
+                    <div className="flex flex-wrap items-center gap-2">
                       <span className="font-bold text-sm">{ev.title}</span>
                       <NexaBadge variant={ev.status === "published" ? "success" : "warning"}>{ev.status}</NexaBadge>
-                      <NexaBadge variant="info">{ev.category.replace(/_/g, " ")}</NexaBadge>
+                      <span
+                        style={{ backgroundColor: `${ev.categoryColor || "#2563EB"}1A`, color: ev.categoryColor || "#2563EB", borderColor: `${ev.categoryColor || "#2563EB"}40` }}
+                        className="px-2 py-0.5 rounded-full text-[11px] font-bold border"
+                      >
+                        {ev.categoryLabel || ev.category}
+                      </span>
+                      {(ev.resolvedTags || []).map((t: any) => (
+                        <span
+                          key={t.name}
+                          style={{ backgroundColor: `${t.color}20`, color: t.color, borderColor: `${t.color}40` }}
+                          className="px-2 py-0.5 rounded-full text-[10px] font-bold border"
+                        >
+                          {t.name}
+                        </span>
+                      ))}
                     </div>
                     <div className="text-xs text-[var(--nexa-text-secondary)] mt-1 flex items-center gap-3">
                       <span className="flex items-center gap-1"><Clock className="w-3 h-3" /> {ev.startDate} → {ev.endDate}</span>

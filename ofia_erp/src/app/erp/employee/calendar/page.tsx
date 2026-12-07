@@ -77,10 +77,28 @@ export default function EmployeeCalendarPage() {
               {events.map((ev) => (
                 <div key={ev.id} className="p-3 rounded-lg border border-[var(--nexa-border)] bg-[var(--nexa-bg-surface)] space-y-1.5">
                   <div className="flex items-center justify-between gap-2">
-                    <NexaBadge variant="info">{ev.category.replace(/_/g, " ")}</NexaBadge>
+                    <span
+                      style={{ backgroundColor: `${ev.categoryColor || "#2563EB"}1A`, color: ev.categoryColor || "#2563EB", borderColor: `${ev.categoryColor || "#2563EB"}40` }}
+                      className="px-2 py-0.5 rounded-full text-[11px] font-bold border"
+                    >
+                      {ev.categoryLabel || ev.category.replace(/_/g, " ")}
+                    </span>
                     <span className="text-xs font-mono text-[var(--nexa-text-secondary)]">{ev.startDate}</span>
                   </div>
                   <div className="font-bold text-sm">{ev.title}</div>
+                  {ev.resolvedTags && ev.resolvedTags.length > 0 && (
+                    <div className="flex flex-wrap gap-1">
+                      {ev.resolvedTags.map((t: any) => (
+                        <span
+                          key={t.name}
+                          style={{ backgroundColor: `${t.color}20`, color: t.color, borderColor: `${t.color}40` }}
+                          className="px-2 py-0.5 rounded-full text-[10px] font-bold border"
+                        >
+                          {t.name}
+                        </span>
+                      ))}
+                    </div>
+                  )}
                   {ev.description && <p className="text-xs text-[var(--nexa-text-secondary)]">{ev.description}</p>}
                   <div className="text-[11px] text-[var(--nexa-text-secondary)] flex items-center gap-3">
                     <span className="flex items-center gap-1"><Clock className="w-3 h-3" /> {ev.startDate} → {ev.endDate}</span>

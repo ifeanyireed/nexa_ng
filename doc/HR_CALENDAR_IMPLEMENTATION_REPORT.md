@@ -47,3 +47,23 @@ Implemented idempotently in [`ofia_erp/src/lib/hr-calendar-db.ts`](file:///Volum
   - Leave policies (`7` seeded) and cron `dryRun` (`200`).
 - **Pending Owner-Led Browser & Production Verification**:
   - Interactive browser testing locally and on production deployment (after `dev` deployment).
+
+---
+
+## 6. Leave Duration, Entitlement Balances & Unpaid Leave Extensions (2026-12-07)
+- **Maximum Consecutive Leave Days & Working-Day Engine (`hr-calendar-db.ts`, `leave/route.ts`)**:
+  - Added `countWorkingDays` (excludes Sat/Sun and published `public_holiday` events in `hr_calendar_events`).
+  - Added `max_consecutive_days` (default `5` working days) and `exempt_from_max_duration` (enabled for `maternity` & `paternity` by default) to `hr_leave_policies`, plus `blackout_months` (default `[1, 12]` Jan & Dec) and `is_paid_category`.
+- **Authoritative Leave Balance Engine & Entitlement Matrix (`computeEmployeeLeaveBalances`, `/api/erp/hr-calendar/leave/entitlements`)**:
+  - Added `hr_entitlement_groups` and `hr_employee_entitlements` (group assignment, `%` adjustment, fixed-day override).
+  - Balances (`entitledDays`, `usedDays`, `pendingDays`, `remainingBalance`, `availableBalance`, `unpaidUsedDays`) are computed authoritatively from entitlement groups + `hr_leave_requests`, automatically excluding rejected/cancelled/unpaid applications.
+- **Excess Leave & Unpaid Leave Classification**:
+  - Employees with insufficient paid balance receive a `409` explanation with `canSubmitAsExcess: true` and can submit (`confirmExcessRequest: true`) without being forced into Unpaid Leave.
+  - HR can explicitly classify excess requests as `unpaid` (`action: "classify_unpaid"`) with justification and employee notification; unpaid leave never deducts from paid entitlement.
+- **Frontend Updates**:
+  - Updated [`/erp/hr/leave`](file:///Volumes/ReedBreedCC/ofia_ng/ofia_erp/src/app/erp/hr/leave/page.tsx) (Approve as Unpaid, Policy Blackout Months & Max-Duration Exemption, Entitlement Matrix tab), [`/erp/employee/leave`](file:///Volumes/ReedBreedCC/ofia_ng/ofia_erp/src/app/erp/employee/leave/page.tsx) (working-day preview, full balance breakdown, Excess Leave submission), and added [`EmployeeEntitlementCard`](file:///Volumes/ReedBreedCC/ofia_ng/ofia_erp/src/components/erp/EmployeeEntitlementCard.tsx) to `/erp/employee/profile`.
+- **Verified `curl` Results (`localhost:3002`, tenant `neweratransports`)**:
+  - 5 working days → `201`; 6 working days (excl. Sat/Sun) → `400` (`maxDurationExceeded: true`).
+  - Maternity leave (21 calendar / 15 working days) → `201` (exempt).
+  - December blackout month → `409` conflict.
+  - Fixed-day override (`2` days) → 2d pending (`available: 0`) → excess 1d blocked (`409`) → `confirmExcessRequest: true` (`201`) → HR `classify_unpaid` (`200`) → cancel 2d (`200`).

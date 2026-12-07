@@ -38,6 +38,19 @@ export async function GET(request: NextRequest) {
       ORDER BY start_date ASC, start_time ASC;
     `;
 
+    const catRows = await sql`
+      SELECT id, key, label, color FROM hr_calendar_categories
+      WHERE LOWER(tenant_slug) = ${tenantSlug} AND is_active = TRUE
+      ORDER BY label ASC;
+    `;
+    const tagRows = await sql`
+      SELECT id, name, color FROM hr_calendar_tags
+      WHERE LOWER(tenant_slug) = ${tenantSlug} AND is_active = TRUE
+      ORDER BY name ASC;
+    `;
+    const catMap = new Map<string, any>(catRows.map((c: any) => [c.key, c]));
+    const tagMap = new Map<string, any>(tagRows.map((t: any) => [t.name.toLowerCase(), t]));
+
     const hrAdmin = isHrOrAdmin(actor.role) || actor.role === "md";
     const events = rows
       .filter((ev: any) => {
@@ -54,32 +67,45 @@ export async function GET(request: NextRequest) {
         }
         return false;
       })
-      .map((ev: any) => ({
-        id: ev.id,
-        title: ev.title,
-        description: ev.description,
-        startDate: toIsoDateString(ev.start_date),
-        endDate: toIsoDateString(ev.end_date),
-        startTime: ev.start_time || "",
-        endTime: ev.end_time || "",
-        category: ev.category,
-        targetDepartment: ev.target_department || "",
-        assignedEmployeeIds: Array.isArray(ev.assigned_employee_ids) ? ev.assigned_employee_ids : [],
-        visibility: ev.visibility,
-        recurrence: ev.recurrence,
-        reminderDaysBefore: Number(ev.reminder_days_before ?? 1),
-        status: ev.status,
-        planYear: Number(ev.plan_year),
-        templateSourceYear: ev.template_source_year,
-        createdBy: ev.created_by,
-        createdByName: ev.created_by_name,
-        createdAt: ev.created_at,
-      }));
+      .map((ev: any) => {
+        const rawTags: string[] = Array.isArray(ev.tags) ? ev.tags : [];
+        const catInfo = catMap.get(ev.category);
+        return {
+          id: ev.id,
+          title: ev.title,
+          description: ev.description,
+          startDate: toIsoDateString(ev.start_date),
+          endDate: toIsoDateString(ev.end_date),
+          startTime: ev.start_time || "",
+          endTime: ev.end_time || "",
+          category: ev.category,
+          categoryLabel: catInfo?.label || ev.category,
+          categoryColor: catInfo?.color || "#2563EB",
+          tags: rawTags,
+          resolvedTags: rawTags.map((tName) => {
+            const found = tagMap.get(String(tName).toLowerCase());
+            return { name: tName, color: found?.color || "#7C3AED" };
+          }),
+          targetDepartment: ev.target_department || "",
+          assignedEmployeeIds: Array.isArray(ev.assigned_employee_ids) ? ev.assigned_employee_ids : [],
+          visibility: ev.visibility,
+          recurrence: ev.recurrence,
+          reminderDaysBefore: Number(ev.reminder_days_before ?? 1),
+          status: ev.status,
+          planYear: Number(ev.plan_year),
+          templateSourceYear: ev.template_source_year,
+          createdBy: ev.created_by,
+          createdByName: ev.created_by_name,
+          createdAt: ev.created_at,
+        };
+      });
 
     return NextResponse.json({
       success: true,
       year,
       canManage: isHrOrAdmin(actor.role),
+      categories: catRows,
+      tags: tagRows,
       events,
     });
   } catch (err: any) {
@@ -176,19 +202,20 @@ export async function POST(request: NextRequest) {
     const planYear = Number(body.planYear || startDate.slice(0, 4));
     const id = `HCE-${Date.now()}-${Math.random().toString(36).slice(2, 6).toUpperCase()}`;
     const assignedIds = Array.isArray(body.assignedEmployeeIds) ? body.assignedEmployeeIds : [];
+    const tags = Array.isArray(body.tags) ? body.tags.map(String) : [];
     const status = body.status === "draft" ? "draft" : "published";
 
     await sql`
       INSERT INTO hr_calendar_events (
         id, tenant_slug, title, description, start_date, end_date, start_time, end_time,
         category, target_department, assigned_employee_ids, visibility, recurrence,
-        reminder_days_before, status, plan_year, created_by, created_by_name
+        reminder_days_before, status, plan_year, tags, created_by, created_by_name
       ) VALUES (
         ${id}, ${tenantSlug}, ${title}, ${body.description || ""}, ${startDate}, ${endDate},
         ${body.startTime || ""}, ${body.endTime || ""}, ${body.category || "company_event"},
         ${body.targetDepartment || ""}, ${JSON.stringify(assignedIds)}::jsonb,
         ${body.visibility || "company_wide"}, ${body.recurrence || "none"},
-        ${Number(body.reminderDaysBefore ?? 1)}, ${status}, ${planYear},
+        ${Number(body.reminderDaysBefore ?? 1)}, ${status}, ${planYear}, ${JSON.stringify(tags)}::jsonb,
         ${actor.id}, ${actor.name}
       );
     `;
@@ -213,6 +240,7 @@ export async function POST(request: NextRequest) {
         reminderDaysBefore: Number(body.reminderDaysBefore ?? 1),
         status,
         planYear,
+        tags,
       },
     }, { status: 201 });
   } catch (err: any) {
@@ -268,6 +296,7 @@ export async function PATCH(request: NextRequest) {
           reminder_days_before = ${Number(body.reminderDaysBefore ?? cur.reminder_days_before ?? 1)},
           status = ${body.status ?? cur.status},
           plan_year = ${Number(startDate.slice(0, 4))},
+          tags = ${JSON.stringify(body.tags ?? cur.tags ?? [])}::jsonb,
           updated_at = CURRENT_TIMESTAMP
       WHERE id = ${id} AND LOWER(tenant_slug) = ${tenantSlug};
     `;

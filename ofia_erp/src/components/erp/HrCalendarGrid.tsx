@@ -16,6 +16,10 @@ export interface CalendarGridEvent {
   startDate: string;
   endDate: string;
   category?: string;
+  categoryLabel?: string;
+  categoryColor?: string;
+  tags?: string[];
+  resolvedTags?: { name: string; color: string }[];
   status?: string;
   visibility?: string;
   description?: string;
@@ -211,16 +215,28 @@ export function HrCalendarGrid({
                       <div
                         key={ev.id}
                         onClick={(e) => e.stopPropagation()}
-                        className={`px-1.5 py-0.5 rounded text-[11px] font-medium flex items-center justify-between gap-1 ${
-                          ev.status === "draft"
-                            ? "bg-amber-100 text-amber-900 border border-amber-200"
-                            : ev.category === "public_holiday"
-                            ? "bg-emerald-100 text-emerald-900 border border-emerald-200"
-                            : "bg-blue-100 text-blue-900 border border-blue-200"
-                        }`}
+                        style={{
+                          borderLeft: `3px solid ${ev.categoryColor || "#2563EB"}`,
+                          backgroundColor: ev.status === "draft" ? "#FEF3C7" : `${ev.categoryColor || "#2563EB"}18`,
+                        }}
+                        className="px-1.5 py-0.5 rounded text-[11px] font-medium flex items-center justify-between gap-1 text-slate-900"
                         title={ev.title}
                       >
-                        <span className="truncate">{ev.title}</span>
+                        <span className="truncate flex items-center gap-1">
+                          {ev.resolvedTags && ev.resolvedTags.length > 0 && (
+                            <span className="inline-flex items-center gap-0.5 shrink-0">
+                              {ev.resolvedTags.slice(0, 3).map((t) => (
+                                <span
+                                  key={t.name}
+                                  style={{ backgroundColor: t.color }}
+                                  className="w-1.5 h-1.5 rounded-full inline-block"
+                                  title={t.name}
+                                />
+                              ))}
+                            </span>
+                          )}
+                          <span className="truncate">{ev.title}</span>
+                        </span>
                         {canManage && (
                           <span className="flex items-center gap-0.5 shrink-0">
                             {onEditEvent && (

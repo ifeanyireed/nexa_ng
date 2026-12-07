@@ -1,6 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
 import { getTenantSql } from "@/lib/tenant-db-resolver";
-import { getValidatedTenantSlug } from "@/lib/crm-tenant";
 import {
   ensureHrCalendarTables,
   resolveHrActor,
@@ -9,15 +8,20 @@ import {
   dispatchHrNotification,
   requireStrictTenantSlug,
   toIsoDateString,
+  countWorkingDays,
+  computeEmployeeLeaveBalances,
 } from "@/lib/hr-calendar-db";
 
 export const dynamic = "force-dynamic";
 
-function countInclusiveDays(start: string, end: string): number {
-  const s = new Date(`${start}T00:00:00Z`).getTime();
-  const e = new Date(`${end}T00:00:00Z`).getTime();
-  if (isNaN(s) || isNaN(e) || e < s) return 0;
-  return Math.floor((e - s) / 86400000) + 1;
+function getMonthsInRange(startDate: string, endDate: string): number[] {
+  const s = new Date(`${startDate}T00:00:00Z`);
+  const e = new Date(`${endDate}T00:00:00Z`);
+  const months = new Set<number>();
+  for (let d = new Date(s); d <= e; d.setUTCDate(d.getUTCDate() + 1)) {
+    months.add(d.getUTCMonth() + 1);
+  }
+  return Array.from(months);
 }
 
 export async function GET(request: NextRequest) {
@@ -34,28 +38,19 @@ export async function GET(request: NextRequest) {
     const role = actor.role.toLowerCase();
     const isFullViewer = isHrOrAdmin(role) || role === "md";
     const isManager = role === "manager";
-    const year = new Date().getUTCFullYear();
+    const year = Number(new URL(request.url).searchParams.get("year") || new Date().getUTCFullYear());
 
-    // Fetch policies & ensure actor's balances exist for current year
+    const { entitlementSummary, balances } = await computeEmployeeLeaveBalances(
+      sql,
+      tenantSlug,
+      actor.id,
+      year
+    );
+
     const policies = await sql`
-      SELECT * FROM hr_leave_policies WHERE LOWER(tenant_slug) = ${tenantSlug} AND is_active = TRUE;
+      SELECT * FROM hr_leave_policies WHERE LOWER(tenant_slug) = ${tenantSlug} AND is_active = TRUE ORDER BY display_name ASC;
     `;
 
-    for (const p of policies) {
-      const balId = `LBAL-${tenantSlug}-${actor.id}-${p.leave_type}-${year}`;
-      await sql`
-        INSERT INTO hr_leave_balances (id, tenant_slug, employee_id, leave_type, leave_year, entitled_days, used_days, pending_days)
-        VALUES (${balId}, ${tenantSlug}, ${actor.id}, ${p.leave_type}, ${year}, ${Number(p.annual_entitlement_days)}, 0, 0)
-        ON CONFLICT (id) DO NOTHING;
-      `;
-    }
-
-    const balances = await sql`
-      SELECT * FROM hr_leave_balances
-      WHERE LOWER(tenant_slug) = ${tenantSlug} AND employee_id = ${actor.id} AND leave_year = ${year};
-    `;
-
-    // Fetch leave requests scoped by role
     let requestRows: any[] = [];
     if (isFullViewer) {
       requestRows = await sql`
@@ -73,7 +68,6 @@ export async function GET(request: NextRequest) {
         ORDER BY created_at DESC;
       `;
     } else {
-      // Ordinary employees see ONLY their own leave requests
       requestRows = await sql`
         SELECT * FROM hr_leave_requests
         WHERE LOWER(tenant_slug) = ${tenantSlug} AND employee_id = ${actor.id}
@@ -81,8 +75,7 @@ export async function GET(request: NextRequest) {
       `;
     }
 
-    const reqIds = requestRows.map((r: any) => r.id);
-    const approvalRows = reqIds.length > 0
+    const approvalRows = requestRows.length > 0
       ? await sql`
           SELECT * FROM hr_leave_approvals
           WHERE LOWER(tenant_slug) = ${tenantSlug}
@@ -115,8 +108,8 @@ export async function GET(request: NextRequest) {
       managerId: r.manager_id,
       managerName: r.manager_name,
       leaveType: r.leave_type,
-      startDate: String(r.start_date).slice(0, 10),
-      endDate: String(r.end_date).slice(0, 10),
+      startDate: toIsoDateString(r.start_date),
+      endDate: toIsoDateString(r.end_date),
       daysCount: Number(r.days_count),
       reason: r.reason,
       documentUrl: r.document_url || "",
@@ -125,11 +118,15 @@ export async function GET(request: NextRequest) {
       policyEvaluation: r.policy_evaluation || {},
       hasPolicyConflict: Boolean(r.has_policy_conflict),
       hrOverrideJustification: r.hr_override_justification || "",
+      isExcessRequest: Boolean(r.is_excess_request),
+      leaveClassification: r.leave_classification || "paid",
+      hrClassificationNotes: r.hr_classification_notes || "",
+      hrClassifiedBy: r.hr_classified_by || "",
+      hrClassifiedAt: r.hr_classified_at || null,
       approvals: approvalsByReq.get(r.id) || [],
       createdAt: r.created_at,
     }));
 
-    // Restricted Leave Calendar: ONLY final approved leaves, scoped by role
     const leaveCalendar = requests
       .filter((r: any) => r.status === "approved")
       .map((r: any) => ({
@@ -138,6 +135,7 @@ export async function GET(request: NextRequest) {
         employeeName: r.employeeName,
         department: r.department,
         leaveType: r.leaveType,
+        leaveClassification: r.leaveClassification,
         startDate: r.startDate,
         endDate: r.endDate,
         daysCount: r.daysCount,
@@ -146,16 +144,10 @@ export async function GET(request: NextRequest) {
     return NextResponse.json({
       success: true,
       visibilityScope: isFullViewer ? "all" : isManager ? "team" : "self",
+      entitlementSummary,
       requests,
       leaveCalendar,
-      balances: balances.map((b: any) => ({
-        leaveType: b.leave_type,
-        leaveYear: Number(b.leave_year),
-        entitledDays: Number(b.entitled_days),
-        usedDays: Number(b.used_days),
-        pendingDays: Number(b.pending_days),
-        remainingDays: Math.max(0, Number(b.entitled_days) - Number(b.used_days) - Number(b.pending_days)),
-      })),
+      balances,
       policies,
     });
   } catch (err: any) {
@@ -183,9 +175,18 @@ export async function POST(request: NextRequest) {
     if (!startDate || !endDate || !reason) {
       return NextResponse.json({ success: false, error: "startDate, endDate, and reason are required" }, { status: 400 });
     }
-    const daysCount = countInclusiveDays(startDate, endDate);
-    if (daysCount <= 0) {
+    if (endDate < startDate) {
       return NextResponse.json({ success: false, error: "endDate must be on or after startDate" }, { status: 400 });
+    }
+
+    // 1. Working-day calculation (excludes weekends & tenant public holidays)
+    const dayCalc = await countWorkingDays(sql, tenantSlug, startDate, endDate);
+    const daysCount = dayCalc.workingDays;
+    if (daysCount <= 0) {
+      return NextResponse.json(
+        { success: false, error: "Selected date range contains 0 working days (weekends/public holidays only)" },
+        { status: 400 }
+      );
     }
 
     const leaveYear = Number(startDate.slice(0, 4));
@@ -197,25 +198,26 @@ export async function POST(request: NextRequest) {
       return NextResponse.json({ success: false, error: `Supporting document is required for ${policy.display_name}` }, { status: 400 });
     }
 
-    // Ensure & check balance
-    const balId = `LBAL-${tenantSlug}-${actor.id}-${leaveType}-${leaveYear}`;
-    const entitled = policy ? Number(policy.annual_entitlement_days) : 15;
-    await sql`
-      INSERT INTO hr_leave_balances (id, tenant_slug, employee_id, leave_type, leave_year, entitled_days, used_days, pending_days)
-      VALUES (${balId}, ${tenantSlug}, ${actor.id}, ${leaveType}, ${leaveYear}, ${entitled}, 0, 0)
-      ON CONFLICT (id) DO NOTHING;
-    `;
-    const balRows = await sql`SELECT * FROM hr_leave_balances WHERE id = ${balId} LIMIT 1;`;
-    const bal = balRows?.[0];
-    const remaining = bal ? Number(bal.entitled_days) - Number(bal.used_days) - Number(bal.pending_days) : entitled;
-    if (daysCount > remaining) {
+    const overrideJustification = (body.hrOverrideJustification || "").trim();
+    const hrCanOverride = isHrOrAdmin(actor.role) && Boolean(overrideJustification);
+
+    // 2. Maximum Consecutive Leave Days check (default 5 working days unless exempt)
+    const maxConsec = policy ? Number(policy.max_consecutive_days ?? 5) : 5;
+    const isExempt = Boolean(policy?.exempt_from_max_duration);
+    if (!isExempt && daysCount > maxConsec && !hrCanOverride) {
       return NextResponse.json(
-        { success: false, error: `Insufficient leave balance: requested ${daysCount} days, remaining ${remaining} days` },
+        {
+          success: false,
+          maxDurationExceeded: true,
+          requestedWorkingDays: daysCount,
+          maxConsecutiveDays: maxConsec,
+          error: `Maximum consecutive leave duration is ${maxConsec} working days per application (you requested ${daysCount} working days). Please split into separate applications.`,
+        },
         { status: 400 }
       );
     }
 
-    // Check employee overlapping leave
+    // 3. Employee overlapping leave check
     const empOverlap = await sql`
       SELECT id FROM hr_leave_requests
       WHERE LOWER(tenant_slug) = ${tenantSlug}
@@ -229,9 +231,35 @@ export async function POST(request: NextRequest) {
       return NextResponse.json({ success: false, error: "You already have an overlapping leave application in this date range" }, { status: 409 });
     }
 
-    // Availability Intelligence (distinguishes Monthly Dept Quota vs Concurrent Absence Limit)
+    // 4. Authoritative Balance Check & Excess Leave Workflow
+    const { balances } = await computeEmployeeLeaveBalances(sql, tenantSlug, actor.id, leaveYear);
+    const catBal = balances.find((b: any) => b.leaveType === leaveType);
+    const availableBalance = catBal ? Number(catBal.availableBalance) : 0;
+    const isPaidCategory = policy ? policy.is_paid_category !== false : leaveType !== "unpaid";
+
+    let isExcessRequest = false;
+    let leaveClassification = isPaidCategory ? "paid" : "unpaid";
+
+    if (isPaidCategory && daysCount > availableBalance) {
+      if (!body.confirmExcessRequest) {
+        return NextResponse.json(
+          {
+            success: false,
+            insufficientBalance: true,
+            canSubmitAsExcess: true,
+            availableBalance,
+            requestedDays: daysCount,
+            error: `Insufficient ${policy?.display_name || leaveType} balance: available ${availableBalance} working day(s), requested ${daysCount} working day(s). You may submit this as an Excess Leave Request for HR review (HR can approve as Unpaid Leave or reject).`,
+          },
+          { status: 409 }
+        );
+      }
+      isExcessRequest = true;
+      leaveClassification = "pending_hr_classification";
+    }
+
+    // 5. Availability Intelligence & Blackout Months
     const dept = (body.department || actor.department || "General").trim();
-    const monthPrefix = startDate.slice(0, 7); // YYYY-MM
 
     const deptUsersRows = await sql`
       SELECT COUNT(*)::int AS cnt FROM "User"
@@ -239,15 +267,6 @@ export async function POST(request: NextRequest) {
         AND LOWER(department) = ${dept.toLowerCase()};
     `;
     const deptSize = Math.max(1, Number(deptUsersRows?.[0]?.cnt || 1));
-
-    const monthlyRows = await sql`
-      SELECT COUNT(*)::int AS cnt FROM hr_leave_requests
-      WHERE LOWER(tenant_slug) = ${tenantSlug}
-        AND LOWER(department) = ${dept.toLowerCase()}
-        AND status NOT IN ('rejected', 'cancelled')
-        AND TO_CHAR(start_date, 'YYYY-MM') = ${monthPrefix};
-    `;
-    const monthlyDeptCount = Number(monthlyRows?.[0]?.cnt || 0);
 
     const concurrentRows = await sql`
       SELECT COUNT(*)::int AS cnt FROM hr_leave_requests
@@ -259,20 +278,28 @@ export async function POST(request: NextRequest) {
     `;
     const concurrentCount = Number(concurrentRows?.[0]?.cnt || 0);
 
-    const monthlyQuota = policy ? Number(policy.monthly_dept_quota) : 3;
-    const concurrentLimit = policy ? Number(policy.concurrent_absence_limit) : 2;
+    const concurrentLimit = policy ? Number(policy.concurrent_absence_limit ?? 1) : 1;
     const minStaffPct = policy ? Number(policy.min_staffing_percent) : 70;
     const projectedStaffPct = Math.round(((deptSize - (concurrentCount + 1)) / deptSize) * 100);
 
     const conflicts: string[] = [];
-    if (monthlyDeptCount >= monthlyQuota) {
-      conflicts.push(`Monthly departmental leave quota reached (${monthlyDeptCount}/${monthlyQuota} in ${monthPrefix})`);
-    }
     if (concurrentCount >= concurrentLimit) {
-      conflicts.push(`Concurrent absence limit reached (${concurrentCount}/${concurrentLimit} overlapping in ${dept})`);
+      conflicts.push(`Max concurrent staff on leave limit reached (${concurrentCount}/${concurrentLimit} overlapping in ${dept})`);
     }
     if (deptSize > 1 && projectedStaffPct < minStaffPct) {
       conflicts.push(`Projected staffing (${projectedStaffPct}%) falls below minimum ${minStaffPct}%`);
+    }
+
+    const globalRows = await sql`
+      SELECT blackout_months FROM hr_leave_global_settings WHERE LOWER(tenant_slug) = ${tenantSlug} LIMIT 1;
+    `;
+    const blackoutMonths: number[] = Array.isArray(globalRows?.[0]?.blackout_months)
+      ? globalRows[0].blackout_months.map(Number)
+      : [1, 12];
+    const reqMonths = getMonthsInRange(startDate, endDate);
+    const hitBlackout = reqMonths.filter((m) => blackoutMonths.includes(m));
+    if (hitBlackout.length > 0 && !body.allowBlackoutOverride) {
+      conflicts.push(`Requested dates fall within restricted blackout month(s): ${hitBlackout.join(", ")}`);
     }
 
     const restrictedPeriods: any[] = Array.isArray(policy?.restricted_periods) ? policy.restricted_periods : [];
@@ -288,17 +315,17 @@ export async function POST(request: NextRequest) {
     }
 
     const hasConflict = conflicts.length > 0;
-    const overrideJustification = (body.hrOverrideJustification || "").trim();
-
-    if (hasConflict && !(isHrOrAdmin(actor.role) && overrideJustification)) {
+    if (hasConflict && !hrCanOverride) {
       return NextResponse.json(
         {
           success: false,
           conflict: true,
           conflicts,
           evaluation: {
-            monthlyDeptCount,
-            monthlyQuota,
+            workingDays: daysCount,
+            calendarDays: dayCalc.calendarDays,
+            excludedWeekends: dayCalc.excludedWeekends,
+            excludedHolidays: dayCalc.excludedHolidays,
             concurrentCount,
             concurrentLimit,
             projectedStaffPct,
@@ -312,8 +339,10 @@ export async function POST(request: NextRequest) {
 
     const id = `LVR-${Date.now()}-${Math.random().toString(36).slice(2, 6).toUpperCase()}`;
     const evaluation = {
-      monthlyDeptCount,
-      monthlyQuota,
+      workingDays: daysCount,
+      calendarDays: dayCalc.calendarDays,
+      excludedWeekends: dayCalc.excludedWeekends,
+      excludedHolidays: dayCalc.excludedHolidays,
       concurrentCount,
       concurrentLimit,
       projectedStaffPct,
@@ -327,36 +356,47 @@ export async function POST(request: NextRequest) {
         id, tenant_slug, employee_id, employee_name, employee_email, department,
         manager_id, manager_name, leave_type, start_date, end_date, days_count,
         reason, document_url, status, current_stage, policy_evaluation,
-        has_policy_conflict, hr_override_justification
+        has_policy_conflict, hr_override_justification, is_excess_request, leave_classification
       ) VALUES (
         ${id}, ${tenantSlug}, ${actor.id}, ${actor.name}, ${actor.email}, ${dept},
         ${actor.managerId || ""}, ${actor.managerName || ""}, ${leaveType},
         ${startDate}::date, ${endDate}::date, ${daysCount},
         ${reason}, ${body.documentUrl || ""}, 'pending_line_manager', 'line_manager',
-        ${JSON.stringify(evaluation)}::jsonb, ${hasConflict}, ${overrideJustification}
+        ${JSON.stringify(evaluation)}::jsonb, ${hasConflict}, ${overrideJustification},
+        ${isExcessRequest}, ${leaveClassification}
       );
     `;
 
-    // Reserve pending days
-    await sql`
-      UPDATE hr_leave_balances SET pending_days = pending_days + ${daysCount}, updated_at = CURRENT_TIMESTAMP
-      WHERE id = ${balId};
-    `;
+    await recordHrAuditLog(
+      sql,
+      tenantSlug,
+      actor,
+      isExcessRequest ? "HR_EXCESS_LEAVE_SUBMITTED" : "HR_LEAVE_SUBMITTED",
+      "hr_leave_requests",
+      id,
+      `Submitted ${daysCount} working day(s) ${leaveType} (${startDate} to ${endDate})${isExcessRequest ? " [EXCESS - PENDING HR CLASSIFICATION]" : ""}`
+    );
 
-    await recordHrAuditLog(sql, tenantSlug, actor, "HR_LEAVE_SUBMITTED", "hr_leave_requests", id, `Submitted ${daysCount}d ${leaveType} leave (${startDate} to ${endDate})`);
-
-    // Notify Line Manager / HR
     await dispatchHrNotification(sql, tenantSlug, {
       dedupKey: `leave-submit-${id}`,
       notificationType: "leave_submitted",
       recipientUserId: actor.managerId || "",
-      subject: `Leave Request Submitted: ${actor.name} (${daysCount} days)`,
-      message: `${actor.name} (${dept}) requested ${leaveType} leave from ${startDate} to ${endDate}.`,
+      subject: `Leave Request Submitted: ${actor.name} (${daysCount} working days)`,
+      message: `${actor.name} (${dept}) requested ${leaveType} leave from ${startDate} to ${endDate}.${isExcessRequest ? " Flagged as excess leave for HR classification." : ""}`,
     });
 
     return NextResponse.json({
       success: true,
-      request: { id, status: "pending_line_manager", currentStage: "line_manager", daysCount, evaluation },
+      request: {
+        id,
+        status: "pending_line_manager",
+        currentStage: "line_manager",
+        daysCount,
+        dayBreakdown: dayCalc,
+        isExcessRequest,
+        leaveClassification,
+        evaluation,
+      },
     }, { status: 201 });
   } catch (err: any) {
     return NextResponse.json({ success: false, error: err.message }, { status: 500 });
@@ -377,8 +417,8 @@ export async function PATCH(request: NextRequest) {
 
     const id = (body.id || "").trim();
     const action = (body.action || "").toLowerCase().trim();
-    if (!id || !["approve", "reject", "cancel"].includes(action)) {
-      return NextResponse.json({ success: false, error: "id and valid action (approve|reject|cancel) are required" }, { status: 400 });
+    if (!id || !["approve", "reject", "cancel", "classify_unpaid"].includes(action)) {
+      return NextResponse.json({ success: false, error: "id and valid action (approve|reject|cancel|classify_unpaid) are required" }, { status: 400 });
     }
 
     const rows = await sql`
@@ -388,10 +428,7 @@ export async function PATCH(request: NextRequest) {
       return NextResponse.json({ success: false, error: "Leave request not found" }, { status: 404 });
     }
     const reqRow = rows[0];
-    const leaveYear = Number(toIsoDateString(reqRow.start_date).slice(0, 4));
-    const balId = `LBAL-${tenantSlug}-${reqRow.employee_id}-${reqRow.leave_type}-${leaveYear}`;
 
-    // Cancel by employee
     if (action === "cancel") {
       if (reqRow.employee_id !== actor.id && !isHrOrAdmin(actor.role)) {
         return NextResponse.json({ success: false, error: "Forbidden: Only the applicant or HR can cancel" }, { status: 403 });
@@ -403,17 +440,60 @@ export async function PATCH(request: NextRequest) {
         UPDATE hr_leave_requests SET status = 'cancelled', current_stage = 'cancelled', updated_at = CURRENT_TIMESTAMP
         WHERE id = ${id};
       `;
-      await sql`
-        UPDATE hr_leave_balances SET pending_days = GREATEST(0, pending_days - ${Number(reqRow.days_count)}), updated_at = CURRENT_TIMESTAMP
-        WHERE id = ${balId};
-      `;
-      await recordHrAuditLog(sql, tenantSlug, actor, "HR_LEAVE_CANCELLED", "hr_leave_requests", id, "Cancelled leave request");
+      await recordHrAuditLog(sql, tenantSlug, actor, "HR_LEAVE_CANCELLED", "hr_leave_requests", id, "Cancelled leave request (reserved days released)");
       return NextResponse.json({ success: true, id, status: "cancelled" });
+    }
+
+    // Explicit HR Unpaid Leave Classification
+    if (action === "classify_unpaid") {
+      if (!isHrOrAdmin(actor.role)) {
+        return NextResponse.json({ success: false, error: "Forbidden: Only HR or Admin can classify leave as unpaid" }, { status: 403 });
+      }
+      if (["rejected", "cancelled"].includes(reqRow.status)) {
+        return NextResponse.json({ success: false, error: `Cannot classify a ${reqRow.status} request` }, { status: 409 });
+      }
+      const notes = (body.comments || body.justification || "Classified as Unpaid Leave by HR").trim();
+      const nextStatus = reqRow.current_stage === "hr" ? "pending_md" : reqRow.status;
+      const nextStage = reqRow.current_stage === "hr" ? "md" : reqRow.current_stage;
+
+      await sql`
+        UPDATE hr_leave_requests
+        SET leave_classification = 'unpaid',
+            hr_classification_notes = ${notes},
+            hr_classified_by = ${actor.id},
+            hr_classified_at = CURRENT_TIMESTAMP,
+            status = ${nextStatus},
+            current_stage = ${nextStage},
+            updated_at = CURRENT_TIMESTAMP
+        WHERE id = ${id};
+      `;
+
+      const appId = `LAPP-${Date.now()}-${Math.random().toString(36).slice(2, 6).toUpperCase()}`;
+      await sql`
+        INSERT INTO hr_leave_approvals (
+          id, tenant_slug, leave_request_id, stage, decision, approver_id, approver_name, approver_role, comments
+        ) VALUES (
+          ${appId}, ${tenantSlug}, ${id}, 'hr_classification', 'classified_unpaid',
+          ${actor.id}, ${actor.name}, ${actor.role}, ${notes}
+        );
+      `;
+
+      await recordHrAuditLog(sql, tenantSlug, actor, "HR_LEAVE_CLASSIFIED_UNPAID", "hr_leave_requests", id, notes);
+      await dispatchHrNotification(sql, tenantSlug, {
+        dedupKey: `leave-unpaid-${id}`,
+        notificationType: "leave_classified_unpaid",
+        recipientUserId: reqRow.employee_id,
+        recipientEmail: reqRow.employee_email,
+        subject: "Leave Request Classified as Unpaid Leave",
+        message: `Your excess leave request (${toIsoDateString(reqRow.start_date)} to ${toIsoDateString(reqRow.end_date)}) was classified as Unpaid Leave by ${actor.name}. Notes: ${notes}`,
+      });
+
+      return NextResponse.json({ success: true, id, leaveClassification: "unpaid", status: nextStatus, currentStage: nextStage });
     }
 
     // Sequential approval: line_manager -> hr -> md
     const stage = reqRow.current_stage;
-    if (reqRow.status === "approved" || reqRow.status === "rejected" || reqRow.status === "cancelled") {
+    if (["approved", "rejected", "cancelled"].includes(reqRow.status)) {
       return NextResponse.json({ success: false, error: `Leave request is already ${reqRow.status}` }, { status: 409 });
     }
 
@@ -454,10 +534,6 @@ export async function PATCH(request: NextRequest) {
     if (action === "reject") {
       nextStatus = "rejected";
       nextStage = "rejected";
-      await sql`
-        UPDATE hr_leave_balances SET pending_days = GREATEST(0, pending_days - ${Number(reqRow.days_count)}), updated_at = CURRENT_TIMESTAMP
-        WHERE id = ${balId};
-      `;
     } else if (stage === "line_manager") {
       nextStatus = "pending_hr";
       nextStage = "hr";
@@ -467,13 +543,6 @@ export async function PATCH(request: NextRequest) {
     } else if (stage === "md") {
       nextStatus = "approved";
       nextStage = "completed";
-      await sql`
-        UPDATE hr_leave_balances
-        SET pending_days = GREATEST(0, pending_days - ${Number(reqRow.days_count)}),
-            used_days = used_days + ${Number(reqRow.days_count)},
-            updated_at = CURRENT_TIMESTAMP
-        WHERE id = ${balId};
-      `;
     }
 
     await sql`
@@ -490,7 +559,7 @@ export async function PATCH(request: NextRequest) {
       recipientUserId: reqRow.employee_id,
       recipientEmail: reqRow.employee_email,
       subject: `Leave Request Update (${nextStatus.replace(/_/g, " ")})`,
-      message: `Your leave request (${String(reqRow.start_date).slice(0, 10)} to ${String(reqRow.end_date).slice(0, 10)}) was ${action}d at stage '${stage}' by ${actor.name}. Current status: ${nextStatus}.`,
+      message: `Your leave request (${toIsoDateString(reqRow.start_date)} to ${toIsoDateString(reqRow.end_date)}) was ${action}d at stage '${stage}' by ${actor.name}. Current status: ${nextStatus}.`,
     });
 
     return NextResponse.json({ success: true, id, status: nextStatus, currentStage: nextStage });

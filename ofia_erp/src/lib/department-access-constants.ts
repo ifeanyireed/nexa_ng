@@ -201,6 +201,10 @@ export const ERP_PAGE_CATALOG: ErpPageDef[] = [
       { id: "cycle", label: "Appraisal Cycles", path: "/erp/hr/cycle" },
       { id: "reports", label: "Reports & Ranking", path: "/erp/hr/reports" },
       { id: "quests", label: "Team Quests", path: "/erp/hr/quests" },
+      { id: "calendar", label: "HR Calendar & Planner", path: "/erp/hr/calendar" },
+      { id: "leave", label: "Leave Management", path: "/erp/hr/leave" },
+      { id: "shifts", label: "Shift Requests", path: "/erp/hr/shifts" },
+      { id: "birthdays", label: "Birthday Management", path: "/erp/hr/birthdays" },
     ],
   },
   {

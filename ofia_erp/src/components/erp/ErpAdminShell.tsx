@@ -1244,6 +1244,10 @@ export function ErpAdminShell({
         { label: "Reports & Ranking", href: "/erp/hr/reports", icon: <BarChart3 className="w-3.5 h-3.5" /> },
         { label: "Team Quests", href: "/erp/hr/quests", icon: <Trophy className="w-3.5 h-3.5" /> },
         { label: "Awards & Voting", href: "/erp/hr/awards", icon: <Award className="w-3.5 h-3.5" />, badge: "Annual" },
+        { label: "HR Calendar", href: "/erp/hr/calendar", icon: <Calendar className="w-3.5 h-3.5" /> },
+        { label: "Leave & Policy", href: "/erp/hr/leave", icon: <Clock className="w-3.5 h-3.5" /> },
+        { label: "Shift Requests", href: "/erp/hr/shifts", icon: <Sliders className="w-3.5 h-3.5" /> },
+        { label: "Birthdays", href: "/erp/hr/birthdays", icon: <Sparkles className="w-3.5 h-3.5" /> },
       ];
     }
 
@@ -1270,6 +1274,9 @@ export function ErpAdminShell({
       }
 
       tabs.push(
+        { label: "My Calendar", href: "/erp/employee/calendar", icon: <Calendar className="w-3.5 h-3.5" /> },
+        { label: "My Leave", href: "/erp/employee/leave", icon: <Clock className="w-3.5 h-3.5" /> },
+        { label: "My Shifts", href: "/erp/employee/shifts", icon: <Sliders className="w-3.5 h-3.5" /> },
         { label: "Performance Reviews", href: "/erp/employee/reviews", icon: <Activity className="w-3.5 h-3.5" /> },
         { label: "My Team Quests", href: "/erp/employee/quests", icon: <Trophy className="w-3.5 h-3.5" /> },
         { label: "Awards & Voting", href: "/erp/employee/awards", icon: <Award className="w-3.5 h-3.5" />, badge: "Vote" },
@@ -1288,6 +1295,7 @@ export function ErpAdminShell({
       return [
         { label: "Manager Overview", href: "/erp/manager", icon: <Sliders className="w-3.5 h-3.5" /> },
         { label: "Team Reviews", href: "/erp/manager/reviews", icon: <Activity className="w-3.5 h-3.5" /> },
+        { label: "Leave & Shift Approvals", href: "/erp/manager/leave", icon: <Calendar className="w-3.5 h-3.5" /> },
         { label: "My Self-Service (Employee Portal)", href: "/erp/employee", icon: <UserCheck className="w-3.5 h-3.5" /> },
       ];
     }
@@ -1295,6 +1303,7 @@ export function ErpAdminShell({
     if (pathname.startsWith("/erp/md")) {
       const tabs: SubNavItem[] = [
         { label: "Executive Cockpit", href: "/erp/md", icon: <TrendingUp className="w-3.5 h-3.5" /> },
+        { label: "Leave Approvals", href: "/erp/md/leave", icon: <Calendar className="w-3.5 h-3.5" /> },
       ];
       if (isLineManager) {
         tabs.push({ label: "Team Reviews (Manager Portal)", href: "/erp/manager", icon: <Sliders className="w-3.5 h-3.5" /> });

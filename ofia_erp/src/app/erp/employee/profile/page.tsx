@@ -13,6 +13,7 @@ import {
 import { resolveAvatarUrl, getAvatarFallbackUrl } from "@/lib/avatar";
 import { BusinessShell } from "@/components/business/BusinessShell";
 import { EditAvatarModal } from "@/components/erp/EditAvatarModal";
+import { EmployeeBirthdayCard } from "@/components/erp/EmployeeBirthdayCard";
 import {
   Award,
   CheckCircle2,
@@ -1053,6 +1054,8 @@ export default function EmployeeProfilePage() {
           </div>
         </div>
       </div>
+
+      <EmployeeBirthdayCard actor={profileUser} />
 
       <EditAvatarModal
         isOpen={isAvatarModalOpen}

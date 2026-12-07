@@ -30,6 +30,8 @@ export interface User {
   designation?: string;
   gradeLevel?: string;
   employmentDate?: string;
+  dateOfBirth?: string | null;
+  birthdayStatus?: "missing" | "pending_verification" | "approved" | "rejected";
   company?: string;
   location?: string;
   password?: string;

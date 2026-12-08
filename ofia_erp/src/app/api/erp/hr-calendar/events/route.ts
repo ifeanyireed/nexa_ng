@@ -31,7 +31,9 @@ export async function GET(request: NextRequest) {
     const year = yearParam ? parseInt(yearParam, 10) : new Date().getFullYear();
 
     const rows = await sql`
-      SELECT *
+      SELECT *,
+             TO_CHAR(start_date, 'YYYY-MM-DD') AS start_date_iso,
+             TO_CHAR(end_date, 'YYYY-MM-DD') AS end_date_iso
       FROM hr_calendar_events
       WHERE LOWER(tenant_slug) = ${tenantSlug}
         AND plan_year = ${year}
@@ -74,8 +76,8 @@ export async function GET(request: NextRequest) {
           id: ev.id,
           title: ev.title,
           description: ev.description,
-          startDate: toIsoDateString(ev.start_date),
-          endDate: toIsoDateString(ev.end_date),
+          startDate: ev.start_date_iso || toIsoDateString(ev.start_date),
+          endDate: ev.end_date_iso || toIsoDateString(ev.end_date),
           startTime: ev.start_time || "",
           endTime: ev.end_time || "",
           category: ev.category,
@@ -261,7 +263,7 @@ export async function PATCH(request: NextRequest) {
     await ensureHrCalendarTables(sql, tenantSlug);
     const actor = await resolveHrActor(request, sql, tenantSlug, body);
 
-    if (!isHrOrAdmin(actor.role)) {
+    if (!isHrOrAdmin(actor)) {
       return NextResponse.json({ success: false, error: "Forbidden: HR or Admin required" }, { status: 403 });
     }
 
@@ -271,21 +273,28 @@ export async function PATCH(request: NextRequest) {
     }
 
     const existing = await sql`
-      SELECT * FROM hr_calendar_events WHERE id = ${id} AND LOWER(tenant_slug) = ${tenantSlug} LIMIT 1;
+      SELECT *,
+             TO_CHAR(start_date, 'YYYY-MM-DD') AS start_date_iso,
+             TO_CHAR(end_date, 'YYYY-MM-DD') AS end_date_iso
+      FROM hr_calendar_events
+      WHERE id = ${id} AND LOWER(tenant_slug) = ${tenantSlug}
+      LIMIT 1;
     `;
     if (!existing || existing.length === 0) {
       return NextResponse.json({ success: false, error: "Event not found" }, { status: 404 });
     }
     const cur = existing[0];
-    const startDate = body.startDate || String(cur.start_date).slice(0, 10);
-    const endDate = body.endDate || String(cur.end_date).slice(0, 10);
+    const rawStart = body.startDate ? String(body.startDate).trim().slice(0, 10) : (cur.start_date_iso || toIsoDateString(cur.start_date));
+    const rawEnd = body.endDate ? String(body.endDate).trim().slice(0, 10) : (cur.end_date_iso || toIsoDateString(cur.end_date));
+    const startDate = rawStart;
+    const endDate = rawEnd < rawStart ? rawStart : rawEnd;
 
-    await sql`
+    const updated = await sql`
       UPDATE hr_calendar_events
       SET title = ${body.title ?? cur.title},
           description = ${body.description ?? cur.description},
-          start_date = ${startDate},
-          end_date = ${endDate},
+          start_date = ${startDate}::date,
+          end_date = ${endDate}::date,
           start_time = ${body.startTime ?? cur.start_time},
           end_time = ${body.endTime ?? cur.end_time},
           category = ${body.category ?? cur.category},
@@ -295,14 +304,20 @@ export async function PATCH(request: NextRequest) {
           recurrence = ${body.recurrence ?? cur.recurrence},
           reminder_days_before = ${Number(body.reminderDaysBefore ?? cur.reminder_days_before ?? 1)},
           status = ${body.status ?? cur.status},
-          plan_year = ${Number(startDate.slice(0, 4))},
+          plan_year = ${Number(startDate.slice(0, 4)) || cur.plan_year},
           tags = ${JSON.stringify(body.tags ?? cur.tags ?? [])}::jsonb,
           updated_at = CURRENT_TIMESTAMP
-      WHERE id = ${id} AND LOWER(tenant_slug) = ${tenantSlug};
+      WHERE id = ${id} AND LOWER(tenant_slug) = ${tenantSlug}
+      RETURNING id, TO_CHAR(start_date, 'YYYY-MM-DD') AS start_date_iso, TO_CHAR(end_date, 'YYYY-MM-DD') AS end_date_iso;
     `;
 
     await recordHrAuditLog(sql, tenantSlug, actor, "HR_CALENDAR_EVENT_UPDATED", "hr_calendar_events", id, `Updated event ${id}`);
-    return NextResponse.json({ success: true, id });
+    return NextResponse.json({
+      success: true,
+      id,
+      startDate: updated?.[0]?.start_date_iso || startDate,
+      endDate: updated?.[0]?.end_date_iso || endDate,
+    });
   } catch (err: any) {
     console.error("[HR Calendar Events PATCH]", err);
     return NextResponse.json({ success: false, error: err.message }, { status: 500 });
@@ -320,7 +335,7 @@ export async function DELETE(request: NextRequest) {
     await ensureHrCalendarTables(sql, tenantSlug);
     const actor = await resolveHrActor(request, sql, tenantSlug);
 
-    if (!isHrOrAdmin(actor.role)) {
+    if (!isHrOrAdmin(actor)) {
       return NextResponse.json({ success: false, error: "Forbidden: HR or Admin required" }, { status: 403 });
     }
 

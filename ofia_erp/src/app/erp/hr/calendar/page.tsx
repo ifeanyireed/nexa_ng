@@ -11,7 +11,7 @@ import { useERPStore, DEPARTMENTS } from "@/lib/erp-store";
 import { useActiveTenant } from "@/lib/tenant-context";
 import { useAuth } from "@/components/nexa/AuthContext";
 import { hrCalendarFetch, useSignedInERPUser } from "@/lib/hr-calendar-client";
-import { Plus, Copy, CheckCircle2, Clock, Users, Tag, Sliders, Trash2 } from "lucide-react";
+import { Plus, Copy, CheckCircle2, Clock, Users, Tag, Sliders, Trash2, X, Edit3 } from "lucide-react";
 
 export default function HrCalendarAdminPage() {
   const { user: authUser } = useAuth();
@@ -35,6 +35,23 @@ export default function HrCalendarAdminPage() {
   const [feedback, setFeedback] = useState<{ type: "ok" | "err"; msg: string } | null>(null);
 
   const [editingId, setEditingId] = useState<string | null>(null);
+  const [editDraft, setEditDraft] = useState<{
+    id: string;
+    title: string;
+    description: string;
+    startDate: string;
+    endDate: string;
+    startTime: string;
+    endTime: string;
+    category: string;
+    tags: string[];
+    visibility: string;
+    targetDepartment: string;
+    recurrence: string;
+    reminderDaysBefore: number;
+    status: string;
+  } | null>(null);
+  const [isSavingEdit, setIsSavingEdit] = useState(false);
   const [title, setTitle] = useState("");
   const [description, setDescription] = useState("");
   const [startDate, setStartDate] = useState(now.toISOString().slice(0, 10));
@@ -126,6 +143,46 @@ export default function HrCalendarAdminPage() {
       await loadEvents();
     } catch (err: any) {
       setFeedback({ type: "err", msg: err.message });
+    }
+  };
+
+  const handleUpdateEvent = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!editDraft) return;
+    setFeedback(null);
+    setIsSavingEdit(true);
+    try {
+      const payload = {
+        id: editDraft.id,
+        title: editDraft.title,
+        description: editDraft.description,
+        startDate: editDraft.startDate,
+        endDate: editDraft.endDate,
+        startTime: editDraft.startTime,
+        endTime: editDraft.endTime,
+        category: editDraft.category,
+        tags: editDraft.tags,
+        visibility: editDraft.visibility,
+        targetDepartment: editDraft.visibility === "department" ? editDraft.targetDepartment : "",
+        recurrence: editDraft.recurrence,
+        reminderDaysBefore: Number(editDraft.reminderDaysBefore),
+        status: editDraft.status,
+        planYear: Number(editDraft.startDate.slice(0, 4)) || year,
+      };
+      await hrCalendarFetch("/api/erp/hr-calendar/events", {
+        method: "PATCH",
+        tenantSlug: activeTenant?.slug,
+        actor,
+        body: payload,
+      });
+      setFeedback({ type: "ok", msg: "Calendar event updated." });
+      setEditDraft(null);
+      setEditingId(null);
+      await loadEvents();
+    } catch (err: any) {
+      setFeedback({ type: "err", msg: err.message });
+    } finally {
+      setIsSavingEdit(false);
     }
   };
 
@@ -240,20 +297,33 @@ export default function HrCalendarAdminPage() {
   };
 
   const startEdit = (ev: any) => {
-    setEditingId(ev.id);
-    setTitle(ev.title);
-    setDescription(ev.description || "");
-    setStartDate(ev.startDate);
-    setEndDate(ev.endDate);
-    setStartTime(ev.startTime || "09:00");
-    setEndTime(ev.endTime || "17:00");
-    setCategory(ev.category || "company_event");
-    setSelectedTags(Array.isArray(ev.tags) ? ev.tags : []);
-    setVisibility(ev.visibility || "company_wide");
-    setTargetDepartment(ev.targetDepartment || "");
-    setRecurrence(ev.recurrence || "none");
-    setReminderDaysBefore(ev.reminderDaysBefore ?? 1);
-    setStatus(ev.status || "published");
+    setEditDraft({
+      id: ev.id,
+      title: ev.title || "",
+      description: ev.description || "",
+      startDate: ev.startDate || "",
+      endDate: ev.endDate || ev.startDate || "",
+      startTime: ev.startTime || "09:00",
+      endTime: ev.endTime || "17:00",
+      category: ev.category || categories[0]?.key || "company_event",
+      tags: Array.isArray(ev.tags) ? ev.tags : [],
+      visibility: ev.visibility || "company_wide",
+      targetDepartment: ev.targetDepartment || "",
+      recurrence: ev.recurrence || "none",
+      reminderDaysBefore: ev.reminderDaysBefore ?? 1,
+      status: ev.status || "published",
+    });
+  };
+
+  const toggleEditTag = (name: string) => {
+    setEditDraft((prev) => {
+      if (!prev) return prev;
+      const exists = prev.tags.includes(name);
+      return {
+        ...prev,
+        tags: exists ? prev.tags.filter((t) => t !== name) : [...prev.tags, name],
+      };
+    });
   };
 
   const toggleTag = (name: string) => {
@@ -652,6 +722,200 @@ export default function HrCalendarAdminPage() {
           </NexaCard>
         </div>
       </div>
+
+      {/* Edit Event Modal */}
+      {editDraft && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4"
+          onClick={() => setEditDraft(null)}
+        >
+          <div
+            className="w-full max-w-lg rounded-2xl border border-slate-200 bg-white text-slate-900 shadow-2xl overflow-hidden max-h-[90vh] flex flex-col"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex items-center justify-between px-5 py-4 border-b border-slate-200 bg-slate-50">
+              <h3 className="text-base font-bold text-slate-900 flex items-center gap-2">
+                <Edit3 className="w-4 h-4 text-blue-600" />
+                Edit Calendar Event
+              </h3>
+              <button
+                type="button"
+                onClick={() => setEditDraft(null)}
+                className="p-1.5 rounded-lg hover:bg-slate-200/70 text-slate-500 hover:text-slate-700"
+                aria-label="Close modal"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            <form onSubmit={handleUpdateEvent} className="p-5 space-y-3 overflow-y-auto bg-white text-slate-900">
+              <div>
+                <label className="text-xs font-semibold text-slate-700 block mb-1">Event Title</label>
+                <input
+                  type="text"
+                  value={editDraft.title}
+                  onChange={(e) => setEditDraft({ ...editDraft, title: e.target.value })}
+                  className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 focus:outline-none focus:ring-2 focus:ring-blue-500/30 focus:border-blue-500"
+                  required
+                />
+              </div>
+              <div>
+                <label className="text-xs font-semibold text-slate-700 block mb-1">Description</label>
+                <textarea
+                  value={editDraft.description}
+                  onChange={(e) => setEditDraft({ ...editDraft, description: e.target.value })}
+                  rows={2}
+                  className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 focus:outline-none focus:ring-2 focus:ring-blue-500/30 focus:border-blue-500"
+                  placeholder="Details, venue, or instructions..."
+                />
+              </div>
+              <div className="grid grid-cols-2 gap-2">
+                <div>
+                  <label className="text-xs font-semibold text-slate-700 block mb-1">Start Date</label>
+                  <input
+                    type="date"
+                    value={editDraft.startDate}
+                    onChange={(e) => setEditDraft({ ...editDraft, startDate: e.target.value })}
+                    className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 focus:outline-none focus:ring-2 focus:ring-blue-500/30 focus:border-blue-500"
+                    required
+                  />
+                </div>
+                <div>
+                  <label className="text-xs font-semibold text-slate-700 block mb-1">End Date</label>
+                  <input
+                    type="date"
+                    value={editDraft.endDate}
+                    onChange={(e) => setEditDraft({ ...editDraft, endDate: e.target.value })}
+                    className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 focus:outline-none focus:ring-2 focus:ring-blue-500/30 focus:border-blue-500"
+                    required
+                  />
+                </div>
+              </div>
+              <div className="grid grid-cols-2 gap-2">
+                <div>
+                  <label className="text-xs font-semibold text-slate-700 block mb-1">Category</label>
+                  <select
+                    value={editDraft.category}
+                    onChange={(e) => setEditDraft({ ...editDraft, category: e.target.value })}
+                    className="w-full rounded-lg border border-slate-300 bg-white px-2.5 py-2 text-sm text-slate-900 focus:outline-none focus:ring-2 focus:ring-blue-500/30 focus:border-blue-500"
+                  >
+                    {categories.map((c) => (
+                      <option key={c.key} value={c.key}>{c.label}</option>
+                    ))}
+                  </select>
+                </div>
+                <div>
+                  <label className="text-xs font-semibold text-slate-700 block mb-1">Visibility</label>
+                  <select
+                    value={editDraft.visibility}
+                    onChange={(e) => setEditDraft({ ...editDraft, visibility: e.target.value })}
+                    className="w-full rounded-lg border border-slate-300 bg-white px-2.5 py-2 text-sm text-slate-900 focus:outline-none focus:ring-2 focus:ring-blue-500/30 focus:border-blue-500"
+                  >
+                    <option value="company_wide">Company-Wide</option>
+                    <option value="public_holiday">Public Holiday</option>
+                    <option value="department">Specific Department</option>
+                    <option value="hr_only">HR Only</option>
+                  </select>
+                </div>
+              </div>
+              {tags.length > 0 && (
+                <div>
+                  <label className="text-xs font-semibold text-slate-700 block mb-1">Tags</label>
+                  <div className="flex flex-wrap gap-1.5">
+                    {tags.map((t) => {
+                      const active = editDraft.tags.includes(t.name);
+                      return (
+                        <button
+                          key={t.id}
+                          type="button"
+                          onClick={() => toggleEditTag(t.name)}
+                          style={{
+                            backgroundColor: active ? t.color : `${t.color}15`,
+                            color: active ? "#ffffff" : t.color,
+                            borderColor: t.color,
+                          }}
+                          className="px-2 py-0.5 rounded-full border text-[11px] font-bold transition-colors"
+                        >
+                          {t.name}
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+              )}
+              {editDraft.visibility === "department" && (
+                <div>
+                  <label className="text-xs font-semibold text-slate-700 block mb-1">Target Department</label>
+                  <select
+                    value={editDraft.targetDepartment}
+                    onChange={(e) => setEditDraft({ ...editDraft, targetDepartment: e.target.value })}
+                    className="w-full rounded-lg border border-slate-300 bg-white px-2.5 py-2 text-sm text-slate-900 focus:outline-none focus:ring-2 focus:ring-blue-500/30 focus:border-blue-500"
+                  >
+                    <option value="">Select department...</option>
+                    {DEPARTMENTS.map((d) => (
+                      <option key={d} value={d}>{d}</option>
+                    ))}
+                  </select>
+                </div>
+              )}
+              <div className="grid grid-cols-3 gap-2">
+                <div>
+                  <label className="text-xs font-semibold text-slate-700 block mb-1">Recurrence</label>
+                  <select
+                    value={editDraft.recurrence}
+                    onChange={(e) => setEditDraft({ ...editDraft, recurrence: e.target.value })}
+                    className="w-full rounded-lg border border-slate-300 bg-white px-2 py-2 text-xs text-slate-900 focus:outline-none focus:ring-2 focus:ring-blue-500/30 focus:border-blue-500"
+                  >
+                    <option value="none">None</option>
+                    <option value="annual">Annual</option>
+                    <option value="monthly">Monthly</option>
+                    <option value="quarterly">Quarterly</option>
+                  </select>
+                </div>
+                <div>
+                  <label className="text-xs font-semibold text-slate-700 block mb-1">Remind (Days)</label>
+                  <input
+                    type="number"
+                    min={0}
+                    max={30}
+                    value={editDraft.reminderDaysBefore}
+                    onChange={(e) => setEditDraft({ ...editDraft, reminderDaysBefore: Number(e.target.value) })}
+                    className="w-full rounded-lg border border-slate-300 bg-white px-2.5 py-2 text-xs text-slate-900 focus:outline-none focus:ring-2 focus:ring-blue-500/30 focus:border-blue-500"
+                  />
+                </div>
+                <div>
+                  <label className="text-xs font-semibold text-slate-700 block mb-1">Status</label>
+                  <select
+                    value={editDraft.status}
+                    onChange={(e) => setEditDraft({ ...editDraft, status: e.target.value })}
+                    className="w-full rounded-lg border border-slate-300 bg-white px-2 py-2 text-xs text-slate-900 focus:outline-none focus:ring-2 focus:ring-blue-500/30 focus:border-blue-500"
+                  >
+                    <option value="published">Published</option>
+                    <option value="draft">Draft</option>
+                    <option value="cancelled">Cancelled</option>
+                  </select>
+                </div>
+              </div>
+              <div className="flex justify-end gap-2 pt-3 border-t border-slate-200">
+                <button
+                  type="button"
+                  onClick={() => setEditDraft(null)}
+                  className="px-3.5 py-2 rounded-lg border border-slate-300 bg-white text-slate-700 text-xs font-semibold hover:bg-slate-50"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="submit"
+                  disabled={isSavingEdit}
+                  className="px-4 py-2 rounded-lg bg-blue-600 text-white text-xs font-semibold hover:bg-blue-700 disabled:opacity-50"
+                >
+                  {isSavingEdit ? "Saving..." : "Save Changes"}
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
     </BusinessShell>
   );
 }

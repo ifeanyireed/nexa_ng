@@ -286,15 +286,15 @@ function UserManagementContent() {
     }
   }, [isPagesDropdownOpen]);
 
-  const { isModuleProvisioned } = useTenantProvisioning();
+  const { isModuleProvisioned, isLoading: isProvisioningLoading } = useTenantProvisioning();
   const isCrmProvisioned = isModuleProvisioned("crm");
 
   const filteredAssignablePages = useMemo(() => {
     const list = ASSIGNABLE_PAGES.filter((p) => {
-      if (p.key === "sales_closer" || p.key === "crm") {
-        return isCrmProvisioned;
+      if (p.key === "client") {
+        return isModuleProvisioned("workforce") || isModuleProvisioned("users");
       }
-      return true;
+      return isModuleProvisioned(p.key);
     });
     if (!pagesSearch.trim()) return list;
     const q = pagesSearch.toLowerCase();
@@ -306,7 +306,7 @@ function UserManagementContent() {
         p.category.toLowerCase().includes(q) ||
         (p.badge && p.badge.toLowerCase().includes(q))
     );
-  }, [pagesSearch, isCrmProvisioned]);
+  }, [pagesSearch, isModuleProvisioned]);
 
   const showToast = (msg: string) => {
     setToastMessage(msg);
@@ -1239,7 +1239,9 @@ function UserManagementContent() {
                       Assigned Pages & Portals Access
                     </label>
                     <span className="text-[10px] font-semibold text-[var(--nexa-text-muted)]">
-                      {formAssignedPages.length} of {ASSIGNABLE_PAGES.length} selected
+                      {isProvisioningLoading
+                        ? "Syncing tenant modules..."
+                        : `${formAssignedPages.length} of ${filteredAssignablePages.length} available`}
                     </span>
                   </div>
                   <p className="text-[11px] text-[var(--nexa-text-secondary)]">
@@ -1294,7 +1296,7 @@ function UserManagementContent() {
                           </button>
                           <button
                             type="button"
-                            onClick={() => setFormAssignedPages(ASSIGNABLE_PAGES.map((p) => p.key))}
+                            onClick={() => setFormAssignedPages(filteredAssignablePages.map((p) => p.key))}
                             className="px-2 py-0.5 text-[10px] font-bold rounded-md bg-[var(--nexa-bg-surface)] text-[var(--nexa-text-secondary)] hover:text-[var(--nexa-text-primary)] border border-[var(--nexa-border)] cursor-pointer transition-colors"
                           >
                             Select All

@@ -36,7 +36,7 @@ export async function GET(request: NextRequest) {
     const actor = await resolveHrActor(request, sql, tenantSlug);
 
     const role = actor.role.toLowerCase();
-    const isFullViewer = isHrOrAdmin(role) || role === "md";
+    const isFullViewer = isHrOrAdmin(actor) || role === "md";
     const isManager = role === "manager";
     const year = Number(new URL(request.url).searchParams.get("year") || new Date().getUTCFullYear());
 
@@ -199,7 +199,7 @@ export async function POST(request: NextRequest) {
     }
 
     const overrideJustification = (body.hrOverrideJustification || "").trim();
-    const hrCanOverride = isHrOrAdmin(actor.role) && Boolean(overrideJustification);
+    const hrCanOverride = isHrOrAdmin(actor) && Boolean(overrideJustification);
 
     // 2. Maximum Consecutive Leave Days check (default 5 working days unless exempt)
     const maxConsec = policy ? Number(policy.max_consecutive_days ?? 5) : 5;
@@ -430,7 +430,7 @@ export async function PATCH(request: NextRequest) {
     const reqRow = rows[0];
 
     if (action === "cancel") {
-      if (reqRow.employee_id !== actor.id && !isHrOrAdmin(actor.role)) {
+      if (reqRow.employee_id !== actor.id && !isHrOrAdmin(actor)) {
         return NextResponse.json({ success: false, error: "Forbidden: Only the applicant or HR can cancel" }, { status: 403 });
       }
       if (!["pending_line_manager", "pending_hr"].includes(reqRow.status)) {
@@ -446,7 +446,7 @@ export async function PATCH(request: NextRequest) {
 
     // Explicit HR Unpaid Leave Classification
     if (action === "classify_unpaid") {
-      if (!isHrOrAdmin(actor.role)) {
+      if (!isHrOrAdmin(actor)) {
         return NextResponse.json({ success: false, error: "Forbidden: Only HR or Admin can classify leave as unpaid" }, { status: 403 });
       }
       if (["rejected", "cancelled"].includes(reqRow.status)) {
@@ -508,7 +508,7 @@ export async function PATCH(request: NextRequest) {
 
     const allowedForStage =
       (stage === "line_manager" && (actorRole === "manager" || actorRole === "admin")) ||
-      (stage === "hr" && isHrOrAdmin(actorRole)) ||
+      (stage === "hr" && isHrOrAdmin(actor)) ||
       (stage === "md" && (actorRole === "md" || actorRole === "admin"));
 
     if (!allowedForStage) {

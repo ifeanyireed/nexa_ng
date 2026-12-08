@@ -45,7 +45,7 @@ export async function GET(request: NextRequest) {
     const actor = await resolveHrActor(request, sql, tenantSlug);
 
     // Ordinary employees can ONLY view their own birthday record & change history
-    if (!isHrOrAdmin(actor.role) && actor.role !== "md") {
+    if (!isHrOrAdmin(actor) && actor.role !== "md") {
       const ownRows = await sql`
         SELECT id, name, email, department, date_of_birth, birthday_status, birthday_verified_by, birthday_verified_at
         FROM "User"
@@ -133,7 +133,7 @@ export async function GET(request: NextRequest) {
     return NextResponse.json({
       success: true,
       restrictedToSelf: false,
-      canManage: isHrOrAdmin(actor.role),
+      canManage: isHrOrAdmin(actor),
       records,
       pendingCount: records.filter((r: any) => r.birthdayStatus === "pending_verification").length,
       template,
@@ -157,7 +157,7 @@ export async function POST(request: NextRequest) {
     const actor = await resolveHrActor(request, sql, tenantSlug, body);
 
     if (body.action === "save_template") {
-      if (!isHrOrAdmin(actor.role)) {
+      if (!isHrOrAdmin(actor)) {
         return NextResponse.json({ success: false, error: "Forbidden: HR or Admin required" }, { status: 403 });
       }
       await sql`
@@ -175,7 +175,7 @@ export async function POST(request: NextRequest) {
     }
 
     // Employee submits own birthday (or targets another only if HR)
-    const targetId = body.employeeId && isHrOrAdmin(actor.role) ? String(body.employeeId) : actor.id;
+    const targetId = body.employeeId && isHrOrAdmin(actor) ? String(body.employeeId) : actor.id;
     const dob = (body.dateOfBirth || "").trim();
     const check = isValidPastDob(dob);
     if (!check.valid) {
@@ -194,11 +194,11 @@ export async function POST(request: NextRequest) {
     }
     const targetUser = userRows[0];
 
-    if (targetUser.id !== actor.id && !isHrOrAdmin(actor.role)) {
+    if (targetUser.id !== actor.id && !isHrOrAdmin(actor)) {
       return NextResponse.json({ success: false, error: "Forbidden: You can only submit your own birthday" }, { status: 403 });
     }
 
-    const newStatus = isHrOrAdmin(actor.role) && body.autoApprove ? "approved" : "pending_verification";
+    const newStatus = isHrOrAdmin(actor) && body.autoApprove ? "approved" : "pending_verification";
     await sql`
       UPDATE "User"
       SET date_of_birth = ${dob}::date,
@@ -267,7 +267,7 @@ export async function PATCH(request: NextRequest) {
     await ensureHrCalendarTables(sql, tenantSlug);
     const actor = await resolveHrActor(request, sql, tenantSlug, body);
 
-    if (!isHrOrAdmin(actor.role)) {
+    if (!isHrOrAdmin(actor)) {
       return NextResponse.json({ success: false, error: "Forbidden: Only HR or Admin can verify or edit employee birthdays" }, { status: 403 });
     }
 

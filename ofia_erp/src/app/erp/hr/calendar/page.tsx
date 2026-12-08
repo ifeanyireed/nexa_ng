@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useState, useEffect, useCallback } from "react";
+import React, { useState, useEffect, useCallback, useMemo } from "react";
 import { BusinessShell } from "@/components/business/BusinessShell";
 import { NexaCard } from "@/components/nexa/NexaCard";
 import { NexaBadge } from "@/components/nexa/NexaBadge";
@@ -24,6 +24,9 @@ export default function HrCalendarAdminPage() {
   const [month, setMonth] = useState<number>(now.getMonth());
   const [calMode, setCalMode] = useState<"month" | "annual">("month");
   const [showConfig, setShowConfig] = useState(false);
+  const [showAllEvents, setShowAllEvents] = useState(false);
+  const [filterCategory, setFilterCategory] = useState("ALL");
+  const [filterTag, setFilterTag] = useState("ALL");
 
   const [events, setEvents] = useState<any[]>([]);
   const [categories, setCategories] = useState<any[]>([]);
@@ -259,6 +262,40 @@ export default function HrCalendarAdminPage() {
     );
   };
 
+  const selectedMonthLabel = useMemo(
+    () => new Date(year, month, 1).toLocaleString("en-US", { month: "long", year: "numeric" }),
+    [year, month]
+  );
+
+  const filteredEvents = useMemo(() => {
+    const mm = String(month + 1).padStart(2, "0");
+    const monthStart = `${year}-${mm}-01`;
+    const lastDay = new Date(year, month + 1, 0).getDate();
+    const monthEnd = `${year}-${mm}-${String(lastDay).padStart(2, "0")}`;
+
+    return events.filter((ev) => {
+      if (!showAllEvents) {
+        const evStart = ev.startDate || "";
+        const evEnd = ev.endDate || evStart;
+        if (!(evStart <= monthEnd && evEnd >= monthStart)) {
+          return false;
+        }
+      }
+      if (filterCategory !== "ALL" && ev.category !== filterCategory) {
+        return false;
+      }
+      if (filterTag !== "ALL") {
+        const hasTag =
+          (Array.isArray(ev.tags) && ev.tags.includes(filterTag)) ||
+          (Array.isArray(ev.resolvedTags) && ev.resolvedTags.some((t: any) => t.name === filterTag));
+        if (!hasTag) {
+          return false;
+        }
+      }
+      return true;
+    });
+  }, [events, year, month, showAllEvents, filterCategory, filterTag]);
+
   return (
     <BusinessShell
       title="HR Calendar & Annual Programme"
@@ -410,7 +447,41 @@ export default function HrCalendarAdminPage() {
                 <div className="flex flex-wrap gap-1.5">
                   {tags.map((t) => {
                     const active = selectedTags.includes(t.name);
-                    return (
+                    const selectedMonthLabel = useMemo(
+    () => new Date(year, month, 1).toLocaleString("en-US", { month: "long", year: "numeric" }),
+    [year, month]
+  );
+
+  const filteredEvents = useMemo(() => {
+    const mm = String(month + 1).padStart(2, "0");
+    const monthStart = `${year}-${mm}-01`;
+    const lastDay = new Date(year, month + 1, 0).getDate();
+    const monthEnd = `${year}-${mm}-${String(lastDay).padStart(2, "0")}`;
+
+    return events.filter((ev) => {
+      if (!showAllEvents) {
+        const evStart = ev.startDate || "";
+        const evEnd = ev.endDate || evStart;
+        if (!(evStart <= monthEnd && evEnd >= monthStart)) {
+          return false;
+        }
+      }
+      if (filterCategory !== "ALL" && ev.category !== filterCategory) {
+        return false;
+      }
+      if (filterTag !== "ALL") {
+        const hasTag =
+          (Array.isArray(ev.tags) && ev.tags.includes(filterTag)) ||
+          (Array.isArray(ev.resolvedTags) && ev.resolvedTags.some((t: any) => t.name === filterTag));
+        if (!hasTag) {
+          return false;
+        }
+      }
+      return true;
+    });
+  }, [events, year, month, showAllEvents, filterCategory, filterTag]);
+
+  return (
                       <button
                         key={t.id}
                         type="button"
@@ -511,16 +582,74 @@ export default function HrCalendarAdminPage() {
           />
 
           <NexaCard className="divide-y divide-[var(--nexa-border)]">
-            <div className="px-4 py-3 flex items-center justify-between">
-              <h4 className="text-sm font-bold">Upcoming &amp; Planned Events ({events.length})</h4>
-              {loading && <span className="text-xs text-[var(--nexa-text-secondary)]">Syncing...</span>}
+            <div className="px-4 py-3 flex flex-wrap items-center justify-between gap-3">
+              <div className="flex items-center gap-2">
+                <h4 className="text-sm font-bold">Upcoming &amp; Planned Events ({filteredEvents.length})</h4>
+                <span className="px-2 py-0.5 rounded-full text-[11px] font-semibold bg-[var(--nexa-bg-surface)] border border-[var(--nexa-border)] text-[var(--nexa-text-secondary)]">
+                  {showAllEvents ? `All ${year}` : selectedMonthLabel}
+                </span>
+                {loading && <span className="text-xs text-[var(--nexa-text-secondary)]">Syncing...</span>}
+              </div>
+
+              <div className="flex flex-wrap items-center gap-2">
+                <select
+                  value={filterCategory}
+                  onChange={(e) => setFilterCategory(e.target.value)}
+                  aria-label="Filter by category"
+                  className="px-2.5 py-1.5 rounded-lg border border-[var(--nexa-border)] bg-[var(--nexa-bg-card)] text-xs font-medium"
+                >
+                  <option value="ALL">All Categories</option>
+                  {categories.map((c: any) => (
+                    <option key={c.key} value={c.key}>{c.label}</option>
+                  ))}
+                </select>
+
+                <select
+                  value={filterTag}
+                  onChange={(e) => setFilterTag(e.target.value)}
+                  aria-label="Filter by tag"
+                  className="px-2.5 py-1.5 rounded-lg border border-[var(--nexa-border)] bg-[var(--nexa-bg-card)] text-xs font-medium"
+                >
+                  <option value="ALL">All Tags</option>
+                  {tags.map((t: any) => (
+                    <option key={t.id || t.name} value={t.name}>{t.name}</option>
+                  ))}
+                </select>
+
+                {(filterCategory !== "ALL" || filterTag !== "ALL") && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setFilterCategory("ALL");
+                      setFilterTag("ALL");
+                    }}
+                    className="px-2.5 py-1.5 rounded-lg border border-[var(--nexa-border)] text-xs font-semibold text-[var(--nexa-text-secondary)] hover:bg-[var(--nexa-bg-surface)]"
+                  >
+                    Clear Filters
+                  </button>
+                )}
+
+                <button
+                  type="button"
+                  onClick={() => setShowAllEvents((prev) => !prev)}
+                  className={`px-3 py-1.5 rounded-lg text-xs font-semibold border transition-colors ${
+                    showAllEvents
+                      ? "bg-blue-600 text-white border-blue-600"
+                      : "border-[var(--nexa-border)] hover:bg-[var(--nexa-bg-surface)]"
+                  }`}
+                >
+                  {showAllEvents ? "Selected Month Only" : `View All (${events.length})`}
+                </button>
+              </div>
             </div>
-            {events.length === 0 ? (
+            {filteredEvents.length === 0 ? (
               <div className="p-4 text-xs text-[var(--nexa-text-secondary)]">
-                No events scheduled for {year}. Click any date on the calendar above to schedule one.
+                {events.length === 0
+                  ? `No events scheduled for ${year}. Click any date on the calendar above to schedule one.`
+                  : `No events match the selected filters${showAllEvents ? ` in ${year}` : ` for ${selectedMonthLabel}`}.`}
               </div>
             ) : (
-              events.map((ev) => (
+              filteredEvents.map((ev) => (
                 <div key={ev.id} className="p-3.5 flex items-center justify-between gap-4">
                   <div>
                     <div className="flex flex-wrap items-center gap-2">

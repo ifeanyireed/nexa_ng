@@ -25,7 +25,7 @@ export async function GET(request: NextRequest) {
     const { searchParams } = new URL(request.url);
     const year = Number(searchParams.get("year") || new Date().getUTCFullYear());
     const requestedEmpId = (searchParams.get("employeeId") || "").trim();
-    const hrView = isHrOrAdmin(actor.role) || actor.role === "md";
+    const hrView = isHrOrAdmin(actor) || actor.role === "md";
 
     // Ordinary employees can only inspect their own entitlement
     const targetEmpId = hrView && requestedEmpId ? requestedEmpId : actor.id;
@@ -67,7 +67,7 @@ export async function GET(request: NextRequest) {
 
     return NextResponse.json({
       success: true,
-      canManage: isHrOrAdmin(actor.role),
+      canManage: isHrOrAdmin(actor),
       entitlementSummary,
       balances,
       history: historyRows,
@@ -106,7 +106,7 @@ export async function POST(request: NextRequest) {
     await ensureHrCalendarTables(sql, tenantSlug);
     const actor = await resolveHrActor(request, sql, tenantSlug, body);
 
-    if (!isHrOrAdmin(actor.role)) {
+    if (!isHrOrAdmin(actor)) {
       return NextResponse.json({ success: false, error: "Forbidden: Only HR or Admin can modify leave entitlements" }, { status: 403 });
     }
 

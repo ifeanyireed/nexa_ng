@@ -51,7 +51,7 @@ export async function GET(request: NextRequest) {
     const catMap = new Map<string, any>(catRows.map((c: any) => [c.key, c]));
     const tagMap = new Map<string, any>(tagRows.map((t: any) => [t.name.toLowerCase(), t]));
 
-    const hrAdmin = isHrOrAdmin(actor.role) || actor.role === "md";
+    const hrAdmin = isHrOrAdmin(actor) || actor.role === "md";
     const events = rows
       .filter((ev: any) => {
         if (hrAdmin) return true;
@@ -103,7 +103,7 @@ export async function GET(request: NextRequest) {
     return NextResponse.json({
       success: true,
       year,
-      canManage: isHrOrAdmin(actor.role),
+      canManage: isHrOrAdmin(actor),
       categories: catRows,
       tags: tagRows,
       events,
@@ -129,7 +129,7 @@ export async function POST(request: NextRequest) {
     await ensureHrCalendarTables(sql, tenantSlug);
     const actor = await resolveHrActor(request, sql, tenantSlug, body);
 
-    if (!isHrOrAdmin(actor.role)) {
+    if (!isHrOrAdmin(actor)) {
       return NextResponse.json(
         { success: false, error: "Forbidden: Only HR or Admin can manage HR calendar events" },
         { status: 403 }

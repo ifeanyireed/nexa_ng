@@ -20,8 +20,29 @@ export interface HrActor {
   email: string;
   role: string;
   department: string;
+  assignedPages?: string[];
   managerId?: string | null;
   managerName?: string | null;
+}
+
+function parseAssignedPages(val: any): string[] {
+  if (!val) return [];
+  if (Array.isArray(val)) {
+    return val.map((p) => String(p || "").toLowerCase().trim()).filter(Boolean);
+  }
+  if (typeof val === "string") {
+    const trimmed = val.trim();
+    if (!trimmed) return [];
+    try {
+      const parsed = JSON.parse(trimmed);
+      if (Array.isArray(parsed)) {
+        return parsed.map((p) => String(p || "").toLowerCase().trim()).filter(Boolean);
+      }
+    } catch {
+      return trimmed.split(",").map((p) => p.toLowerCase().trim()).filter(Boolean);
+    }
+  }
+  return [];
 }
 
 /**
@@ -560,19 +581,24 @@ export async function resolveHrActor(
     .toLowerCase()
     .trim();
   const rawName = request.headers.get("x-user-name") || body?.actorName || "";
+  const headerAssignedPages = parseAssignedPages(
+    request.headers.get("x-user-assigned-pages") || body?.actorAssignedPages
+  );
 
   if (sql && (rawId || rawEmail)) {
     try {
       const rows = rawId
         ? await sql`
-            SELECT id, name, email, role, department, "managerId", "managerName"
+            SELECT id, name, email, role, department, "managerId", "managerName",
+                   COALESCE("assignedPages", '[]'::jsonb) AS "assignedPages"
             FROM "User"
             WHERE (LOWER("tenantSlug") = ${cleanSlug} OR "tenantSlug" = '' OR "tenantSlug" IS NULL)
               AND (id = ${rawId} OR LOWER(email) = ${rawEmail || "__none__"})
             LIMIT 1;
           `
         : await sql`
-            SELECT id, name, email, role, department, "managerId", "managerName"
+            SELECT id, name, email, role, department, "managerId", "managerName",
+                   COALESCE("assignedPages", '[]'::jsonb) AS "assignedPages"
             FROM "User"
             WHERE (LOWER("tenantSlug") = ${cleanSlug} OR "tenantSlug" = '' OR "tenantSlug" IS NULL)
               AND LOWER(email) = ${rawEmail}
@@ -580,12 +606,14 @@ export async function resolveHrActor(
           `;
       if (rows && rows.length > 0) {
         const u = rows[0];
+        const dbAssignedPages = parseAssignedPages(u.assignedPages);
         return {
           id: u.id,
           name: u.name || rawName || "Staff Member",
           email: u.email || rawEmail,
           role: (u.role || rawRole || "employee").toLowerCase().trim(),
           department: u.department || "",
+          assignedPages: dbAssignedPages.length > 0 ? dbAssignedPages : headerAssignedPages,
           managerId: u.managerId || null,
           managerName: u.managerName || null,
         };
@@ -601,14 +629,24 @@ export async function resolveHrActor(
     email: rawEmail,
     role: rawRole || "employee",
     department: body?.department || "",
+    assignedPages: headerAssignedPages,
     managerId: null,
     managerName: null,
   };
 }
 
-export function isHrOrAdmin(role: string): boolean {
-  const r = (role || "").toLowerCase().trim();
-  return r === "hr" || r === "admin" || r === "super_admin";
+export function isHrOrAdmin(actorOrRole: string | Partial<HrActor> | null | undefined): boolean {
+  if (!actorOrRole) return false;
+  if (typeof actorOrRole === "string") {
+    const r = actorOrRole.toLowerCase().trim();
+    return r === "hr" || r === "admin" || r === "super_admin";
+  }
+  const r = (actorOrRole.role || "").toLowerCase().trim();
+  if (r === "hr" || r === "admin" || r === "super_admin") {
+    return true;
+  }
+  const pages = parseAssignedPages(actorOrRole.assignedPages);
+  return pages.includes("hr");
 }
 
 export function isExecutive(role: string): boolean {

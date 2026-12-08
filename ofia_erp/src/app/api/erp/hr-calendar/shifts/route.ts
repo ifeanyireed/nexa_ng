@@ -25,7 +25,7 @@ export async function GET(request: NextRequest) {
     const actor = await resolveHrActor(request, sql, tenantSlug);
 
     const role = actor.role.toLowerCase();
-    const canManage = isHrOrAdmin(role) || role === "manager" || role === "md";
+    const canManage = isHrOrAdmin(actor) || role === "manager" || role === "md";
 
     const definitions = await sql`
       SELECT * FROM hr_shift_definitions WHERE LOWER(tenant_slug) = ${tenantSlug} AND is_active = TRUE ORDER BY start_time ASC;
@@ -107,7 +107,7 @@ export async function POST(request: NextRequest) {
 
     // Direct shift assignment by HR/Manager only
     if (body.action === "assign") {
-      if (!isHrOrAdmin(role) && role !== "manager") {
+      if (!isHrOrAdmin(actor) && role !== "manager") {
         return NextResponse.json({ success: false, error: "Forbidden: Only HR or Manager can assign shifts" }, { status: 403 });
       }
       const employeeId = (body.employeeId || "").trim();
@@ -252,14 +252,14 @@ export async function PATCH(request: NextRequest) {
     }
 
     if (action === "withdraw") {
-      if (reqRow.employee_id !== actor.id && !isHrOrAdmin(role)) {
+      if (reqRow.employee_id !== actor.id && !isHrOrAdmin(actor)) {
         return NextResponse.json({ success: false, error: "Forbidden" }, { status: 403 });
       }
       await sql`UPDATE hr_shift_requests SET status = 'withdrawn', updated_at = CURRENT_TIMESTAMP WHERE id = ${id};`;
       return NextResponse.json({ success: true, id, status: "withdrawn" });
     }
 
-    if (!isHrOrAdmin(role) && role !== "manager") {
+    if (!isHrOrAdmin(actor) && role !== "manager") {
       return NextResponse.json({ success: false, error: "Forbidden: Only Manager or HR can approve/reject shift requests" }, { status: 403 });
     }
 

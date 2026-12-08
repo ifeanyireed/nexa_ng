@@ -45,6 +45,9 @@ export async function hrCalendarFetch<T = any>(
   if (options.actor?.email) headers["x-user-email"] = String(options.actor.email);
   if (options.actor?.role) headers["x-user-role"] = String(options.actor.role);
   if (options.actor?.name) headers["x-user-name"] = String(options.actor.name);
+  if (Array.isArray((options.actor as any)?.assignedPages)) {
+    headers["x-user-assigned-pages"] = JSON.stringify((options.actor as any).assignedPages);
+  }
 
   const res = await fetch(url, {
     method: options.method || "GET",

@@ -2,7 +2,7 @@
 
 import { useState, useEffect, useCallback } from "react";
 import { USER_API } from "./api-client";
-import { fetchDatabaseTenants, resolveTenantFromList, DatabaseTenant } from "./tenant-context";
+import { fetchDatabaseTenants, resolveTenantFromList, extractSubdomainOrParam, DatabaseTenant } from "./tenant-context";
 import {
   DepartmentAccessItem,
   DEFAULT_DEPARTMENT_ACCESS,
@@ -211,7 +211,7 @@ export const ERP_MODULES: ErpModuleDef[] = [
   },
   {
     key: "workforce",
-    label: "Worforce manager",
+    label: "Workforce Manager",
     category: "Ofia Enterprise Suite",
     description: "Talent acquisition, academy LMS, task rosters, attendance, competency matrices, and client deployment.",
     href: "/erp/admin/workforce",
@@ -331,7 +331,7 @@ export const ASSIGNABLE_PAGES: AssignablePage[] = [
   },
   {
     key: "workforce",
-    label: "Worforce manager",
+    label: "Workforce Manager",
     description: "Recruitment pipelines, academy LMS, tasks, GPS attendance, competency matrices, deployment, and service delivery.",
     route: "/erp/admin/workforce",
     category: "Ofia Enterprise Suite",
@@ -953,6 +953,9 @@ export function useTenantProvisioning() {
               if (u?.tenantSlug) searchParamSlug = u.tenantSlug;
               if (u?.company && !searchParamSlug) searchParamSlug = u.company;
             } catch {}
+          }
+          if (!searchParamSlug) {
+            searchParamSlug = extractSubdomainOrParam();
           }
           if (!searchParamSlug) {
             const urlParams = new URLSearchParams(window.location.search);

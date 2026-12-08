@@ -74,7 +74,7 @@ export async function POST(request: NextRequest) {
     await ensureHrCalendarTables(sql, tenantSlug);
     const actor = await resolveHrActor(request, sql, tenantSlug, body);
 
-    if (!isHrOrAdmin(actor.role)) {
+    if (!isHrOrAdmin(actor)) {
       return NextResponse.json({ success: false, error: "Forbidden: HR or Admin required" }, { status: 403 });
     }
 

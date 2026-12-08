@@ -447,41 +447,7 @@ export default function HrCalendarAdminPage() {
                 <div className="flex flex-wrap gap-1.5">
                   {tags.map((t) => {
                     const active = selectedTags.includes(t.name);
-                    const selectedMonthLabel = useMemo(
-    () => new Date(year, month, 1).toLocaleString("en-US", { month: "long", year: "numeric" }),
-    [year, month]
-  );
-
-  const filteredEvents = useMemo(() => {
-    const mm = String(month + 1).padStart(2, "0");
-    const monthStart = `${year}-${mm}-01`;
-    const lastDay = new Date(year, month + 1, 0).getDate();
-    const monthEnd = `${year}-${mm}-${String(lastDay).padStart(2, "0")}`;
-
-    return events.filter((ev) => {
-      if (!showAllEvents) {
-        const evStart = ev.startDate || "";
-        const evEnd = ev.endDate || evStart;
-        if (!(evStart <= monthEnd && evEnd >= monthStart)) {
-          return false;
-        }
-      }
-      if (filterCategory !== "ALL" && ev.category !== filterCategory) {
-        return false;
-      }
-      if (filterTag !== "ALL") {
-        const hasTag =
-          (Array.isArray(ev.tags) && ev.tags.includes(filterTag)) ||
-          (Array.isArray(ev.resolvedTags) && ev.resolvedTags.some((t: any) => t.name === filterTag));
-        if (!hasTag) {
-          return false;
-        }
-      }
-      return true;
-    });
-  }, [events, year, month, showAllEvents, filterCategory, filterTag]);
-
-  return (
+                    return (
                       <button
                         key={t.id}
                         type="button"

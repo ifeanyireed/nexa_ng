@@ -264,9 +264,17 @@ export function middleware(request: NextRequest) {
   let isCustom = false;
 
   const rootDomain = (process.env.NEXT_PUBLIC_ROOT_DOMAIN || "ofia.ng").toLowerCase().trim();
-  const isLocal = cleanHost.includes("localhost") || cleanHost.includes("127.0.0.1");
+  const isRawIp = /^\d{1,3}(\.\d{1,3}){3}$/.test(cleanHost);
+  const isLocal = cleanHost.includes("localhost") || cleanHost.includes("127.0.0.1") || isRawIp;
+  const nipSslipMatch = cleanHost.match(/^([a-z0-9-]+)\.\d{1,3}(?:\.\d{1,3}){3}\.(?:nip|sslip)\.io$/);
 
-  if (isLocal) {
+  if (nipSslipMatch) {
+    // LAN wildcard DNS: e.g. neweratransports.192.168.100.174.nip.io:3002
+    const sub = nipSslipMatch[1];
+    if (sub && !RESERVED_SUBDOMAINS.has(sub)) {
+      resolvedTenantSlug = sub;
+    }
+  } else if (isLocal) {
     // e.g. neweratransports.localhost:3002
     if (cleanHost.endsWith(".localhost")) {
       const sub = cleanHost.replace(/\.localhost$/, "").split(".")[0];

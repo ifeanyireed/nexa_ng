@@ -207,6 +207,22 @@ export default function HrCalendarAdminPage() {
     }
   };
 
+  const handleToggleStatus = async (ev: any) => {
+    try {
+      const nextStatus = ev.status === "published" ? "draft" : "published";
+      await hrCalendarFetch("/api/erp/hr-calendar/events", {
+        method: "PATCH",
+        tenantSlug: activeTenant?.slug,
+        actor,
+        body: { id: ev.id, status: nextStatus },
+      });
+      setFeedback({ type: "ok", msg: `Event "${ev.title}" marked as ${nextStatus}.` });
+      await loadEvents();
+    } catch (err: any) {
+      setFeedback({ type: "err", msg: err.message });
+    }
+  };
+
   const handleDelete = async (id: string) => {
     try {
       await hrCalendarFetch(`/api/erp/hr-calendar/events?id=${encodeURIComponent(id)}`, {
@@ -491,6 +507,7 @@ export default function HrCalendarAdminPage() {
             }}
             onEditEvent={startEdit}
             onDeleteEvent={handleDelete}
+            onToggleStatus={handleToggleStatus}
           />
 
           <NexaCard className="divide-y divide-[var(--nexa-border)]">

@@ -1,7 +1,7 @@
 "use client";
 
-import React from "react";
-import { ChevronLeft, ChevronRight, Edit3, Trash2 } from "lucide-react";
+import React, { useState } from "react";
+import { ChevronLeft, ChevronRight, X, Clock, Users, Bell, Repeat, Edit3, Trash2, CheckCircle2 } from "lucide-react";
 
 const WEEKDAYS = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
 const WEEKDAYS_SHORT = ["S", "M", "T", "W", "T", "F", "S"];
@@ -15,6 +15,8 @@ export interface CalendarGridEvent {
   title: string;
   startDate: string;
   endDate: string;
+  startTime?: string;
+  endTime?: string;
   category?: string;
   categoryLabel?: string;
   categoryColor?: string;
@@ -22,6 +24,9 @@ export interface CalendarGridEvent {
   resolvedTags?: { name: string; color: string }[];
   status?: string;
   visibility?: string;
+  targetDepartment?: string;
+  recurrence?: string;
+  reminderDaysBefore?: number;
   description?: string;
 }
 
@@ -36,6 +41,7 @@ interface HrCalendarGridProps {
   onSelectDate?: (isoDate: string) => void;
   onEditEvent?: (ev: CalendarGridEvent) => void;
   onDeleteEvent?: (id: string) => void;
+  onToggleStatus?: (ev: CalendarGridEvent) => void;
 }
 
 function pad2(n: number) {
@@ -85,7 +91,9 @@ export function HrCalendarGrid({
   onSelectDate,
   onEditEvent,
   onDeleteEvent,
+  onToggleStatus,
 }: HrCalendarGridProps) {
+  const [activeEvent, setActiveEvent] = useState<CalendarGridEvent | null>(null);
   const todayIso = new Date().toISOString().slice(0, 10);
 
   const eventsOnDate = (iso: string) =>
@@ -210,46 +218,33 @@ export function HrCalendarGrid({
                       {cell.day}
                     </span>
                   </div>
-                  <div className="space-y-1">
+                  <div className="space-y-1.5">
                     {dayEvents.map((ev) => (
                       <div
                         key={ev.id}
-                        onClick={(e) => e.stopPropagation()}
-                        style={{
-                          borderLeft: `3px solid ${ev.categoryColor || "#2563EB"}`,
-                          backgroundColor: ev.status === "draft" ? "#FEF3C7" : `${ev.categoryColor || "#2563EB"}18`,
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          setActiveEvent(ev);
                         }}
-                        className="px-1.5 py-0.5 rounded text-[11px] font-medium flex items-center justify-between gap-1 text-slate-900"
-                        title={ev.title}
+                        style={{
+                          backgroundColor: ev.status === "draft" ? "#FFFBEB" : `${ev.categoryColor || "#2563EB"}12`,
+                        }}
+                        className="p-2 rounded-lg border border-slate-200/80 shadow-xs text-[11px] leading-snug text-slate-900 space-y-1.5 cursor-pointer hover:shadow-sm transition-shadow"
                       >
-                        <span className="truncate flex items-center gap-1">
-                          {ev.resolvedTags && ev.resolvedTags.length > 0 && (
-                            <span className="inline-flex items-center gap-0.5 shrink-0">
-                              {ev.resolvedTags.slice(0, 3).map((t) => (
-                                <span
-                                  key={t.name}
-                                  style={{ backgroundColor: t.color }}
-                                  className="w-1.5 h-1.5 rounded-full inline-block"
-                                  title={t.name}
-                                />
-                              ))}
-                            </span>
-                          )}
-                          <span className="truncate">{ev.title}</span>
-                        </span>
-                        {canManage && (
-                          <span className="flex items-center gap-0.5 shrink-0">
-                            {onEditEvent && (
-                              <button type="button" onClick={() => onEditEvent(ev)} className="hover:text-blue-700">
-                                <Edit3 className="w-2.5 h-2.5" />
-                              </button>
-                            )}
-                            {onDeleteEvent && (
-                              <button type="button" onClick={() => onDeleteEvent(ev.id)} className="hover:text-rose-700">
-                                <Trash2 className="w-2.5 h-2.5" />
-                              </button>
-                            )}
-                          </span>
+                        <div className="font-semibold break-words whitespace-normal">
+                          {ev.title}
+                        </div>
+                        {ev.resolvedTags && ev.resolvedTags.length > 0 && (
+                          <div className="flex items-center -space-x-1">
+                            {ev.resolvedTags.map((t) => (
+                              <span
+                                key={t.name}
+                                style={{ backgroundColor: t.color }}
+                                className="w-3.5 h-3.5 rounded-full ring-2 ring-white inline-block"
+                                title={t.name}
+                              />
+                            ))}
+                          </div>
                         )}
                       </div>
                     ))}
@@ -334,6 +329,166 @@ export function HrCalendarGrid({
               </div>
             );
           })}
+        </div>
+      )}
+
+      {/* Event Detail & Config Modal */}
+      {activeEvent && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4"
+          onClick={() => setActiveEvent(null)}
+        >
+          <div
+            className="w-full max-w-lg rounded-2xl border border-slate-200 bg-white text-slate-900 shadow-2xl overflow-hidden"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex items-start justify-between gap-3 px-5 py-4 border-b border-slate-200 bg-slate-50">
+              <div className="space-y-1">
+                <div className="flex flex-wrap items-center gap-2">
+                  <span
+                    style={{
+                      backgroundColor: `${activeEvent.categoryColor || "#2563EB"}1A`,
+                      color: activeEvent.categoryColor || "#2563EB",
+                      borderColor: `${activeEvent.categoryColor || "#2563EB"}40`,
+                    }}
+                    className="px-2.5 py-0.5 rounded-full text-[11px] font-bold border"
+                  >
+                    {activeEvent.categoryLabel || activeEvent.category || "Event"}
+                  </span>
+                  <span className="px-2 py-0.5 rounded-full text-[11px] font-bold uppercase bg-slate-100 text-slate-700">
+                    {activeEvent.status || "published"}
+                  </span>
+                </div>
+                <h3 className="text-base font-extrabold text-[var(--nexa-text-primary)]">{activeEvent.title}</h3>
+              </div>
+              <button
+                type="button"
+                onClick={() => setActiveEvent(null)}
+                className="p-1.5 rounded-lg hover:bg-[var(--nexa-bg-card)] text-[var(--nexa-text-secondary)]"
+                aria-label="Close"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            <div className="p-5 space-y-4 text-sm">
+              {activeEvent.description ? (
+                <p className="text-xs text-[var(--nexa-text-secondary)] leading-relaxed whitespace-pre-wrap">
+                  {activeEvent.description}
+                </p>
+              ) : (
+                <p className="text-xs italic text-[var(--nexa-text-secondary)]">No description provided.</p>
+              )}
+
+              <div className="grid grid-cols-2 gap-3 text-xs">
+                <div className="p-2.5 rounded-lg bg-[var(--nexa-bg-surface)] border border-[var(--nexa-border)] flex items-center gap-2">
+                  <Clock className="w-4 h-4 text-blue-600 shrink-0" />
+                  <div>
+                    <div className="text-[10px] font-bold uppercase text-[var(--nexa-text-secondary)]">Date &amp; Time</div>
+                    <div className="font-semibold">
+                      {activeEvent.startDate}{activeEvent.endDate && activeEvent.endDate !== activeEvent.startDate ? ` → ${activeEvent.endDate}` : ""}
+                    </div>
+                    {(activeEvent.startTime || activeEvent.endTime) && (
+                      <div className="text-[11px] text-[var(--nexa-text-secondary)]">{activeEvent.startTime} – {activeEvent.endTime}</div>
+                    )}
+                  </div>
+                </div>
+                <div className="p-2.5 rounded-lg bg-[var(--nexa-bg-surface)] border border-[var(--nexa-border)] flex items-center gap-2">
+                  <Users className="w-4 h-4 text-emerald-600 shrink-0" />
+                  <div>
+                    <div className="text-[10px] font-bold uppercase text-[var(--nexa-text-secondary)]">Visibility</div>
+                    <div className="font-semibold capitalize">{(activeEvent.visibility || "company_wide").replace(/_/g, " ")}</div>
+                    {activeEvent.targetDepartment && (
+                      <div className="text-[11px] text-[var(--nexa-text-secondary)]">{activeEvent.targetDepartment}</div>
+                    )}
+                  </div>
+                </div>
+                <div className="p-2.5 rounded-lg bg-[var(--nexa-bg-surface)] border border-[var(--nexa-border)] flex items-center gap-2">
+                  <Repeat className="w-4 h-4 text-purple-600 shrink-0" />
+                  <div>
+                    <div className="text-[10px] font-bold uppercase text-[var(--nexa-text-secondary)]">Recurrence</div>
+                    <div className="font-semibold capitalize">{activeEvent.recurrence || "none"}</div>
+                  </div>
+                </div>
+                <div className="p-2.5 rounded-lg bg-[var(--nexa-bg-surface)] border border-[var(--nexa-border)] flex items-center gap-2">
+                  <Bell className="w-4 h-4 text-amber-600 shrink-0" />
+                  <div>
+                    <div className="text-[10px] font-bold uppercase text-[var(--nexa-text-secondary)]">Reminder</div>
+                    <div className="font-semibold">{activeEvent.reminderDaysBefore ?? 1} day(s) before</div>
+                  </div>
+                </div>
+              </div>
+
+              {activeEvent.resolvedTags && activeEvent.resolvedTags.length > 0 && (
+                <div>
+                  <div className="text-[10px] font-bold uppercase text-[var(--nexa-text-secondary)] mb-1.5">Tags</div>
+                  <div className="flex flex-wrap gap-1.5">
+                    {activeEvent.resolvedTags.map((t) => (
+                      <span
+                        key={t.name}
+                        style={{
+                          backgroundColor: `${t.color}20`,
+                          color: t.color,
+                          borderColor: `${t.color}40`,
+                        }}
+                        className="px-2.5 py-0.5 rounded-full text-xs font-bold border inline-flex items-center gap-1.5"
+                      >
+                        <span style={{ backgroundColor: t.color }} className="w-2 h-2 rounded-full" />
+                        {t.name}
+                      </span>
+                    ))}
+                  </div>
+                </div>
+              )}
+            </div>
+
+            <div className="flex flex-wrap items-center justify-end gap-2 px-5 py-3.5 border-t border-slate-200 bg-slate-50">
+              {canManage && onToggleStatus && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    onToggleStatus(activeEvent);
+                    setActiveEvent(null);
+                  }}
+                  className="px-3 py-1.5 rounded-lg border border-[var(--nexa-border)] text-xs font-semibold hover:bg-[var(--nexa-bg-card)] inline-flex items-center gap-1.5"
+                >
+                  <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600" />
+                  {activeEvent.status === "published" ? "Move to Draft" : "Publish"}
+                </button>
+              )}
+              {canManage && onEditEvent && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    onEditEvent(activeEvent);
+                    setActiveEvent(null);
+                  }}
+                  className="px-3 py-1.5 rounded-lg bg-blue-600 text-white text-xs font-semibold hover:bg-blue-700 inline-flex items-center gap-1.5"
+                >
+                  <Edit3 className="w-3.5 h-3.5" /> Edit Event
+                </button>
+              )}
+              {canManage && onDeleteEvent && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    onDeleteEvent(activeEvent.id);
+                    setActiveEvent(null);
+                  }}
+                  className="px-3 py-1.5 rounded-lg bg-rose-600 text-white text-xs font-semibold hover:bg-rose-700 inline-flex items-center gap-1.5"
+                >
+                  <Trash2 className="w-3.5 h-3.5" /> Delete
+                </button>
+              )}
+              <button
+                type="button"
+                onClick={() => setActiveEvent(null)}
+                className="px-3 py-1.5 rounded-lg border border-[var(--nexa-border)] text-xs font-semibold hover:bg-[var(--nexa-bg-card)]"
+              >
+                Close
+              </button>
+            </div>
+          </div>
         </div>
       )}
     </div>

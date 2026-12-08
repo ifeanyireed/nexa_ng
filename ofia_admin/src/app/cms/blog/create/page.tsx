@@ -52,6 +52,7 @@ function CreateBlogPostContent() {
   const fileInputRef = useRef<HTMLInputElement>(null);
   const altFileInputRef = useRef<HTMLInputElement>(null);
   const avatarFileInputRef = useRef<HTMLInputElement>(null);
+  const loadedPostIdRef = useRef<string | null>(null);
 
   const isEditing = Boolean(currentEditId || urlEditId);
 
@@ -76,7 +77,8 @@ function CreateBlogPostContent() {
       .catch(() => {});
 
     const activeId = urlEditId || currentEditId;
-    if (activeId) {
+    if (activeId && loadedPostIdRef.current !== activeId) {
+      loadedPostIdRef.current = activeId;
       fetch(`/api/v1/cms/blog/posts?id=${encodeURIComponent(activeId)}`, {
         headers: token ? { Authorization: `Bearer ${token}` } : {}
       })
@@ -342,6 +344,7 @@ function CreateBlogPostContent() {
         if (savedData?.og_image !== undefined) setOgImage(savedData.og_image || '');
 
         if (newPostId && !targetId) {
+          loadedPostIdRef.current = newPostId;
           setCurrentEditId(newPostId);
           window.history.replaceState(null, '', `/cms/blog/create?edit=${newPostId}`);
         }

@@ -37,7 +37,7 @@ async function ensureBlogPostSchema(sql: any) {
   try {
     await sql`
       ALTER TABLE "BlogPost" 
-      ADD COLUMN IF NOT EXISTS "meta_title" VARCHAR(255) DEFAULT '',
+      ADD COLUMN IF NOT EXISTS "meta_title" TEXT DEFAULT '',
       ADD COLUMN IF NOT EXISTS "meta_description" TEXT DEFAULT '',
       ADD COLUMN IF NOT EXISTS "canonical_url" TEXT DEFAULT '',
       ADD COLUMN IF NOT EXISTS "og_image" TEXT DEFAULT '',
@@ -46,11 +46,65 @@ async function ensureBlogPostSchema(sql: any) {
       ADD COLUMN IF NOT EXISTS "author_avatar" TEXT DEFAULT '',
       ADD COLUMN IF NOT EXISTS "author_bio" TEXT DEFAULT '';
     `;
+    // Widen legacy VARCHAR(255)/VARCHAR(500) columns so long titles, tags, or SEO fields never fail persistence
+    await sql`
+      ALTER TABLE "BlogPost"
+      ALTER COLUMN "title" TYPE TEXT,
+      ALTER COLUMN "slug" TYPE TEXT,
+      ALTER COLUMN "tags" TYPE TEXT,
+      ALTER COLUMN "meta_title" TYPE TEXT,
+      ALTER COLUMN "canonical_url" TYPE TEXT;
+    `;
     isSchemaEnsured = true;
   } catch (err: any) {
-    // Non-fatal if table doesn't exist or already configured
     console.warn("[Blog Posts API] Note ensuring schema:", err.message);
   }
+}
+
+function formatDbPost(row: any) {
+  const authorName = row.author_name || "Ofia Editorial Team";
+  const authorRole = row.author_role || "Author";
+  const authorAvatar = row.author_avatar || "";
+  const authorBio = row.author_bio || "";
+  return {
+    ...row,
+    category: row.category || "Commerce & AI",
+    author_name: authorName,
+    author_role: authorRole,
+    author_avatar: authorAvatar,
+    author_bio: authorBio,
+    author: {
+      full_name: authorName,
+      role: authorRole,
+      avatar: authorAvatar,
+      bio: authorBio,
+    },
+    meta_title: row.meta_title || "",
+    meta_description: row.meta_description || "",
+    canonical_url: row.canonical_url || "",
+    og_image: row.og_image || "",
+    view_count: Number(row.view_count || 0),
+  };
+}
+
+async function resolveUniqueSlug(sql: any, desiredSlug: string, excludePostId?: string): Promise<string> {
+  const base = (desiredSlug || "").trim() || `post-${Date.now()}`;
+  const existing = excludePostId
+    ? await sql`SELECT id FROM "BlogPost" WHERE LOWER(slug) = LOWER(${base}) AND id != ${excludePostId} LIMIT 1;`
+    : await sql`SELECT id FROM "BlogPost" WHERE LOWER(slug) = LOWER(${base}) LIMIT 1;`;
+
+  if (!existing || existing.length === 0) {
+    return base;
+  }
+
+  const suffix = Math.random().toString(36).slice(2, 6);
+  return `${base}-${suffix}`;
+}
+
+async function validateCategoryId(sql: any, categoryId: string | null): Promise<string | null> {
+  if (!categoryId) return null;
+  const rows = await sql`SELECT id FROM "BlogCategory" WHERE id = ${categoryId} LIMIT 1;`;
+  return rows && rows.length > 0 ? categoryId : null;
 }
 
 export async function GET(request: Request) {
@@ -182,7 +236,14 @@ export async function POST(request: Request) {
     let body: any = {};
     try {
       body = JSON.parse(rawBody);
-    } catch {}
+    } catch {
+      return NextResponse.json({ error: "Invalid JSON payload" }, { status: 400 });
+    }
+
+    const cleanTitle = (body.title || "").trim();
+    if (!cleanTitle) {
+      return NextResponse.json({ error: "Title is required" }, { status: 400 });
+    }
 
     const sql = getUsersSql();
     if (sql) {
@@ -200,7 +261,10 @@ export async function POST(request: Request) {
           signal: AbortSignal.timeout(4000),
         });
         if (res.ok) {
-          createdPost = await res.json().catch(() => null);
+          const parsed = await res.json().catch(() => null);
+          if (parsed && !parsed.error) {
+            createdPost = parsed;
+          }
         }
       } catch (microErr) {
         console.warn("[Blog Posts API] Microservice POST note:", microErr);
@@ -208,109 +272,98 @@ export async function POST(request: Request) {
     }
 
     const postId = createdPost?.id || body.id || `post_${Date.now()}`;
-    const cleanTitle = (body.title || "").trim();
-    const cleanSlug = (createdPost?.slug || body.slug || "").trim() || `post-${Date.now()}`;
+    const rawSlug = (createdPost?.slug || body.slug || "").trim() || `post-${Date.now()}`;
     const cleanExcerpt = (body.excerpt || "").trim();
     const cleanContent = body.content || "";
     const cleanCoverImage = (body.cover_image || "").trim();
-    const cleanCategoryId = body.category_id || null;
+    const rawCategoryId = body.category_id ? String(body.category_id).trim() : null;
     const cleanTags = body.tags || "";
-    const cleanStatus = body.status || "DRAFT";
+    const cleanStatus = String(body.status || "DRAFT").toUpperCase() === "PUBLISHED" ? "PUBLISHED" : "DRAFT";
     const cleanAuthorId = body.author_id || "admin";
     const cleanAuthorName = (body.author_name || body.author?.full_name || "Ofia Editorial Team").trim();
     const cleanAuthorRole = (body.author_role || body.author?.role || "Author").trim();
     const cleanAuthorAvatar = (body.author_avatar || body.author?.avatar || "").trim();
     const cleanAuthorBio = (body.author_bio || body.author?.bio || "").trim();
-    const cleanMetaTitle = (body.meta_title !== undefined ? String(body.meta_title) : "").trim();
-    const cleanMetaDesc = (body.meta_description !== undefined ? String(body.meta_description) : "").trim();
+    const cleanMetaTitle = (body.meta_title !== undefined && body.meta_title !== null ? String(body.meta_title) : "").trim();
+    const cleanMetaDesc = (body.meta_description !== undefined && body.meta_description !== null ? String(body.meta_description) : "").trim();
     const cleanCanonical = (body.canonical_url !== undefined && body.canonical_url !== null ? String(body.canonical_url) : "").trim();
     const cleanOgImg = (body.og_image !== undefined && body.og_image !== null ? String(body.og_image) : "").trim();
     const publishedAt = cleanStatus === "PUBLISHED" ? (body.published_at || new Date().toISOString()) : null;
 
     // 2. Direct persistence into Central Users DB (UPSERT so it never fails even if microservice was asleep)
     if (sql) {
-      try {
-        await sql`
-          INSERT INTO "BlogPost" (
-            id, title, slug, excerpt, content, cover_image, category_id, tags, status,
-            author_id, author_name, author_role, author_avatar, author_bio,
-            published_at, created_at, updated_at,
-            meta_title, meta_description, canonical_url, og_image, view_count
-          )
-          VALUES (
-            ${postId},
-            ${cleanTitle},
-            ${cleanSlug},
-            ${cleanExcerpt},
-            ${cleanContent},
-            ${cleanCoverImage || null},
-            ${cleanCategoryId},
-            ${cleanTags},
-            ${cleanStatus},
-            ${cleanAuthorId},
-            ${cleanAuthorName},
-            ${cleanAuthorRole},
-            ${cleanAuthorAvatar},
-            ${cleanAuthorBio},
-            ${publishedAt},
-            NOW(),
-            NOW(),
-            ${cleanMetaTitle},
-            ${cleanMetaDesc},
-            ${cleanCanonical},
-            ${cleanOgImg},
-            0
-          )
-          ON CONFLICT (id) DO UPDATE SET
-            title = EXCLUDED.title,
-            slug = EXCLUDED.slug,
-            excerpt = EXCLUDED.excerpt,
-            content = EXCLUDED.content,
-            cover_image = EXCLUDED.cover_image,
-            category_id = EXCLUDED.category_id,
-            tags = EXCLUDED.tags,
-            status = EXCLUDED.status,
-            author_name = EXCLUDED.author_name,
-            author_role = EXCLUDED.author_role,
-            author_avatar = EXCLUDED.author_avatar,
-            author_bio = EXCLUDED.author_bio,
-            meta_title = EXCLUDED.meta_title,
-            meta_description = EXCLUDED.meta_description,
-            canonical_url = EXCLUDED.canonical_url,
-            og_image = EXCLUDED.og_image,
-            published_at = COALESCE("BlogPost".published_at, EXCLUDED.published_at),
-            updated_at = NOW();
-        `;
-      } catch (dbErr) {
-        console.error("[Blog Posts API] Database post insert/update error:", dbErr);
+      const cleanSlug = await resolveUniqueSlug(sql, rawSlug, postId);
+      const cleanCategoryId = await validateCategoryId(sql, rawCategoryId);
+
+      const savedRows = await sql`
+        INSERT INTO "BlogPost" (
+          id, title, slug, excerpt, content, cover_image, category_id, tags, status,
+          author_id, author_name, author_role, author_avatar, author_bio,
+          published_at, created_at, updated_at,
+          meta_title, meta_description, canonical_url, og_image, view_count
+        )
+        VALUES (
+          ${postId},
+          ${cleanTitle},
+          ${cleanSlug},
+          ${cleanExcerpt},
+          ${cleanContent},
+          ${cleanCoverImage || null},
+          ${cleanCategoryId},
+          ${cleanTags},
+          ${cleanStatus},
+          ${cleanAuthorId},
+          ${cleanAuthorName},
+          ${cleanAuthorRole},
+          ${cleanAuthorAvatar},
+          ${cleanAuthorBio},
+          ${publishedAt},
+          NOW(),
+          NOW(),
+          ${cleanMetaTitle},
+          ${cleanMetaDesc},
+          ${cleanCanonical},
+          ${cleanOgImg},
+          0
+        )
+        ON CONFLICT (id) DO UPDATE SET
+          title = EXCLUDED.title,
+          slug = EXCLUDED.slug,
+          excerpt = EXCLUDED.excerpt,
+          content = EXCLUDED.content,
+          cover_image = EXCLUDED.cover_image,
+          category_id = EXCLUDED.category_id,
+          tags = EXCLUDED.tags,
+          status = EXCLUDED.status,
+          author_name = EXCLUDED.author_name,
+          author_role = EXCLUDED.author_role,
+          author_avatar = EXCLUDED.author_avatar,
+          author_bio = EXCLUDED.author_bio,
+          meta_title = EXCLUDED.meta_title,
+          meta_description = EXCLUDED.meta_description,
+          canonical_url = EXCLUDED.canonical_url,
+          og_image = EXCLUDED.og_image,
+          published_at = COALESCE("BlogPost".published_at, EXCLUDED.published_at),
+          updated_at = NOW()
+        RETURNING *;
+      `;
+
+      if (savedRows && savedRows.length > 0) {
+        return NextResponse.json(formatDbPost(savedRows[0]));
       }
+      return NextResponse.json({ error: "Blog post was not persisted" }, { status: 500 });
     }
 
-    const merged = {
-      ...(createdPost || body),
-      id: postId,
-      slug: cleanSlug,
-      title: cleanTitle,
-      status: cleanStatus,
-      author_name: cleanAuthorName,
-      author_role: cleanAuthorRole,
-      author_avatar: cleanAuthorAvatar,
-      author_bio: cleanAuthorBio,
-      author: {
-        full_name: cleanAuthorName,
-        role: cleanAuthorRole,
-        avatar: cleanAuthorAvatar,
-        bio: cleanAuthorBio,
-      },
-      meta_title: cleanMetaTitle,
-      meta_description: cleanMetaDesc,
-      canonical_url: cleanCanonical,
-      og_image: cleanOgImg,
-      published_at: publishedAt,
-    };
+    if (!createdPost) {
+      return NextResponse.json(
+        { error: "Unable to persist blog post: database is not configured and user service is unavailable" },
+        { status: 503 }
+      );
+    }
 
-    return NextResponse.json(merged);
+    return NextResponse.json(createdPost);
   } catch (err: any) {
+    console.error("[Blog Posts API] POST error:", err);
     return NextResponse.json(
       { error: "Failed to create blog post: " + err.message },
       { status: 500 }
@@ -324,7 +377,9 @@ export async function PUT(request: Request) {
     let body: any = {};
     try {
       body = JSON.parse(rawBody);
-    } catch {}
+    } catch {
+      return NextResponse.json({ error: "Invalid JSON payload" }, { status: 400 });
+    }
 
     const targetId = body.id;
     if (!targetId) {
@@ -336,7 +391,7 @@ export async function PUT(request: Request) {
       await ensureBlogPostSchema(sql);
     }
 
-    // 1. Forward to microservice
+    // 1. Forward to microservice (non-blocking)
     let microserviceRes: any = null;
     if (USER_BASE) {
       try {
@@ -344,58 +399,137 @@ export async function PUT(request: Request) {
           method: "PUT",
           headers: { "Content-Type": "application/json" },
           body: rawBody,
-          signal: AbortSignal.timeout(8000),
+          signal: AbortSignal.timeout(5000),
         });
-        microserviceRes = await res.json().catch(() => null);
+        if (res.ok) {
+          const parsed = await res.json().catch(() => null);
+          if (parsed && !parsed.error) {
+            microserviceRes = parsed;
+          }
+        }
       } catch (microErr) {
         console.warn("[Blog Posts API] Microservice PUT note:", microErr);
       }
     }
 
     // 2. Direct persistence into Central Users DB
-    const cleanMetaTitle = (body.meta_title !== undefined ? String(body.meta_title) : "").trim();
-    const cleanMetaDesc = (body.meta_description !== undefined ? String(body.meta_description) : "").trim();
-    const cleanCanonical = (body.canonical_url !== undefined && body.canonical_url !== null ? String(body.canonical_url) : "").trim();
-    const cleanOgImg = (body.og_image !== undefined && body.og_image !== null ? String(body.og_image) : "").trim();
+    const hasMetaTitle = body.meta_title !== undefined;
+    const hasMetaDesc = body.meta_description !== undefined;
+    const hasCanonical = body.canonical_url !== undefined;
+    const hasOgImg = body.og_image !== undefined;
+    const hasTitle = body.title !== undefined;
+    const hasExcerpt = body.excerpt !== undefined;
+    const hasContent = body.content !== undefined;
+    const hasCoverImage = body.cover_image !== undefined;
+    const hasCategoryId = body.category_id !== undefined;
+    const hasTags = body.tags !== undefined;
+    const hasStatus = body.status !== undefined;
+    const hasSlug = body.slug !== undefined && String(body.slug).trim() !== "";
+    const hasAuthorName = body.author_name !== undefined || body.author?.full_name !== undefined;
+    const hasAuthorRole = body.author_role !== undefined || body.author?.role !== undefined;
+    const hasAuthorAvatar = body.author_avatar !== undefined || body.author?.avatar !== undefined;
+    const hasAuthorBio = body.author_bio !== undefined || body.author?.bio !== undefined;
+
+    const cleanMetaTitle = (hasMetaTitle && body.meta_title !== null ? String(body.meta_title) : "").trim();
+    const cleanMetaDesc = (hasMetaDesc && body.meta_description !== null ? String(body.meta_description) : "").trim();
+    const cleanCanonical = (hasCanonical && body.canonical_url !== null ? String(body.canonical_url) : "").trim();
+    const cleanOgImg = (hasOgImg && body.og_image !== null ? String(body.og_image) : "").trim();
     const cleanTitle = (body.title || "").trim();
     const cleanExcerpt = (body.excerpt || "").trim();
-    const cleanContent = body.content || "";
+    const cleanContent = body.content ?? "";
     const cleanCoverImage = (body.cover_image || "").trim();
-    const cleanCategoryId = body.category_id || null;
-    const cleanTags = body.tags || "";
-    const cleanStatus = body.status || "DRAFT";
-    const cleanSlug = body.slug ? String(body.slug).trim() : null;
-    const cleanAuthorName = (body.author_name !== undefined ? body.author_name : (body.author?.full_name !== undefined ? body.author.full_name : "")).trim();
-    const cleanAuthorRole = (body.author_role !== undefined ? body.author_role : (body.author?.role !== undefined ? body.author.role : "")).trim();
-    const cleanAuthorAvatar = (body.author_avatar !== undefined ? body.author_avatar : (body.author?.avatar !== undefined ? body.author.avatar : "")).trim();
-    const cleanAuthorBio = (body.author_bio !== undefined ? body.author_bio : (body.author?.bio !== undefined ? body.author.bio : "")).trim();
+    const rawCategoryId = body.category_id ? String(body.category_id).trim() : null;
+    const cleanTags = body.tags ?? "";
+    const cleanStatus = hasStatus
+      ? (String(body.status).toUpperCase() === "PUBLISHED" ? "PUBLISHED" : "DRAFT")
+      : null;
+    const rawSlug = hasSlug ? String(body.slug).trim() : null;
+    const cleanAuthorName = (body.author_name !== undefined ? body.author_name : (body.author?.full_name ?? "")).trim();
+    const cleanAuthorRole = (body.author_role !== undefined ? body.author_role : (body.author?.role ?? "")).trim();
+    const cleanAuthorAvatar = (body.author_avatar !== undefined ? body.author_avatar : (body.author?.avatar ?? "")).trim();
+    const cleanAuthorBio = (body.author_bio !== undefined ? body.author_bio : (body.author?.bio ?? "")).trim();
 
+    let savedRow: any = null;
     if (sql) {
-      try {
-        await sql`
-          UPDATE "BlogPost"
-          SET
-            meta_title = ${cleanMetaTitle},
-            meta_description = ${cleanMetaDesc},
-            canonical_url = ${cleanCanonical},
-            og_image = ${cleanOgImg},
-            title = COALESCE(NULLIF(${cleanTitle}, ''), title),
-            excerpt = COALESCE(NULLIF(${cleanExcerpt}, ''), excerpt),
-            content = COALESCE(NULLIF(${cleanContent}, ''), content),
-            cover_image = CASE WHEN ${body.cover_image !== undefined} THEN ${cleanCoverImage || null} ELSE cover_image END,
-            category_id = COALESCE(${cleanCategoryId}, category_id),
-            tags = COALESCE(NULLIF(${cleanTags}, ''), tags),
-            status = COALESCE(NULLIF(${cleanStatus}, ''), status),
-            slug = COALESCE(${cleanSlug}, slug),
-            author_name = CASE WHEN ${body.author_name !== undefined || body.author?.full_name !== undefined} THEN ${cleanAuthorName} ELSE author_name END,
-            author_role = CASE WHEN ${body.author_role !== undefined || body.author?.role !== undefined} THEN ${cleanAuthorRole} ELSE author_role END,
-            author_avatar = CASE WHEN ${body.author_avatar !== undefined || body.author?.avatar !== undefined} THEN ${cleanAuthorAvatar} ELSE author_avatar END,
-            author_bio = CASE WHEN ${body.author_bio !== undefined || body.author?.bio !== undefined} THEN ${cleanAuthorBio} ELSE author_bio END,
+      const cleanSlug = rawSlug ? await resolveUniqueSlug(sql, rawSlug, targetId) : null;
+      const cleanCategoryId = hasCategoryId ? await validateCategoryId(sql, rawCategoryId) : null;
+
+      const updatedRows = await sql`
+        UPDATE "BlogPost"
+        SET
+          meta_title = CASE WHEN ${hasMetaTitle} THEN ${cleanMetaTitle} ELSE meta_title END,
+          meta_description = CASE WHEN ${hasMetaDesc} THEN ${cleanMetaDesc} ELSE meta_description END,
+          canonical_url = CASE WHEN ${hasCanonical} THEN ${cleanCanonical} ELSE canonical_url END,
+          og_image = CASE WHEN ${hasOgImg} THEN ${cleanOgImg} ELSE og_image END,
+          title = CASE WHEN ${hasTitle && cleanTitle !== ""} THEN ${cleanTitle} ELSE title END,
+          excerpt = CASE WHEN ${hasExcerpt} THEN ${cleanExcerpt} ELSE excerpt END,
+          content = CASE WHEN ${hasContent} THEN ${cleanContent} ELSE content END,
+          cover_image = CASE WHEN ${hasCoverImage} THEN ${cleanCoverImage || null} ELSE cover_image END,
+          category_id = CASE WHEN ${hasCategoryId} THEN ${cleanCategoryId} ELSE category_id END,
+          tags = CASE WHEN ${hasTags} THEN ${cleanTags} ELSE tags END,
+          status = CASE WHEN ${hasStatus} THEN ${cleanStatus} ELSE status END,
+          slug = CASE WHEN ${cleanSlug !== null} THEN ${cleanSlug} ELSE slug END,
+          author_name = CASE WHEN ${hasAuthorName} THEN ${cleanAuthorName} ELSE author_name END,
+          author_role = CASE WHEN ${hasAuthorRole} THEN ${cleanAuthorRole} ELSE author_role END,
+          author_avatar = CASE WHEN ${hasAuthorAvatar} THEN ${cleanAuthorAvatar} ELSE author_avatar END,
+          author_bio = CASE WHEN ${hasAuthorBio} THEN ${cleanAuthorBio} ELSE author_bio END,
+          published_at = CASE
+            WHEN ${cleanStatus === "PUBLISHED"} THEN COALESCE(published_at, NOW())
+            ELSE published_at
+          END,
+          updated_at = NOW()
+        WHERE id = ${targetId}
+        RETURNING *;
+      `;
+
+      if (updatedRows && updatedRows.length > 0) {
+        savedRow = updatedRows[0];
+      } else if (cleanTitle) {
+        // Fallback upsert if the post ID does not yet exist in BlogPost
+        const fallbackSlug = await resolveUniqueSlug(sql, rawSlug || `post-${Date.now()}`, targetId);
+        const insertedRows = await sql`
+          INSERT INTO "BlogPost" (
+            id, title, slug, excerpt, content, cover_image, category_id, tags, status,
+            author_id, author_name, author_role, author_avatar, author_bio,
+            published_at, created_at, updated_at,
+            meta_title, meta_description, canonical_url, og_image, view_count
+          )
+          VALUES (
+            ${targetId},
+            ${cleanTitle},
+            ${fallbackSlug},
+            ${cleanExcerpt},
+            ${cleanContent},
+            ${cleanCoverImage || null},
+            ${cleanCategoryId},
+            ${cleanTags},
+            ${cleanStatus || "DRAFT"},
+            ${body.author_id || "admin"},
+            ${cleanAuthorName || "Ofia Editorial Team"},
+            ${cleanAuthorRole || "Author"},
+            ${cleanAuthorAvatar},
+            ${cleanAuthorBio},
+            ${cleanStatus === "PUBLISHED" ? new Date().toISOString() : null},
+            NOW(),
+            NOW(),
+            ${cleanMetaTitle},
+            ${cleanMetaDesc},
+            ${cleanCanonical},
+            ${cleanOgImg},
+            0
+          )
+          ON CONFLICT (id) DO UPDATE SET
+            title = EXCLUDED.title,
+            slug = EXCLUDED.slug,
+            status = EXCLUDED.status,
             updated_at = NOW()
-          WHERE id = ${targetId};
+          RETURNING *;
         `;
-      } catch (dbErr) {
-        console.error("[Blog Posts API] Database update error:", dbErr);
+        if (insertedRows && insertedRows.length > 0) {
+          savedRow = insertedRows[0];
+        }
+      } else {
+        return NextResponse.json({ error: "Blog post not found" }, { status: 404 });
       }
     }
 
@@ -410,26 +544,27 @@ export async function PUT(request: Request) {
             meta_description = ${cleanMetaDesc},
             canonical_url = ${cleanCanonical},
             og_image = ${cleanOgImg},
-            cover_image = CASE WHEN ${body.cover_image !== undefined} THEN ${cleanCoverImage || null} ELSE cover_image END,
+            cover_image = CASE WHEN ${hasCoverImage} THEN ${cleanCoverImage || null} ELSE cover_image END,
             updated_at = NOW()
-          WHERE id = ${targetId} OR slug = ${cleanSlug || ""};
+          WHERE id = ${targetId} OR slug = ${rawSlug || ""};
         `.catch(() => null);
       } catch {}
     }
 
-    const merged = {
-      ...(microserviceRes || {}),
-      id: targetId,
-      meta_title: cleanMetaTitle,
-      meta_description: cleanMetaDesc,
-      canonical_url: cleanCanonical,
-      og_image: cleanOgImg,
-      slug: cleanSlug || microserviceRes?.slug,
-      status: cleanStatus,
-    };
+    if (savedRow) {
+      return NextResponse.json(formatDbPost(savedRow));
+    }
 
-    return NextResponse.json(merged);
+    if (!microserviceRes) {
+      return NextResponse.json(
+        { error: "Unable to update blog post: database is not configured and user service is unavailable" },
+        { status: 503 }
+      );
+    }
+
+    return NextResponse.json(microserviceRes);
   } catch (err: any) {
+    console.error("[Blog Posts API] PUT error:", err);
     return NextResponse.json(
       { error: "Failed to update blog post: " + err.message },
       { status: 500 }

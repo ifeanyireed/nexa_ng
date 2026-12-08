@@ -219,35 +219,39 @@ export function HrCalendarGrid({
                     </span>
                   </div>
                   <div className="space-y-1.5">
-                    {dayEvents.map((ev) => (
-                      <div
-                        key={ev.id}
-                        onClick={(e) => {
-                          e.stopPropagation();
-                          setActiveEvent(ev);
-                        }}
-                        style={{
-                          backgroundColor: ev.status === "draft" ? "#FFFBEB" : `${ev.categoryColor || "#2563EB"}12`,
-                        }}
-                        className="p-2 rounded-lg border border-slate-200/80 shadow-xs text-[11px] leading-snug text-slate-900 space-y-1.5 cursor-pointer hover:shadow-sm transition-shadow"
-                      >
-                        <div className="font-semibold break-words whitespace-normal">
-                          {ev.title}
-                        </div>
-                        {ev.resolvedTags && ev.resolvedTags.length > 0 && (
-                          <div className="flex items-center -space-x-1">
-                            {ev.resolvedTags.map((t) => (
-                              <span
-                                key={t.name}
-                                style={{ backgroundColor: t.color }}
-                                className="w-3.5 h-3.5 rounded-full ring-2 ring-white inline-block"
-                                title={t.name}
-                              />
-                            ))}
+                    {dayEvents.map((ev) => {
+                      const baseColor = ev.status === "draft" ? "#F59E0B" : ev.categoryColor || "#2563EB";
+                      return (
+                        <div
+                          key={ev.id}
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            setActiveEvent(ev);
+                          }}
+                          style={{
+                            background: `linear-gradient(155deg, ${baseColor}10 0%, ${baseColor}2E 100%)`,
+                            borderColor: `${baseColor}33`,
+                          }}
+                          className="p-2 rounded-lg border shadow-xs text-[11px] leading-snug text-slate-900 space-y-1.5 cursor-pointer hover:shadow-sm transition-shadow"
+                        >
+                          <div className="font-semibold break-words whitespace-normal">
+                            {ev.title}
                           </div>
-                        )}
-                      </div>
-                    ))}
+                          {ev.resolvedTags && ev.resolvedTags.length > 0 && (
+                            <div className="flex items-center -space-x-1">
+                              {ev.resolvedTags.map((t) => (
+                                <span
+                                  key={t.name}
+                                  style={{ backgroundColor: t.color }}
+                                  className="w-3.5 h-3.5 rounded-full ring-2 ring-white inline-block"
+                                  title={t.name}
+                                />
+                              ))}
+                            </div>
+                          )}
+                        </div>
+                      );
+                    })}
                   </div>
                 </div>
               );

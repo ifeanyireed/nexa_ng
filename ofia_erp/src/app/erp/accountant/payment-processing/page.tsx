@@ -87,9 +87,6 @@ export default function PaymentProcessingPage() {
 					<p className="text-xl font-black text-emerald-600 mt-1">{formatNaira(totalBankBal)}</p>
 					<p className="text-[10px] text-slate-455 mt-1 font-semibold">Connected bank accounts</p>
 				</div>
-					<p className="text-xl font-black text-emerald-650 mt-1">{formatNaira(99948500.00)}</p>
-					<p className="text-[10px] text-slate-455 mt-1 font-semibold">Available cash reserves for payout</p>
-				</div>
 			</div>
 
 			{/* Search */}

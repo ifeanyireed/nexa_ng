@@ -118,55 +118,6 @@ export default function BankingPage() {
 		setNewTransfer({ fromBankId: "", toBankId: "", dateText: new Date().toISOString().slice(0, 10), reference: "", amount: "" });
 	};
 
-		if (newTransfer.fromBankId === newTransfer.toBankId) {
-			alert("Origin and destination accounts must be different");
-			return;
-		}
-
-		const fromAccount = links.find(l => l.id === newTransfer.fromBankId);
-		const toAccount = links.find(l => l.id === newTransfer.toBankId);
-
-		if (!fromAccount || !toAccount) return;
-
-		if (fromAccount.balance < amount) {
-			alert("Insufficient balance in the origin account");
-			return;
-		}
-
-		// Perform transfer: update balances
-		setLinks(prev => prev.map(l => {
-			if (l.id === fromAccount.id) {
-				return { ...l, balance: l.balance - amount };
-			}
-			if (l.id === toAccount.id) {
-				return { ...l, balance: l.balance + amount };
-			}
-			return l;
-		}));
-
-		// Add record
-		const padNum = String(transfers.length + 1).padStart(5, "0");
-		const txRecord: TransferRecord = {
-			id: `TXN${padNum}`,
-			date: newTransfer.dateText,
-			fromBank: fromAccount.bankName,
-			toBank: toAccount.bankName,
-			reference: newTransfer.reference || "System Transfer",
-			journal: "General Ledger Adjustment",
-			amount: amount
-		};
-
-		setTransfers(prev => [txRecord, ...prev]);
-		setShowTransferModal(false);
-		setNewTransfer({
-			fromBankId: "link-1",
-			toBankId: "link-2",
-			dateText: "18-07-2026",
-			reference: "",
-			amount: ""
-		});
-	};
-
 	const handleDeleteTransfer = (id: string, amount: number, fromName: string, toName: string) => {
 		if (confirm(`Are you sure you want to reverse transfer ${id}?`)) {
 			// Reverse balances

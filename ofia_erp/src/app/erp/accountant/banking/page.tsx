@@ -1,7 +1,8 @@
 "use client";
 
-import React, { useState } from "react";
+import React, { useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
+import { useFinance } from "../FinanceContext";
 import { 
 	IconArrowsLeftRight, 
 	IconLink,
@@ -35,63 +36,87 @@ interface TransferRecord {
 
 export default function BankingPage() {
 	const router = useRouter();
+	const { bankAccounts, journalEntries, createJournalEntry } = useFinance();
 
-	const [links, setLinks] = useState<BankLink[]>([
-		{
-			id: "link-1",
-			accountName: "New Era Transports Services",
-			bankName: "Globus Bank",
-			chartAccount: "1050 - Globus Bank - New Era Transports",
-			balance: 100000000.00
-		},
-		{
-			id: "link-2",
-			accountName: "New Era Transports Services",
-			bankName: "GT Bank",
-			chartAccount: "1010 - GT Bank - New Era Transports",
-			balance: 100000000.00
-		},
-		{
-			id: "link-3",
-			accountName: "New Era Transports Services",
-			bankName: "Keystone Bank",
-			chartAccount: "1020 - Key Stone Bank - New Era Transports",
-			balance: 100000000.00
-		},
-		{
-			id: "link-4",
-			accountName: "New Era Transports Services",
-			bankName: "Monie Point",
-			chartAccount: "1040 - Monie Point - New Era Transports",
-			balance: 99951500.00
-		},
-		{
-			id: "link-5",
-			accountName: "New Era Transports Services",
-			bankName: "Providus Bank",
-			chartAccount: "1030 - Providus Bank - New Era Transports",
-			balance: 100000000.00
-		}
-	]);
+	const links: BankLink[] = useMemo(
+		() =>
+			bankAccounts.map((b) => ({
+				id: b.id,
+				accountName: b.holderName || b.bankName,
+				bankName: b.bankName,
+				chartAccount: b.chartAccount,
+				balance: b.balance,
+			})),
+		[bankAccounts]
+	);
 
-	const [transfers, setTransfers] = useState<TransferRecord[]>([]);
+	const transfers: TransferRecord[] = useMemo(() => {
+		const byJrn = new Map<string, TransferRecord>();
+		journalEntries
+			.filter((j) => j.sourceModule === "Banking" || j.reference.toLowerCase().includes("transfer"))
+			.forEach((j) => {
+				const rec = byJrn.get(j.id) || {
+					id: j.id,
+					date: j.date,
+					fromBank: "",
+					toBank: "",
+					reference: j.reference,
+					journal: j.id,
+					amount: 0,
+				};
+				if (j.debit > 0) {
+					rec.toBank = j.accountName;
+					rec.amount = j.debit;
+				}
+				if (j.credit > 0) {
+					rec.fromBank = j.accountName;
+				}
+				byJrn.set(j.id, rec);
+			});
+		return Array.from(byJrn.values());
+	}, [journalEntries]);
+
 	const [showTransferModal, setShowTransferModal] = useState(false);
 	
 	const [newTransfer, setNewTransfer] = useState({
-		fromBankId: "link-1",
-		toBankId: "link-2",
-		dateText: "18-07-2026",
+		fromBankId: "",
+		toBankId: "",
+		dateText: new Date().toISOString().slice(0, 10),
 		reference: "",
 		amount: ""
 	});
 
-	const handleCreateTransferSubmit = (e: React.FormEvent) => {
+	const handleCreateTransferSubmit = async (e: React.FormEvent) => {
 		e.preventDefault();
 		const amount = parseFloat(newTransfer.amount);
 		if (isNaN(amount) || amount <= 0) {
 			alert("Please enter a valid amount");
 			return;
 		}
+		const fromBank = links.find((l) => l.id === newTransfer.fromBankId) || links[0];
+		const toBank = links.find((l) => l.id === newTransfer.toBankId) || links[1];
+		if (!fromBank || !toBank || fromBank.id === toBank.id) {
+			alert("Please select two distinct bank accounts.");
+			return;
+		}
+
+		const res = await createJournalEntry({
+			entryDate: newTransfer.dateText,
+			reference: newTransfer.reference || `Interbank Transfer (${fromBank.bankName} → ${toBank.bankName})`,
+			description: `Interbank transfer from ${fromBank.bankName} to ${toBank.bankName}`,
+			sourceModule: "Banking",
+			lines: [
+				{ accountName: toBank.chartAccount, debit: amount, credit: 0 },
+				{ accountName: fromBank.chartAccount, debit: 0, credit: amount },
+			],
+		});
+		if (!res.ok) {
+			alert(res.error || "Failed to record interbank transfer");
+			return;
+		}
+		setShowTransferModal(false);
+		setNewTransfer({ fromBankId: "", toBankId: "", dateText: new Date().toISOString().slice(0, 10), reference: "", amount: "" });
+	};
 
 		if (newTransfer.fromBankId === newTransfer.toBankId) {
 			alert("Origin and destination accounts must be different");

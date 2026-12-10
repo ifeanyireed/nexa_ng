@@ -32,12 +32,7 @@ interface SalaryConfig {
 export default function EmployeeSalariesPage() {
 	const router = useRouter();
 
-	const [salaries] = useState<SalaryConfig[]>([
-		{ code: "EMP-001", name: "Oluwatobiloba Olateju", designation: "Chief Financial Officer", department: "Finance", gross: 1800000.00, deductions: 220000.00, net: 1580000.00, status: "Active" },
-		{ code: "EMP-002", name: "Queen Okonkwo", designation: "Finance Lead", department: "Finance", gross: 1200000.00, deductions: 140000.00, net: 1060000.00, status: "Active" },
-		{ code: "EMP-003", name: "Ifeanyi Ibeh", designation: "Managing Director", department: "Management", gross: 2500000.00, deductions: 350000.00, net: 2150000.00, status: "Active" },
-		{ code: "EMP-004", name: "Chinedu Okafor", designation: "Fleet Operations Specialist", department: "Operations", gross: 850000.00, deductions: 95000.00, net: 755000.00, status: "Active" }
-	]);
+	const [salaries] = useState<SalaryConfig[]>([]);
 
 	const [searchQuery, setSearchQuery] = useState("");
 

@@ -31,52 +31,7 @@ interface StockRecord {
 export default function ProductStockPage() {
 	const router = useRouter();
 
-	const [stocks, setStocks] = useState<StockRecord[]>([
-		{
-			id: "s1",
-			name: "Bus Rentals - OLAM",
-			sku: "--",
-			currentQty: 0.00,
-			centralStock: 0.00,
-			newEraQty: 0.00,
-			kinghouseQty: 0.00,
-			skillUpQty: 0.00,
-			netsLogisticsQty: 0.00
-		},
-		{
-			id: "s2",
-			name: "Company Handbook and Acknowledgement Form",
-			sku: "--",
-			currentQty: 0.00,
-			centralStock: 0.00,
-			newEraQty: 0.00,
-			kinghouseQty: 0.00,
-			skillUpQty: 0.00,
-			netsLogisticsQty: 0.00
-		},
-		{
-			id: "s3",
-			name: "Haulage - DULUX",
-			sku: "--",
-			currentQty: 0.00,
-			centralStock: 0.00,
-			newEraQty: 0.00,
-			kinghouseQty: 0.00,
-			skillUpQty: 0.00,
-			netsLogisticsQty: 0.00
-		},
-		{
-			id: "s4",
-			name: "International Delivery",
-			sku: "--",
-			currentQty: 0.00,
-			centralStock: 0.00,
-			newEraQty: 0.00,
-			kinghouseQty: 0.00,
-			skillUpQty: 0.00,
-			netsLogisticsQty: 0.00
-		}
-	]);
+	const [stocks, setStocks] = useState<StockRecord[]>([]);
 
 	const [searchQuery, setSearchQuery] = useState("");
 	const [showTransferModal, setShowTransferModal] = useState(false);
@@ -204,10 +159,10 @@ export default function ProductStockPage() {
 								<th className="pb-3 min-w-[70px]">SKU</th>
 								<th className="pb-3 min-w-[120px]">Current Quantity</th>
 								<th className="pb-3 min-w-[100px]">Central Stock</th>
-								<th className="pb-3 min-w-[170px]">New Era Transports Services</th>
-								<th className="pb-3 min-w-[170px]">Kinghouse Learning Centre</th>
-								<th className="pb-3 min-w-[90px]">Skill Up</th>
-								<th className="pb-3 min-w-[110px]">Nets Logistics</th>
+								<th className="pb-3 min-w-[170px]">Branch A</th>
+								<th className="pb-3 min-w-[170px]">Branch B</th>
+								<th className="pb-3 min-w-[90px]">Branch C</th>
+								<th className="pb-3 min-w-[110px]">Logistics Hub</th>
 								<th className="pb-3 text-right w-32">Action</th>
 							</tr>
 						</thead>
@@ -295,10 +250,10 @@ export default function ProductStockPage() {
 									className="px-3 py-2 bg-gray-50 border border-gray-200 text-xs rounded-xl focus:outline-none focus:border-blue-500 text-slate-800 font-semibold"
 								>
 									<option value="centralStock">{`Central Stock (${selectedStock.centralStock.toFixed(2)})`}</option>
-									<option value="newEraQty">{`New Era Transports Services (${selectedStock.newEraQty.toFixed(2)})`}</option>
-									<option value="kinghouseQty">{`Kinghouse Learning Centre (${selectedStock.kinghouseQty.toFixed(2)})`}</option>
-									<option value="skillUpQty">{`Skill Up (${selectedStock.skillUpQty.toFixed(2)})`}</option>
-									<option value="netsLogisticsQty">{`Nets Logistics (${selectedStock.netsLogisticsQty.toFixed(2)})`}</option>
+									<option value="newEraQty">{`Branch A (${selectedStock.newEraQty.toFixed(2)})`}</option>
+									<option value="kinghouseQty">{`Branch B (${selectedStock.kinghouseQty.toFixed(2)})`}</option>
+									<option value="skillUpQty">{`Branch C (${selectedStock.skillUpQty.toFixed(2)})`}</option>
+									<option value="netsLogisticsQty">{`Logistics Hub (${selectedStock.netsLogisticsQty.toFixed(2)})`}</option>
 								</select>
 							</div>
 
@@ -310,10 +265,10 @@ export default function ProductStockPage() {
 									className="px-3 py-2 bg-gray-50 border border-gray-200 text-xs rounded-xl focus:outline-none focus:border-blue-500 text-slate-800 font-semibold"
 								>
 									<option value="centralStock">{`Central Stock (${selectedStock.centralStock.toFixed(2)})`}</option>
-									<option value="newEraQty">{`New Era Transports Services (${selectedStock.newEraQty.toFixed(2)})`}</option>
-									<option value="kinghouseQty">{`Kinghouse Learning Centre (${selectedStock.kinghouseQty.toFixed(2)})`}</option>
-									<option value="skillUpQty">{`Skill Up (${selectedStock.skillUpQty.toFixed(2)})`}</option>
-									<option value="netsLogisticsQty">{`Nets Logistics (${selectedStock.netsLogisticsQty.toFixed(2)})`}</option>
+									<option value="newEraQty">{`Branch A (${selectedStock.newEraQty.toFixed(2)})`}</option>
+									<option value="kinghouseQty">{`Branch B (${selectedStock.kinghouseQty.toFixed(2)})`}</option>
+									<option value="skillUpQty">{`Branch C (${selectedStock.skillUpQty.toFixed(2)})`}</option>
+									<option value="netsLogisticsQty">{`Logistics Hub (${selectedStock.netsLogisticsQty.toFixed(2)})`}</option>
 								</select>
 							</div>
 

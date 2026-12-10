@@ -283,38 +283,24 @@ export default function FinanceReportsPage() {
 			{/* DYNAMIC CONTENT BLOCK */}
 			{activeReportView === "transactions" && (
 				<>
-					{/* Stat cards grid layout */}
+					{/* Stat cards grid layout (Live from Chart of Accounts) */}
 					<div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-4">
-						<div className="bg-white rounded-3xl p-5 border border-gray-100/40 shadow-sm text-left flex flex-col gap-1">
-							<span className="text-[10px] font-bold text-slate-400 font-mono">5000</span>
-							<p className="text-[11px] font-extrabold text-slate-500 leading-tight">Operating Expenses</p>
-							<p className="text-sm font-black text-slate-850 mt-1">{formatNaira(51739649.75)}</p>
-						</div>
-						<div className="bg-white rounded-3xl p-5 border border-gray-100/40 shadow-sm text-left flex flex-col gap-1">
-							<span className="text-[10px] font-bold text-slate-400 font-mono">20100</span>
-							<p className="text-[11px] font-extrabold text-slate-500 leading-tight">FLEET REPAIR AND MAINTENANCE - IHS ENUGU</p>
-							<p className="text-sm font-black text-slate-850 mt-1">{formatNaira(418000.00)}</p>
-						</div>
-						<div className="bg-white rounded-3xl p-5 border border-gray-100/40 shadow-sm text-left flex flex-col gap-1">
-							<span className="text-[10px] font-bold text-slate-400 font-mono">2000</span>
-							<p className="text-[11px] font-extrabold text-slate-500 leading-tight">Accounts Payable</p>
-							<p className="text-sm font-black text-slate-850 mt-1">{formatNaira(0.00)}</p>
-						</div>
-						<div className="bg-white rounded-3xl p-5 border border-gray-100/40 shadow-sm text-left flex flex-col gap-1">
-							<span className="text-[10px] font-bold text-slate-400 font-mono">1040</span>
-							<p className="text-[11px] font-extrabold text-slate-500 leading-tight">Monie Point - New Era Transports</p>
-							<p className="text-sm font-black text-slate-850 mt-1">{formatNaira(-48500.00)}</p>
-						</div>
-						<div className="bg-white rounded-3xl p-5 border border-gray-100/40 shadow-sm text-left flex flex-col gap-1">
-							<span className="text-[10px] font-bold text-slate-400 font-mono">1001</span>
-							<p className="text-[11px] font-extrabold text-slate-500 leading-tight">GTB</p>
-							<p className="text-sm font-black text-slate-850 mt-1">{formatNaira(-49000.00)}</p>
-						</div>
-						<div className="bg-white rounded-3xl p-5 border border-gray-100/40 shadow-sm text-left flex flex-col gap-1">
-							<span className="text-[10px] font-bold text-slate-400 font-mono">1000</span>
-							<p className="text-[11px] font-extrabold text-slate-500 leading-tight">Cash and Bank</p>
-							<p className="text-sm font-black text-slate-850 mt-1">{formatNaira(-52060149.75)}</p>
-						</div>
+						{chartOfAccounts.length > 0 ? (
+							chartOfAccounts.slice(0, 6).map((acc) => {
+								const net = (acc.openingBalance || 0) + (acc.debit || 0) - (acc.credit || 0);
+								return (
+									<div key={acc.code} className="bg-white rounded-3xl p-5 border border-gray-100/40 shadow-sm text-left flex flex-col gap-1">
+										<span className="text-[10px] font-bold text-slate-400 font-mono">{acc.code}</span>
+										<p className="text-[11px] font-extrabold text-slate-500 leading-tight truncate">{acc.name}</p>
+										<p className="text-sm font-black text-slate-850 mt-1">{formatNaira(net)}</p>
+									</div>
+								);
+							})
+						) : (
+							<div className="col-span-3 bg-white rounded-3xl p-5 border border-gray-100/40 text-xs text-slate-400 font-semibold italic text-center">
+								No Chart of Accounts records yet.
+							</div>
+						)}
 					</div>
 
 					{/* Log List Table */}

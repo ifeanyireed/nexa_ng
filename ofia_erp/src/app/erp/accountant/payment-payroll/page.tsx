@@ -32,10 +32,7 @@ interface PayrollRun {
 export default function PaymentPayrollPage() {
 	const router = useRouter();
 
-	const [payrollHistory, setPayrollHistory] = useState<PayrollRun[]>([
-		{ id: "PR-2026-07", period: "July 2026", lockedPayslips: 14, totalGross: 12500000.00, totalNet: 10800000.00, status: "Locked" },
-		{ id: "PR-2026-06", period: "June 2026", lockedPayslips: 14, totalGross: 12500000.00, totalNet: 10800000.00, status: "Paid" }
-	]);
+	const [payrollHistory, setPayrollHistory] = useState<PayrollRun[]>([]);
 
 	const [showAddModal, setShowAddModal] = useState(false);
 	const [newPeriod, setNewPeriod] = useState("August 2026");

@@ -1,10 +1,9 @@
 "use client";
 
-import React, { useState } from "react";
+import React, { useMemo, useState } from "react";
+import { useFinance } from "../FinanceContext";
 import { 
-	IconDownload, 
 	IconSearch,
-	IconWallet,
 	IconCheck,
 	IconRefresh
 } from "@tabler/icons-react";
@@ -19,11 +18,23 @@ interface PendingPayout {
 }
 
 export default function PaymentProcessingPage() {
-	const [payouts, setPayouts] = useState<PendingPayout[]>([
-		{ id: "BILL-009", vendorName: "Dangote Cement PLC", amount: 1200000.00, dueDate: "25-07-2026", mappedBank: "1030 - Providus Bank", status: "Awaiting CFO Approval" },
-		{ id: "BILL-008", vendorName: "Total Energies Nigeria", amount: 4500000.00, dueDate: "28-07-2026", mappedBank: "1050 - Globus Bank", status: "Pending Release" },
-		{ id: "BILL-007", vendorName: "Julius Berger PLC", amount: 220000.00, dueDate: "30-07-2026", mappedBank: "1030 - Providus Bank", status: "Pending Release" }
-	]);
+	const { expenses, bankAccounts, handleUpdateExpenseStatus, fetchFinanceData, formatNaira } = useFinance();
+
+	const defaultBank = bankAccounts[0]?.chartAccount || "1000 - Cash and Bank";
+	const payouts: PendingPayout[] = useMemo(
+		() =>
+			expenses
+				.filter((e) => e.status === "Approved" || e.status === "Disbursed")
+				.map((e) => ({
+					id: e.id,
+					vendorName: `${e.title} (${e.requestedBy})`,
+					amount: e.amount,
+					dueDate: e.createdAt ? e.createdAt.slice(0, 10) : "",
+					mappedBank: defaultBank,
+					status: e.status === "Disbursed" ? "Complete (Paid)" : "Pending Release",
+				})),
+		[expenses, defaultBank]
+	);
 
 	const [searchQuery, setSearchQuery] = useState("");
 
@@ -32,18 +43,13 @@ export default function PaymentProcessingPage() {
 		p.id.toLowerCase().includes(searchQuery.toLowerCase())
 	);
 
-	const handleProcessRelease = (id: string) => {
-		if (confirm(`Approve and disburse funds for ${id}?`)) {
-			setPayouts(prev => prev.map(p => p.id === id ? { ...p, status: "Complete (Paid)" } : p));
-		}
-	};
+	const totalPayable = payouts.filter(p => p.status !== "Complete (Paid)").reduce((s, p) => s + p.amount, 0);
+	const totalBankBal = bankAccounts.reduce((s, b) => s + b.balance, 0);
 
-	const formatNaira = (amount: number) => {
-		return new Intl.NumberFormat("en-NG", {
-			style: "currency",
-			currency: "NGN",
-			minimumFractionDigits: 2
-		}).format(amount);
+	const handleProcessRelease = async (id: string) => {
+		if (confirm(`Approve and disburse funds for ${id}?`)) {
+			await handleUpdateExpenseStatus(id, "Disbursed");
+		}
 	};
 
 	return (
@@ -56,7 +62,7 @@ export default function PaymentProcessingPage() {
 					<p className="text-xs text-slate-455 font-semibold mt-1">Review accounts payable disbursements and run bank payouts</p>
 				</div>
 				<button
-					onClick={() => alert("Re-sync pending billing payables...")}
+					onClick={() => fetchFinanceData()}
 					className="px-4 py-2.5 bg-white hover:bg-slate-50 border border-gray-200 text-slate-700 font-extrabold rounded-xl text-xs flex items-center gap-1.5 cursor-pointer shadow-sm active:scale-95 transition-all outline-none self-start sm:self-center"
 				>
 					<IconRefresh className="w-4 h-4 text-slate-440" />
@@ -68,16 +74,19 @@ export default function PaymentProcessingPage() {
 			<div className="grid grid-cols-1 md:grid-cols-3 gap-4 text-left">
 				<div className="bg-white rounded-3xl p-5 border border-gray-100/40 shadow-sm flex flex-col gap-1">
 					<span className="text-[10px] font-bold text-slate-400 uppercase">Unpaid Accounts Payable</span>
-					<p className="text-xl font-black text-slate-850 mt-1">{formatNaira(5920000.00)}</p>
-					<p className="text-[10px] text-slate-455 mt-1 font-semibold">Overdue and pending vendor invoices</p>
+					<p className="text-xl font-black text-slate-850 mt-1">{formatNaira(totalPayable)}</p>
+					<p className="text-[10px] text-slate-455 mt-1 font-semibold">Approved expenses awaiting payout</p>
 				</div>
 				<div className="bg-white rounded-3xl p-5 border border-gray-100/40 shadow-sm flex flex-col gap-1">
-					<span className="text-[10px] font-bold text-slate-400 uppercase">Pending Release Approval</span>
-					<p className="text-xl font-black text-amber-600 mt-1">{formatNaira(4720000.00)}</p>
-					<p className="text-[10px] text-slate-455 mt-1 font-semibold">Payout runs queued for CFO signature</p>
+					<span className="text-[10px] font-bold text-slate-400 uppercase">Pending Release Count</span>
+					<p className="text-xl font-black text-amber-600 mt-1">{payouts.filter(p => p.status !== "Complete (Paid)").length}</p>
+					<p className="text-[10px] text-slate-455 mt-1 font-semibold">Queued for disbursement</p>
 				</div>
 				<div className="bg-white rounded-3xl p-5 border border-gray-100/40 shadow-sm flex flex-col gap-1">
-					<span className="text-[10px] font-bold text-slate-400 uppercase">Providus Wallet Balance</span>
+					<span className="text-[10px] font-bold text-slate-400 uppercase">Total Bank Balance</span>
+					<p className="text-xl font-black text-emerald-600 mt-1">{formatNaira(totalBankBal)}</p>
+					<p className="text-[10px] text-slate-455 mt-1 font-semibold">Connected bank accounts</p>
+				</div>
 					<p className="text-xl font-black text-emerald-650 mt-1">{formatNaira(99948500.00)}</p>
 					<p className="text-[10px] text-slate-455 mt-1 font-semibold">Available cash reserves for payout</p>
 				</div>

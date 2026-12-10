@@ -32,11 +32,7 @@ interface RemittanceRecord {
 export default function StatutoryRemittancesPage() {
 	const router = useRouter();
 
-	const [records, setRecords] = useState<RemittanceRecord[]>([
-		{ id: "REM-001", agency: "Federal Inland Revenue Service (FIRS)", type: "PAYE Tax", period: "July 2026", amount: 1250000.00, filedOn: "15-07-2026", status: "Settled" },
-		{ id: "REM-002", agency: "Lagos State Internal Revenue (LIRS)", type: "PAYE Tax", period: "July 2026", amount: 450000.00, filedOn: "15-07-2026", status: "Settled" },
-		{ id: "REM-003", agency: "TrustFund Pension managers", type: "Pension Fund (8% + 10%)", period: "July 2026", amount: 850000.00, filedOn: "--", status: "Awaiting Release" }
-	]);
+	const [records, setRecords] = useState<RemittanceRecord[]>([]);
 
 	const [searchQuery, setSearchQuery] = useState("");
 	const [showAddModal, setShowAddModal] = useState(false);

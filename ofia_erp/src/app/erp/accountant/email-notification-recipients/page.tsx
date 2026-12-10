@@ -31,11 +31,7 @@ interface Recipient {
 export default function EmailNotificationRecipientsPage() {
 	const router = useRouter();
 
-	const [recipients, setRecipients] = useState<Recipient[]>([
-		{ id: "R-01", name: "Oluwatobiloba Olateju", email: "olateju.o@neweratransport.com", role: "CFO / Finance", frequency: "Instantly on Payout", status: "Active" },
-		{ id: "R-02", name: "Queen Okonkwo", email: "queen.o@neweratransport.com", role: "Finance Lead", frequency: "Instantly on Payout", status: "Active" },
-		{ id: "R-03", name: "Ifeanyi Ibeh", email: "ibeanyi.i@neweratransport.com", role: "Managing Director", frequency: "Daily Payout Digests", status: "Active" }
-	]);
+	const [recipients, setRecipients] = useState<Recipient[]>([]);
 
 	const [searchQuery, setSearchQuery] = useState("");
 	const [showAddModal, setShowAddModal] = useState(false);

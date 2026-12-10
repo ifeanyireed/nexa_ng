@@ -1,21 +1,12 @@
 "use client";
 
-import React, { useState } from "react";
-import { useRouter } from "next/navigation";
+import React, { useEffect, useState } from "react";
+import { accountingFetch } from "@/lib/accounting-client";
 import { 
 	IconPlus, 
 	IconSearch,
 	IconTrash 
 } from "@tabler/icons-react";
-
-const TRANSACTIONS_TABS = [
-	{ id: "journal-entries", label: "Journal Entries", slug: "/accountant/journal-entries" },
-	{ id: "recurring-journals", label: "Recurring Journals", slug: "/accountant/recurring-journals" },
-	{ id: "reconcile", label: "Bank Reconciliation", slug: "/accountant/reconcile" },
-	{ id: "budget-planner", label: "Budget Planner", slug: "/accountant/budget-planner" },
-	{ id: "period-close", label: "Period Close", slug: "/accountant/period-close" },
-	{ id: "audit-trail", label: "Audit Trail", slug: "/accountant/audit-trail" }
-];
 
 interface BudgetPlan {
 	id: string;
@@ -27,12 +18,30 @@ interface BudgetPlan {
 }
 
 export default function BudgetPlannerPage() {
-	const router = useRouter();
+	const [budgets, setBudgets] = useState<BudgetPlan[]>([]);
 
-	const [budgets, setBudgets] = useState<BudgetPlan[]>([
-		{ id: "B-01", name: "FY26 Logistics Operations", fiscalYear: "2026", category: "Fuel & Fleet Maintenance", planned: 50000000.00, spent: 12500000.00 },
-		{ id: "B-02", name: "FY26 Office Infrastructure", fiscalYear: "2026", category: "Rent & Utilities", planned: 15000000.00, spent: 15200000.00 }
-	]);
+	const loadBudgets = async () => {
+		const res = await accountingFetch("/api/erp/accounting/budgets").catch(() => null);
+		if (res && res.ok) {
+			const data = await res.json();
+			if (Array.isArray(data.budgets)) {
+				setBudgets(
+					data.budgets.map((b: any) => ({
+						id: b.id,
+						name: b.name,
+						fiscalYear: b.fiscalYear,
+						category: b.category,
+						planned: b.approvedAmount || b.proposedAmount || 0,
+						spent: b.actualAmount || 0,
+					}))
+				);
+			}
+		}
+	};
+
+	useEffect(() => {
+		loadBudgets();
+	}, []);
 
 	const [searchQuery, setSearchQuery] = useState("");
 	const [showAddModal, setShowAddModal] = useState(false);
@@ -40,7 +49,7 @@ export default function BudgetPlannerPage() {
 	const [newBudget, setNewBudget] = useState({
 		name: "",
 		fiscalYear: "2026",
-		category: "Fuel & Fleet Maintenance",
+		category: "Operations",
 		planned: ""
 	});
 
@@ -49,7 +58,7 @@ export default function BudgetPlannerPage() {
 		b.category.toLowerCase().includes(searchQuery.toLowerCase())
 	);
 
-	const handleAddBudgetSubmit = (e: React.FormEvent) => {
+	const handleAddBudgetSubmit = async (e: React.FormEvent) => {
 		e.preventDefault();
 		const plannedVal = parseFloat(newBudget.planned);
 		if (isNaN(plannedVal) || plannedVal <= 0) {
@@ -57,23 +66,26 @@ export default function BudgetPlannerPage() {
 			return;
 		}
 
-		const budgetData: BudgetPlan = {
-			id: `B-${Date.now()}`,
-			name: newBudget.name,
-			fiscalYear: newBudget.fiscalYear,
-			category: newBudget.category,
-			planned: plannedVal,
-			spent: 0
-		};
-
-		setBudgets(prev => [...prev, budgetData]);
+		await accountingFetch("/api/erp/accounting/budgets", {
+			method: "POST",
+			body: JSON.stringify({
+				kind: "budget",
+				name: newBudget.name,
+				fiscalYear: newBudget.fiscalYear,
+				category: newBudget.category,
+				proposedAmount: plannedVal,
+				status: "Approved",
+			}),
+		});
+		await loadBudgets();
 		setShowAddModal(false);
-		setNewBudget({ name: "", fiscalYear: "2026", category: "Fuel & Fleet Maintenance", planned: "" });
+		setNewBudget({ name: "", fiscalYear: "2026", category: "Operations", planned: "" });
 	};
 
-	const handleDeleteBudget = (id: string) => {
+	const handleDeleteBudget = async (id: string) => {
 		if (confirm("Are you sure you want to delete this budget plan?")) {
-			setBudgets(prev => prev.filter(b => b.id !== id));
+			await accountingFetch(`/api/erp/accounting/budgets?id=${encodeURIComponent(id)}`, { method: "DELETE" });
+			await loadBudgets();
 		}
 	};
 

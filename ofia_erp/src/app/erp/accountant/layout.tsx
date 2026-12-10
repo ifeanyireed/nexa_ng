@@ -771,28 +771,6 @@ export default function AccountantLayout({ children }: { children: React.ReactNo
 							<p className="text-xs text-slate-455 font-semibold mt-1">
 								{headerContent.desc}
 							</p>
-
-							{/* Action Buttons Row */}
-							<div className="flex items-center gap-2 flex-wrap mt-3">
-								<button
-									onClick={() => router.push("/erp/accountant/billing/invoices?create=true")}
-									className="px-4 py-2 bg-blue-600 hover:bg-blue-700 text-white font-bold rounded-xl text-xs transition-all shadow-sm cursor-pointer border-none"
-								>
-									Create Invoice
-								</button>
-								<button
-									onClick={() => setShowExpenseModal(true)}
-									className="px-4 py-2 bg-white border border-gray-200 text-slate-700 hover:bg-slate-50 font-bold rounded-xl text-xs transition-all cursor-pointer"
-								>
-									Request Imprest
-								</button>
-								<button
-									onClick={() => setShowReconcileModal(true)}
-									className="px-4 py-2 bg-white border border-gray-200 text-slate-700 hover:bg-slate-50 font-bold rounded-xl text-xs transition-all cursor-pointer"
-								>
-									New Reconciliation
-								</button>
-							</div>
 						</div>
 
 						{loading ? (

@@ -7,10 +7,23 @@ import (
 	"time"
 )
 
-// HandleBankAccounts handles GET and POST for bank accounts
+// HandleBankAccounts handles GET and POST for bank accounts (tenant-scoped)
 func HandleBankAccounts(w http.ResponseWriter, r *http.Request) {
-	if r.Method == http.MethodGet {
-		rows, err := db.Query("SELECT id, name, account_no, bank_name, currency, status, balance, created_at FROM bank_accounts ORDER BY name ASC")
+	targetDB, tenantSlug := requireTenantDB(w, r)
+	if targetDB == nil {
+		return
+	}
+	w.Header().Set("Content-Type", "application/json")
+
+	switch r.Method {
+	case http.MethodGet:
+		rows, err := targetDB.Query(
+			`SELECT id, name, account_no, bank_name, currency, status, balance, created_at
+			 FROM bank_accounts
+			 WHERE LOWER(tenant_slug) = $1
+			 ORDER BY name ASC`,
+			tenantSlug,
+		)
 		if err != nil {
 			w.WriteHeader(http.StatusInternalServerError)
 			return
@@ -28,20 +41,18 @@ func HandleBankAccounts(w http.ResponseWriter, r *http.Request) {
 			ba.CreatedAt = createdAt
 			accounts = append(accounts, ba)
 		}
-		json.NewEncoder(w).Encode(accounts)
+		_ = json.NewEncoder(w).Encode(accounts)
 
-	} else if r.Method == http.MethodPost {
+	case http.MethodPost:
 		var ba BankAccount
 		if err := json.NewDecoder(r.Body).Decode(&ba); err != nil {
 			w.WriteHeader(http.StatusBadRequest)
 			return
 		}
-
 		if ba.Name == "" || ba.AccountNo == "" || ba.BankName == "" {
 			w.WriteHeader(http.StatusBadRequest)
 			return
 		}
-
 		if ba.ID == "" {
 			ba.ID = "bank-" + generateUUID()[:8]
 		}
@@ -52,23 +63,40 @@ func HandleBankAccounts(w http.ResponseWriter, r *http.Request) {
 			ba.Currency = "NGN"
 		}
 
-		_, err := db.Exec("INSERT INTO bank_accounts (id, name, account_no, bank_name, currency, status, balance) VALUES (?, ?, ?, ?, ?, ?, ?)",
-			ba.ID, ba.Name, ba.AccountNo, ba.BankName, ba.Currency, ba.Status, ba.Balance)
+		_, err := targetDB.Exec(
+			`INSERT INTO bank_accounts (id, name, account_no, bank_name, currency, status, balance, tenant_slug)
+			 VALUES ($1, $2, $3, $4, $5, $6, $7, $8)`,
+			ba.ID, ba.Name, ba.AccountNo, ba.BankName, ba.Currency, ba.Status, ba.Balance, tenantSlug,
+		)
 		if err != nil {
 			w.WriteHeader(http.StatusInternalServerError)
 			return
 		}
-		json.NewEncoder(w).Encode(map[string]string{"status": "success", "id": ba.ID})
-	} else {
+		_ = json.NewEncoder(w).Encode(map[string]string{"status": "success", "id": ba.ID})
+
+	default:
 		w.WriteHeader(http.StatusMethodNotAllowed)
 	}
 }
 
-// HandleBankReconciliations handles bank reconciliation sessions
+// HandleBankReconciliations handles bank reconciliation sessions (tenant-scoped)
 func HandleBankReconciliations(w http.ResponseWriter, r *http.Request) {
-	if r.Method == http.MethodGet {
-		rows, err := db.Query("SELECT br.id, br.bank_account_id, ba.name, br.statement_date, br.ending_balance, br.reconciled_balance, br.difference, br.status, br.prepared_by, br.notes, br.created_at " +
-			"FROM bank_reconciliations br LEFT JOIN bank_accounts ba ON br.bank_account_id = ba.id ORDER BY br.created_at DESC")
+	targetDB, tenantSlug := requireTenantDB(w, r)
+	if targetDB == nil {
+		return
+	}
+	w.Header().Set("Content-Type", "application/json")
+
+	switch r.Method {
+	case http.MethodGet:
+		rows, err := targetDB.Query(
+			`SELECT br.id, br.bank_account_id, ba.name, br.statement_date, br.ending_balance, br.reconciled_balance, br.difference, br.status, br.prepared_by, br.notes, br.created_at
+			 FROM bank_reconciliations br
+			 LEFT JOIN bank_accounts ba ON br.bank_account_id = ba.id AND LOWER(ba.tenant_slug) = $1
+			 WHERE LOWER(br.tenant_slug) = $1
+			 ORDER BY br.created_at DESC`,
+			tenantSlug,
+		)
 		if err != nil {
 			w.WriteHeader(http.StatusInternalServerError)
 			return
@@ -95,28 +123,24 @@ func HandleBankReconciliations(w http.ResponseWriter, r *http.Request) {
 			br.CreatedAt = createdAt
 			reconciles = append(reconciles, br)
 		}
-		json.NewEncoder(w).Encode(reconciles)
+		_ = json.NewEncoder(w).Encode(reconciles)
 
-	} else if r.Method == http.MethodPost {
+	case http.MethodPost:
 		var br BankReconciliation
 		if err := json.NewDecoder(r.Body).Decode(&br); err != nil {
 			w.WriteHeader(http.StatusBadRequest)
 			return
 		}
-
 		if br.BankAccountID == "" || br.StatementDate == "" || br.PreparedBy == "" {
 			w.WriteHeader(http.StatusBadRequest)
 			return
 		}
-
 		if br.ID == "" {
 			br.ID = "brec-" + generateUUID()[:8]
 		}
 		if br.Status == "" {
 			br.Status = "In Progress"
 		}
-
-		// Calculate difference: Statement ending balance vs System reconciled balance
 		br.Difference = br.EndingBalance - br.ReconciledBalance
 
 		var notes string
@@ -124,14 +148,18 @@ func HandleBankReconciliations(w http.ResponseWriter, r *http.Request) {
 			notes = *br.Notes
 		}
 
-		_, err := db.Exec("INSERT INTO bank_reconciliations (id, bank_account_id, statement_date, ending_balance, reconciled_balance, difference, status, prepared_by, notes) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
-			br.ID, br.BankAccountID, br.StatementDate, br.EndingBalance, br.ReconciledBalance, br.Difference, br.Status, br.PreparedBy, notes)
+		_, err := targetDB.Exec(
+			`INSERT INTO bank_reconciliations (id, bank_account_id, statement_date, ending_balance, reconciled_balance, difference, status, prepared_by, notes, tenant_slug)
+			 VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)`,
+			br.ID, br.BankAccountID, br.StatementDate, br.EndingBalance, br.ReconciledBalance, br.Difference, br.Status, br.PreparedBy, notes, tenantSlug,
+		)
 		if err != nil {
 			w.WriteHeader(http.StatusInternalServerError)
 			return
 		}
-		json.NewEncoder(w).Encode(map[string]string{"status": "success", "id": br.ID})
-	} else {
+		_ = json.NewEncoder(w).Encode(map[string]string{"status": "success", "id": br.ID})
+
+	default:
 		w.WriteHeader(http.StatusMethodNotAllowed)
 	}
 }

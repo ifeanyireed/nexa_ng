@@ -235,6 +235,8 @@ export function ErpAdminShell({
       case "md": return "Executive";
       case "hr": return "HR Director";
       case "accountant": return "Chief Accountant";
+      case "accounts_payable": return "Accounts Payable (AP)";
+      case "accounts_receivable": return "Accounts Receivable (AR)";
       case "marketer": return "Growth Marketer";
       case "sales_closer": return "Sales Closer";
       case "manager": return "Line Manager";
@@ -252,6 +254,8 @@ export function ErpAdminShell({
       case "md": return "text-purple-600 bg-purple-500/10 border-purple-500/20";
       case "hr": return "text-rose-600 bg-rose-500/10 border-rose-500/20";
       case "accountant": return "text-emerald-600 bg-emerald-500/10 border-emerald-500/20";
+      case "accounts_payable": return "text-sky-600 bg-sky-500/10 border-sky-500/20";
+      case "accounts_receivable": return "text-teal-600 bg-teal-500/10 border-teal-500/20";
       case "marketer": return "text-pink-600 bg-pink-500/10 border-pink-500/20";
       case "sales_closer": return "text-emerald-600 bg-emerald-500/10 border-emerald-500/20";
       case "manager": return "text-amber-600 bg-amber-500/10 border-amber-500/20";
@@ -272,6 +276,10 @@ export function ErpAdminShell({
         return { path: "/erp/md", label: "MD", roleKey: "md" };
       case "accountant":
         return { path: "/erp/accountant", label: "Accountant", roleKey: "accountant" };
+      case "accounts_payable":
+        return { path: "/erp/accountant/expense/ap-payments", label: "Accounts Payable", roleKey: "accounts_payable" };
+      case "accounts_receivable":
+        return { path: "/erp/accountant/billing/invoices", label: "Accounts Receivable", roleKey: "accounts_receivable" };
       case "marketer":
         return { path: "/erp/marketer", label: "CRM", roleKey: "marketer" };
       case "sales_closer": {

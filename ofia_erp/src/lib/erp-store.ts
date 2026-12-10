@@ -11,6 +11,8 @@ export type Role =
   | "md"
   | "admin"
   | "accountant"
+  | "accounts_payable"
+  | "accounts_receivable"
   | "marketer"
   | "sales_closer"
   | "cashier"

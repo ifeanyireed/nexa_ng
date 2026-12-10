@@ -277,6 +277,10 @@ export default function LoginPage({ initialTenantSlug, searchParams }: LoginPage
           resolvedRole = "manager";
         } else if (rawRole.includes("hr")) {
           resolvedRole = "hr";
+        } else if (rawRole.includes("accounts_payable") || rawRole === "ap") {
+          resolvedRole = "accounts_payable";
+        } else if (rawRole.includes("accounts_receivable") || rawRole === "ar") {
+          resolvedRole = "accounts_receivable";
         } else if (rawRole.includes("accountant")) {
           resolvedRole = "accountant";
         } else if (rawRole.includes("client")) {
@@ -393,6 +397,10 @@ export default function LoginPage({ initialTenantSlug, searchParams }: LoginPage
       route = "/erp/hr";
     } else if (activeRole === "accountant") {
       route = "/erp/accountant";
+    } else if (activeRole === "accounts_payable") {
+      route = "/erp/accountant/expense/ap-payments";
+    } else if (activeRole === "accounts_receivable") {
+      route = "/erp/accountant/billing/invoices";
     } else if (activeRole === "marketer") {
       route = "/erp/marketer";
     } else if (activeRole === "manager") {

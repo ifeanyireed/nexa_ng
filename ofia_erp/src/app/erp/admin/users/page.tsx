@@ -361,7 +361,7 @@ function UserManagementContent() {
 
       const mapped: ERPStaffUser[] = rawList.map((u: any, idx: number) => {
         const rawRole = (u.role || u.Role || "employee").toLowerCase();
-        const validRole = (["admin", "md", "hr", "manager", "accountant", "marketer", "sales_closer", "employee", "cashier", "inventory_officer", "dispatcher"].includes(rawRole)
+        const validRole = (["admin", "md", "hr", "manager", "accountant", "accounts_payable", "accounts_receivable", "marketer", "sales_closer", "employee", "cashier", "inventory_officer", "dispatcher"].includes(rawRole)
           ? rawRole
           : (u.designation?.toLowerCase().includes("sales closer") ? "sales_closer" : "employee")) as RoleKey;
 
@@ -723,7 +723,11 @@ function UserManagementContent() {
       case "manager":
         return <NexaBadge variant="neutral" size="sm" className="rounded-full bg-blue-500/10 text-blue-600 dark:text-blue-400 border border-blue-500/20">Manager</NexaBadge>;
       case "accountant":
-        return <NexaBadge variant="neutral" size="sm" className="rounded-full bg-teal-500/10 text-teal-600 dark:text-teal-400 border border-teal-500/20">Accountant</NexaBadge>;
+        return <NexaBadge variant="neutral" size="sm" className="rounded-full bg-teal-500/10 text-teal-600 dark:text-teal-400 border border-teal-500/20">Chief Accountant</NexaBadge>;
+      case "accounts_payable":
+        return <NexaBadge variant="neutral" size="sm" className="rounded-full bg-sky-500/10 text-sky-600 dark:text-sky-400 border border-sky-500/20">Accounts Payable (AP)</NexaBadge>;
+      case "accounts_receivable":
+        return <NexaBadge variant="neutral" size="sm" className="rounded-full bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border border-emerald-500/20">Accounts Receivable (AR)</NexaBadge>;
       case "marketer":
         return <NexaBadge variant="neutral" size="sm" className="rounded-full bg-amber-500/10 text-amber-600 dark:text-amber-400 border border-amber-500/20">Marketer</NexaBadge>;
       case "sales_closer":
@@ -901,7 +905,9 @@ function UserManagementContent() {
                 <option value="md">MD (Executive)</option>
                 <option value="hr">HR</option>
                 <option value="manager">Manager</option>
-                <option value="accountant">Accountant</option>
+                <option value="accountant">Chief Accountant</option>
+                <option value="accounts_payable">Accounts Payable (AP)</option>
+                <option value="accounts_receivable">Accounts Receivable (AR)</option>
                 <option value="marketer">Marketer</option>
                 {isCrmProvisioned && (
                   <option value="sales_closer">Sales Closer (CRM + Employee)</option>
@@ -1165,6 +1171,8 @@ function UserManagementContent() {
                     <option value="marketer">Growth Marketer</option>
                     <option value="hr">Human Resources</option>
                     <option value="accountant">Chief Accountant</option>
+                    <option value="accounts_payable">Accounts Payable (AP)</option>
+                    <option value="accounts_receivable">Accounts Receivable (AR)</option>
                     <option value="cashier">POS Cashier</option>
                     <option value="inventory_officer">Inventory Officer</option>
                     <option value="dispatcher">Dispatcher</option>

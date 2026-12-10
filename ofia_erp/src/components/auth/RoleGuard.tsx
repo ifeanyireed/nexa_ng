@@ -190,6 +190,8 @@ export function RoleGuard({
     else if (role === "md") home = "/erp/md";
     else if (role === "hr") home = "/erp/hr";
     else if (role === "accountant") home = "/erp/accountant";
+    else if (role === "accounts_payable") home = "/erp/accountant/expense/ap-payments";
+    else if (role === "accounts_receivable") home = "/erp/accountant/billing/invoices";
     else if (role === "marketer") home = "/erp/marketer";
     else if (role === "sales_closer") home = "/erp/ops/crm";
     else if (role === "manager") home = "/erp/manager";
@@ -382,7 +384,7 @@ export function RoleGuard({
       } else if (pathname.startsWith("/erp/admin/workforce")) {
         effectiveAllowedRoles = ["admin", "md", "hr"];
       } else if (pathname.startsWith("/erp/accountant")) {
-        effectiveAllowedRoles = ["admin", "md", "accountant"];
+        effectiveAllowedRoles = ["admin", "md", "accountant", "accounts_payable", "accounts_receivable"];
       } else if (pathname.startsWith("/erp/manager")) {
         effectiveAllowedRoles = ["admin", "md", "hr", "accountant", "marketer", "sales_closer", "manager"];
       } else if (pathname.startsWith("/erp/employee")) {
@@ -391,6 +393,8 @@ export function RoleGuard({
           "md",
           "hr",
           "accountant",
+          "accounts_payable",
+          "accounts_receivable",
           "marketer",
           "sales_closer",
           "manager",

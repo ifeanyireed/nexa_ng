@@ -180,23 +180,6 @@ export default function AccountantBills() {
 				</button>
 			</div>
 
-			{/* Sub-menu Tabs */}
-			<div className="flex border-b border-gray-200 overflow-x-auto scrollbar-hide gap-1">
-				{RELATIONS_TABS.map((tab) => (
-					<button
-						key={tab.id}
-						onClick={() => router.push(tab.slug)}
-						className={`px-5 py-3 font-extrabold text-xs whitespace-nowrap border-b-2 transition-all cursor-pointer ${
-							tab.id === "bills"
-								? "border-red-500 text-red-500 font-bold"
-								: "border-transparent text-slate-400 hover:text-slate-700"
-						}`}
-					>
-						{tab.label}
-					</button>
-				))}
-			</div>
-
 			{/* Filters Row */}
 			<div className="grid grid-cols-1 sm:grid-cols-12 gap-3 items-center">
 				<div className="sm:col-span-5">

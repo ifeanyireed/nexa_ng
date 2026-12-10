@@ -1,7 +1,8 @@
 "use client";
 
-import React, { useState } from "react";
+import React, { useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
+import { useFinance } from "../FinanceContext";
 import { 
 	IconDownload, 
 	IconSearch,
@@ -30,14 +31,21 @@ interface LedgerSummaryRow {
 
 export default function LedgerSummaryPage() {
 	const router = useRouter();
+	const { chartOfAccounts, formatNaira } = useFinance();
 
-	const [ledgers] = useState<LedgerSummaryRow[]>([
-		{ code: "1000", name: "Cash and Bank", category: "Asset", opening: 104000000.00, debits: 5000000.00, credits: 9051500.00, closing: 99948500.00 },
-		{ code: "1010", name: "GT Bank", category: "Asset", opening: 100000000.00, debits: 0, credits: 0, closing: 100000000.00 },
-		{ code: "1050", name: "Globus Bank", category: "Asset", opening: 100000000.00, debits: 0, credits: 0, closing: 100000000.00 },
-		{ code: "2000", name: "Accounts Payable", category: "Liability", opening: 0, debits: 0, credits: 0, closing: 0 },
-		{ code: "5000", name: "Operating Expenses", category: "Expense", opening: 0, debits: 51739649.75, credits: 0, closing: 51739649.75 }
-	]);
+	const ledgers: LedgerSummaryRow[] = useMemo(
+		() =>
+			chartOfAccounts.map((a) => ({
+				code: a.code,
+				name: a.name,
+				category: a.type,
+				opening: a.openingBalance || 0,
+				debits: a.debit || 0,
+				credits: a.credit || 0,
+				closing: a.closingBalance ?? (a.openingBalance || 0) + (a.debit || 0) - (a.credit || 0),
+			})),
+		[chartOfAccounts]
+	);
 
 	const [searchQuery, setSearchQuery] = useState("");
 
@@ -45,14 +53,6 @@ export default function LedgerSummaryPage() {
 		l.name.toLowerCase().includes(searchQuery.toLowerCase()) ||
 		l.code.includes(searchQuery)
 	);
-
-	const formatNaira = (amount: number) => {
-		return new Intl.NumberFormat("en-NG", {
-			style: "currency",
-			currency: "NGN",
-			minimumFractionDigits: 2
-		}).format(amount);
-	};
 
 	return (
 		<div className="bg-white rounded-3xl p-6 shadow-sm border border-gray-100/40 flex flex-col gap-6 animate-fadeIn text-[#1e293b]">

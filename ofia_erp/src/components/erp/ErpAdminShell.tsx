@@ -1220,18 +1220,44 @@ export function ErpAdminShell({
 
     if (pathname.startsWith("/erp/accountant")) {
       return [
-        { label: "Finance Overview", href: "/erp/accountant", icon: <PieChart className="w-3.5 h-3.5" /> },
-        { label: "Chart of Accounts", href: "/erp/accountant/coa", icon: <FolderKanban className="w-3.5 h-3.5" /> },
-        { label: "Invoices & Billing", href: "/erp/accountant/invoices", icon: <FileText className="w-3.5 h-3.5" /> },
-        { label: "Expenses", href: "/erp/accountant/expenses", icon: <DollarSign className="w-3.5 h-3.5" /> },
-        { label: "Trial Balance", href: "/erp/accountant/trial-balance", icon: <Layers className="w-3.5 h-3.5" /> },
-        { label: "Income Statement", href: "/erp/accountant/income-statement", icon: <TrendingUp className="w-3.5 h-3.5" /> },
-        { label: "Financial Position", href: "/erp/accountant/financial-position", icon: <Building2 className="w-3.5 h-3.5" /> },
-        { label: "Banking Feeds", href: "/erp/accountant/banking", icon: <DollarSign className="w-3.5 h-3.5" /> },
-        { label: "Reconcile", href: "/erp/accountant/reconcile", icon: <Check className="w-3.5 h-3.5" /> },
-        { label: "Salaries / Payroll", href: "/erp/accountant/employee-salaries", icon: <Users className="w-3.5 h-3.5" /> },
-        { label: "FIRS Tax / Remittances", href: "/erp/accountant/statutory-remittances", icon: <ShieldCheck className="w-3.5 h-3.5" /> },
-        { label: "Audit Trail", href: "/erp/accountant/audit-trail", icon: <Activity className="w-3.5 h-3.5" /> },
+        // Landing Overview
+        { label: "Finance Overview", href: "/erp/accountant", icon: <PieChart className="w-3.5 h-3.5" />, group: "Overview" },
+        // 1. Billing
+        { label: "Quotes", href: "/erp/accountant/billing/quotes", icon: <ClipboardList className="w-3.5 h-3.5" />, group: "Billing" },
+        { label: "Invoices", href: "/erp/accountant/billing/invoices", icon: <FileText className="w-3.5 h-3.5" />, group: "Billing" },
+        { label: "Receipts", href: "/erp/accountant/billing/receipts", icon: <DollarSign className="w-3.5 h-3.5" />, group: "Billing" },
+        { label: "Credit Notes", href: "/erp/accountant/billing/credit-notes", icon: <RotateCcw className="w-3.5 h-3.5" />, group: "Billing" },
+        // 2. Expense
+        { label: "Expense Requests", href: "/erp/accountant/expense/requests", icon: <DollarSign className="w-3.5 h-3.5" />, group: "Expense" },
+        { label: "Approvals & Exceptions", href: "/erp/accountant/expense/approvals", icon: <FileCheck2 className="w-3.5 h-3.5" />, group: "Expense" },
+        { label: "AP Verification & Payment", href: "/erp/accountant/expense/ap-payments", icon: <Send className="w-3.5 h-3.5" />, group: "Expense" },
+        { label: "Direct Expenses", href: "/erp/accountant/expense/direct", icon: <Plus className="w-3.5 h-3.5" />, group: "Expense" },
+        // 3. Accounting
+        { label: "Chart of Accounts", href: "/erp/accountant/accounting/coa", icon: <FolderKanban className="w-3.5 h-3.5" />, group: "Accounting" },
+        { label: "Vendors (AP)", href: "/erp/accountant/accounting/vendors", icon: <Building2 className="w-3.5 h-3.5" />, group: "Accounting" },
+        { label: "Clients (AR)", href: "/erp/accountant/accounting/clients", icon: <Users className="w-3.5 h-3.5" />, group: "Accounting" },
+        { label: "Bank & Cash Accounts", href: "/erp/accountant/accounting/bank-accounts", icon: <Building2 className="w-3.5 h-3.5" />, group: "Accounting" },
+        { label: "Journal Entries", href: "/erp/accountant/accounting/journal-entries", icon: <FileSpreadsheet className="w-3.5 h-3.5" />, group: "Accounting" },
+        { label: "General Ledger", href: "/erp/accountant/accounting/ledger", icon: <Layers className="w-3.5 h-3.5" />, group: "Accounting" },
+        { label: "Fixed Assets", href: "/erp/accountant/accounting/fixed-assets", icon: <Building2 className="w-3.5 h-3.5" />, group: "Accounting" },
+        { label: "Bank Reconciliation", href: "/erp/accountant/accounting/reconciliation", icon: <Check className="w-3.5 h-3.5" />, group: "Accounting" },
+        { label: "Period Close", href: "/erp/accountant/accounting/period-close", icon: <Clock className="w-3.5 h-3.5" />, group: "Accounting" },
+        { label: "Approvals", href: "/erp/accountant/accounting/approvals", icon: <FileCheck2 className="w-3.5 h-3.5" />, group: "Accounting" },
+        { label: "Audit Trail", href: "/erp/accountant/accounting/audit-trail", icon: <Activity className="w-3.5 h-3.5" />, group: "Accounting" },
+        { label: "External Audit", href: "/erp/accountant/accounting/external-audit", icon: <Eye className="w-3.5 h-3.5" />, group: "Accounting" },
+        // 4. Budget
+        { label: "Proposals & Consolidation", href: "/erp/accountant/budget/proposals", icon: <Target className="w-3.5 h-3.5" />, group: "Budget" },
+        { label: "Budget Tracker", href: "/erp/accountant/budget/tracker", icon: <BarChart3 className="w-3.5 h-3.5" />, group: "Budget" },
+        { label: "Unbudgeted Exceptions", href: "/erp/accountant/budget/exceptions", icon: <ShieldCheck className="w-3.5 h-3.5" />, group: "Budget" },
+        { label: "Budget Revisions", href: "/erp/accountant/budget/revisions", icon: <RotateCcw className="w-3.5 h-3.5" />, group: "Budget" },
+        // 5. Reporting
+        { label: "Trial Balance", href: "/erp/accountant/reporting/trial-balance", icon: <Layers className="w-3.5 h-3.5" />, group: "Reporting" },
+        { label: "Profit & Loss", href: "/erp/accountant/reporting/profit-and-loss", icon: <TrendingUp className="w-3.5 h-3.5" />, group: "Reporting" },
+        { label: "Balance Sheet", href: "/erp/accountant/reporting/balance-sheet", icon: <Building2 className="w-3.5 h-3.5" />, group: "Reporting" },
+        { label: "Cash Flow Statement", href: "/erp/accountant/reporting/cash-flow", icon: <Activity className="w-3.5 h-3.5" />, group: "Reporting" },
+        { label: "Management Reports", href: "/erp/accountant/reporting/management", icon: <BarChart3 className="w-3.5 h-3.5" />, group: "Reporting" },
+        { label: "Aged Receivables", href: "/erp/accountant/reporting/aged-receivables", icon: <Clock className="w-3.5 h-3.5" />, group: "Reporting" },
+        { label: "Aged Payables", href: "/erp/accountant/reporting/aged-payables", icon: <Clock className="w-3.5 h-3.5" />, group: "Reporting" },
       ];
     }
 
@@ -1274,6 +1300,7 @@ export function ErpAdminShell({
       }
 
       tabs.push(
+        { label: "My Expenses", href: "/erp/employee/expenses", icon: <DollarSign className="w-3.5 h-3.5" /> },
         { label: "My Calendar", href: "/erp/employee/calendar", icon: <Calendar className="w-3.5 h-3.5" /> },
         { label: "My Leave", href: "/erp/employee/leave", icon: <Clock className="w-3.5 h-3.5" /> },
         { label: "My Shifts", href: "/erp/employee/shifts", icon: <Sliders className="w-3.5 h-3.5" /> },
@@ -1294,6 +1321,8 @@ export function ErpAdminShell({
     if (pathname.startsWith("/erp/manager")) {
       return [
         { label: "Manager Overview", href: "/erp/manager", icon: <Sliders className="w-3.5 h-3.5" /> },
+        { label: "Expense Approvals", href: "/erp/manager/expenses", icon: <DollarSign className="w-3.5 h-3.5" /> },
+        { label: "Department Budgets", href: "/erp/manager/budgets", icon: <Target className="w-3.5 h-3.5" /> },
         { label: "Team Reviews", href: "/erp/manager/reviews", icon: <Activity className="w-3.5 h-3.5" /> },
         { label: "Leave & Shift Approvals", href: "/erp/manager/leave", icon: <Calendar className="w-3.5 h-3.5" /> },
         { label: "My Self-Service (Employee Portal)", href: "/erp/employee", icon: <UserCheck className="w-3.5 h-3.5" /> },
@@ -1303,6 +1332,7 @@ export function ErpAdminShell({
     if (pathname.startsWith("/erp/md")) {
       const tabs: SubNavItem[] = [
         { label: "Executive Cockpit", href: "/erp/md", icon: <TrendingUp className="w-3.5 h-3.5" /> },
+        { label: "Finance & Budget Approvals", href: "/erp/md/approvals", icon: <FileCheck2 className="w-3.5 h-3.5" /> },
         { label: "Leave Approvals", href: "/erp/md/leave", icon: <Calendar className="w-3.5 h-3.5" /> },
       ];
       if (isLineManager) {
@@ -1354,6 +1384,32 @@ export function ErpAdminShell({
 
     if (!activeModKey) return rawSubTabs;
 
+    // Role-scoped sub-tab split for Accounting & Finance (Chief Accountant vs AP vs AR)
+    let roleScopedTabs = rawSubTabs;
+    if (activeModKey === "accounting") {
+      if (currentRole === "accounts_payable") {
+        const apAllowed = new Set([
+          "/erp/accountant",
+          "/erp/accountant/expense/requests",
+          "/erp/accountant/expense/ap-payments",
+          "/erp/accountant/accounting/vendors",
+          "/erp/accountant/reporting/aged-payables",
+        ]);
+        roleScopedTabs = rawSubTabs.filter((t: SubNavItem) => apAllowed.has(t.href));
+      } else if (currentRole === "accounts_receivable") {
+        const arAllowed = new Set([
+          "/erp/accountant",
+          "/erp/accountant/billing/quotes",
+          "/erp/accountant/billing/invoices",
+          "/erp/accountant/billing/receipts",
+          "/erp/accountant/billing/credit-notes",
+          "/erp/accountant/accounting/clients",
+          "/erp/accountant/reporting/aged-receivables",
+        ]);
+        roleScopedTabs = rawSubTabs.filter((t: SubNavItem) => arAllowed.has(t.href));
+      }
+    }
+
     // Direct assigned page override: if a staff member was explicitly assigned this page, grant access to its navigation sub tabs
     if (userAssignedPages && userAssignedPages.length > 0) {
       if (
@@ -1371,19 +1427,19 @@ export function ErpAdminShell({
         (activeModKey === "workforce" && (userAssignedPages.includes("workforce") || userAssignedPages.includes("hr"))) ||
         (activeModKey === "overview" && (userAssignedPages.includes("overview") || userAssignedPages.includes("admin")))
       ) {
-        return rawSubTabs;
+        return roleScopedTabs;
       }
     }
 
     if (!userDepartment || !departmentConfigs || departmentConfigs.length === 0) {
-      return rawSubTabs;
+      return roleScopedTabs;
     }
 
     const dAccess = getUserDepartmentAccess({ department: userDepartment, role: currentRole }, departmentConfigs);
-    if (!dAccess.matchedDepartment) return rawSubTabs;
+    if (!dAccess.matchedDepartment) return roleScopedTabs;
 
-    const allowed = rawSubTabs.filter((tab: SubNavItem) => dAccess.isTabAllowed(activeModKey, tab.href));
-    return allowed.length > 0 ? allowed : rawSubTabs;
+    const allowed = roleScopedTabs.filter((tab: SubNavItem) => dAccess.isTabAllowed(activeModKey, tab.href));
+    return allowed.length > 0 ? allowed : roleScopedTabs;
   }, [rawSubTabs, userDepartment, departmentConfigs, currentRole, pathname, userAssignedPages]);
 
   const filteredNavItems = navItems.filter((item) => {
@@ -1536,12 +1592,18 @@ export function ErpAdminShell({
           href={currentRole === "employee" ? "/erp/employee" : getRoleHomePortal(currentRole)?.path || "/erp/admin"}
           className="flex items-center gap-2 min-w-0"
         >
-          <img
-            src={tenantLogo || OFIA_DEFAULT_LOGO}
-            alt="Logo"
-            className="w-7 h-7 object-contain shrink-0"
-            onError={(e) => { (e.target as HTMLImageElement).src = OFIA_DEFAULT_LOGO; }}
-          />
+          {tenantLogo ? (
+            <img
+              src={tenantLogo}
+              alt={tenantName || "Workspace Logo"}
+              className="w-7 h-7 object-contain shrink-0 rounded-md"
+              onError={() => setTenantLogo("")}
+            />
+          ) : (
+            <div className="w-7 h-7 rounded-lg bg-[#1A56DB] text-white flex items-center justify-center font-black text-xs shrink-0">
+              {(tenantName || "WS").slice(0, 2).toUpperCase()}
+            </div>
+          )}
           <div className="flex flex-col min-w-0">
             <span className="font-black text-sm text-[var(--nexa-text-primary)] truncate">{tenantName || "Ofia ERP"}</span>
             <span className="text-[9px] font-black text-[#1A56DB] uppercase tracking-wider">{currentRole}</span>
@@ -1637,14 +1699,18 @@ export function ErpAdminShell({
               }
               className="flex items-center gap-2.5 min-w-0"
             >
-              <img
-                src={tenantLogo || OFIA_DEFAULT_LOGO}
-                alt={tenantName || "Ofia ERP"}
-                className="w-8 h-8 object-contain shrink-0"
-                onError={(e) => {
-                  (e.target as HTMLImageElement).src = OFIA_DEFAULT_LOGO;
-                }}
-              />
+              {tenantLogo ? (
+                <img
+                  src={tenantLogo}
+                  alt={tenantName || "Workspace Logo"}
+                  className="w-8 h-8 object-contain shrink-0 rounded-lg"
+                  onError={() => setTenantLogo("")}
+                />
+              ) : (
+                <div className="w-8 h-8 rounded-xl bg-[#1A56DB] text-white flex items-center justify-center font-black text-xs shrink-0">
+                  {(tenantName || "WS").slice(0, 2).toUpperCase()}
+                </div>
+              )}
               <div className="flex flex-col min-w-0">
                 <span
                   className="text-sm font-black text-display leading-tight text-[var(--nexa-text-primary)] truncate max-w-[180px]"
@@ -1660,15 +1726,17 @@ export function ErpAdminShell({
                 </span>
               </div>
             </Link>
-          ) : (
+          ) : tenantLogo ? (
             <img
-              src={tenantLogo || OFIA_DEFAULT_LOGO}
-              alt={tenantName || "Ofia ERP"}
-              className="w-8 h-8 object-contain shrink-0 mx-auto"
-              onError={(e) => {
-                (e.target as HTMLImageElement).src = OFIA_DEFAULT_LOGO;
-              }}
+              src={tenantLogo}
+              alt={tenantName || "Workspace Logo"}
+              className="w-8 h-8 object-contain shrink-0 mx-auto rounded-lg"
+              onError={() => setTenantLogo("")}
             />
+          ) : (
+            <div className="w-8 h-8 rounded-xl bg-[#1A56DB] text-white flex items-center justify-center font-black text-xs shrink-0 mx-auto">
+              {(tenantName || "WS").slice(0, 2).toUpperCase()}
+            </div>
           )}
         </div>
 
@@ -2091,12 +2159,12 @@ export function ErpAdminShell({
                     if (tab.href === "/erp/admin/mobility") return pathname === "/erp/admin/mobility";
                     if (tab.href === "/erp/admin/workforce") return pathname === "/erp/admin/workforce";
                     if (tab.href === "/tenant") return pathname === "/tenant";
+                    if (tab.href === "/erp/accountant") return pathname === "/erp/accountant" || pathname === "/erp/accountant/overview";
                     if (
                       tab.href === "/erp/admin" ||
                       tab.href === "/erp/admin/ai" ||
                       tab.href === "/erp/marketer" ||
                       tab.href === "/erp/admin/marketplace" ||
-                      tab.href === "/erp/accountant" ||
                       tab.href === "/erp/hr" ||
                       tab.href === "/erp/employee" ||
                       tab.href === "/erp/manager"
@@ -2141,6 +2209,7 @@ export function ErpAdminShell({
                     if (pathname === t.href) return true;
                     if (t.href === "/erp/admin/mobility") return pathname === "/erp/admin/mobility";
                     if (t.href === "/erp/admin/workforce") return pathname === "/erp/admin/workforce";
+                    if (t.href === "/erp/accountant") return pathname === "/erp/accountant" || pathname === "/erp/accountant/overview";
                     return pathname.startsWith(t.href);
                   })
                 )?.name;
@@ -2173,21 +2242,23 @@ export function ErpAdminShell({
                                     <Truck className="w-3.5 h-3.5" />
                                   ) : grp.name.includes("Job") ? (
                                     <Radio className="w-3.5 h-3.5" />
+                                  ) : grp.name === "Overview" ? (
+                                    <PieChart className="w-3.5 h-3.5" />
+                                  ) : grp.name === "Billing" ? (
+                                    <FileText className="w-3.5 h-3.5" />
+                                  ) : grp.name === "Expense" ? (
+                                    <DollarSign className="w-3.5 h-3.5" />
+                                  ) : grp.name === "Accounting" ? (
+                                    <Layers className="w-3.5 h-3.5" />
+                                  ) : grp.name === "Budget" ? (
+                                    <Target className="w-3.5 h-3.5" />
+                                  ) : grp.name === "Reporting" ? (
+                                    <BarChart3 className="w-3.5 h-3.5" />
                                   ) : (
                                     <Car className="w-3.5 h-3.5" />
                                   )}
                                 </span>
                                 <span>{grp.name}</span>
-                                <span
-                                  className={cn(
-                                    "text-[10px] font-mono px-1.5 py-0.2 rounded-full font-bold",
-                                    isGroupActive
-                                      ? "bg-white/20 text-white"
-                                      : "bg-slate-200/80 dark:bg-slate-800 text-nexa-text-muted"
-                                  )}
-                                >
-                                  {grp.tabs.length} tabs
-                                </span>
                               </button>
                             </Link>
                           );
@@ -2195,10 +2266,12 @@ export function ErpAdminShell({
                       </div>
                     )}
 
-                    {/* TIER 2: TABS UNDER THE ACTIVE GROUP */}
-                    <div className="flex items-center gap-1.5 overflow-x-auto scrollbar-hide pt-0.5">
-                      {tabsToDisplay.map((tab: SubNavItem, idx: number) => renderTabPill(tab, idx))}
-                    </div>
+                    {/* TIER 2: TABS UNDER THE ACTIVE GROUP (Hide when group has only 1 tab and Tier 1 is shown) */}
+                    {(!hasMultipleGroups || tabsToDisplay.length > 1) && (
+                      <div className="flex items-center gap-1.5 overflow-x-auto scrollbar-hide pt-0.5">
+                        {tabsToDisplay.map((tab: SubNavItem, idx: number) => renderTabPill(tab, idx))}
+                      </div>
+                    )}
                   </div>
                 );
               })()}

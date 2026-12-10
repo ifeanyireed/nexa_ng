@@ -46,6 +46,10 @@ function getRoleHomeRoute(role?: string, assignedPages: string[] = []): string {
       return "/erp/hr";
     case "accountant":
       return "/erp/accountant";
+    case "accounts_payable":
+      return "/erp/accountant/expense/ap-payments";
+    case "accounts_receivable":
+      return "/erp/accountant/billing/invoices";
     case "marketer":
       return "/erp/marketer";
     case "sales_closer":
@@ -115,7 +119,12 @@ function isRouteAllowedByAssignedPages(assignedPages: string[], pathname: string
     // Accounting & Ledgers
     if ((p === "accounting" || p === "finance") && (
       pathname.startsWith("/erp/accountant") ||
-      pathname.startsWith("/accountant")
+      pathname.startsWith("/accountant") ||
+      pathname.startsWith("/billing") ||
+      pathname.startsWith("/expense") ||
+      pathname.startsWith("/accounting") ||
+      pathname.startsWith("/budget") ||
+      pathname.startsWith("/reporting")
     )) return true;
 
     // HR & Appraisals
@@ -197,8 +206,16 @@ function isRouteAllowedForRole(role: string, pathname: string, assignedPages: st
     );
   }
 
-  if (normalized === "accountant") {
-    return pathname.startsWith("/erp/accountant") || pathname.startsWith("/erp/employee");
+  if (normalized === "accountant" || normalized === "accounts_payable" || normalized === "accounts_receivable") {
+    return (
+      pathname.startsWith("/erp/accountant") ||
+      pathname.startsWith("/erp/employee") ||
+      pathname.startsWith("/billing") ||
+      pathname.startsWith("/expense") ||
+      pathname.startsWith("/accounting") ||
+      pathname.startsWith("/budget") ||
+      pathname.startsWith("/reporting")
+    );
   }
 
   if (normalized === "marketer") {

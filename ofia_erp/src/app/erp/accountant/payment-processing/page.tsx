@@ -1,7 +1,6 @@
 "use client";
 
 import React, { useState } from "react";
-import { useRouter } from "next/navigation";
 import { 
 	IconDownload, 
 	IconSearch,
@@ -9,16 +8,6 @@ import {
 	IconCheck,
 	IconRefresh
 } from "@tabler/icons-react";
-
-const PAYMENTS_TABS = [
-	{ id: "payment-processing", label: "Payment Processing", slug: "/accountant/payment-processing" },
-	{ id: "expenses", label: "Expenses", slug: "/accountant/expenses" },
-	{ id: "payroll", label: "Payroll", slug: "/accountant/payment-payroll" },
-	{ id: "payroll-processing", label: "Payroll Payment Processing", slug: "/accountant/payroll-payment-processing" },
-	{ id: "statutory-remittances", label: "Statutory Remittances", slug: "/accountant/statutory-remittances" },
-	{ id: "employee-salaries", label: "Employee Salaries", slug: "/accountant/employee-salaries" },
-	{ id: "email-recipients", label: "Email Notification Recipients", slug: "/accountant/email-notification-recipients" }
-];
 
 interface PendingPayout {
 	id: string;
@@ -30,8 +19,6 @@ interface PendingPayout {
 }
 
 export default function PaymentProcessingPage() {
-	const router = useRouter();
-
 	const [payouts, setPayouts] = useState<PendingPayout[]>([
 		{ id: "BILL-009", vendorName: "Dangote Cement PLC", amount: 1200000.00, dueDate: "25-07-2026", mappedBank: "1030 - Providus Bank", status: "Awaiting CFO Approval" },
 		{ id: "BILL-008", vendorName: "Total Energies Nigeria", amount: 4500000.00, dueDate: "28-07-2026", mappedBank: "1050 - Globus Bank", status: "Pending Release" },
@@ -75,23 +62,6 @@ export default function PaymentProcessingPage() {
 					<IconRefresh className="w-4 h-4 text-slate-440" />
 					Sync Bills
 				</button>
-			</div>
-
-			{/* Sub-menu Tabs */}
-			<div className="flex border-b border-gray-200 overflow-x-auto scrollbar-hide gap-1">
-				{PAYMENTS_TABS.map((tab) => (
-					<button
-						key={tab.id}
-						onClick={() => router.push(tab.slug)}
-						className={`px-5 py-3 font-extrabold text-xs whitespace-nowrap border-b-2 transition-all cursor-pointer ${
-							tab.id === "payment-processing"
-								? "border-red-500 text-red-500 font-bold"
-								: "border-transparent text-slate-400 hover:text-slate-700"
-						}`}
-					>
-						{tab.label}
-					</button>
-				))}
 			</div>
 
 			{/* Summary Cards */}

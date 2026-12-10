@@ -34,19 +34,44 @@ export function TenantMetaTitleSync() {
         "";
 
       let tenantName = savedTenantName;
+      let tenantFavicon =
+        (activeSlug ? localStorage.getItem("tenant_logo_" + activeSlug) : null) ||
+        localStorage.getItem("nexa_tenant_logo") ||
+        "";
 
-      // If tenant name isn't in localStorage yet, resolve it from database/presets
-      if (!tenantName && activeSlug) {
+      // If tenant name or logo isn't in localStorage yet, resolve it from database/presets
+      if ((!tenantName || !tenantFavicon) && activeSlug) {
         try {
           const tenants = await fetchDatabaseTenants();
           if (isMounted) {
             const matched = resolveTenantFromList(tenants, null, activeSlug);
-            if (matched && matched.name) {
+            if (matched?.name && !tenantName) {
               tenantName = matched.name;
+            }
+            if ((matched?.favicon || matched?.logo) && !tenantFavicon) {
+              tenantFavicon = matched.favicon || matched.logo || "";
             }
           }
         } catch {
-          tenantName = slugToTenantName(activeSlug);
+          if (!tenantName) tenantName = slugToTenantName(activeSlug);
+        }
+      }
+
+      if (tenantFavicon && isMounted) {
+        const selectors = ["link[rel='icon']", "link[rel='shortcut icon']", "link[rel='apple-touch-icon']"];
+        let foundIcon = false;
+        selectors.forEach((sel) => {
+          const el = document.querySelector(sel) as HTMLLinkElement | null;
+          if (el) {
+            el.href = tenantFavicon;
+            if (sel === "link[rel='icon']") foundIcon = true;
+          }
+        });
+        if (!foundIcon) {
+          const link = document.createElement("link");
+          link.rel = "icon";
+          link.href = tenantFavicon;
+          document.head.appendChild(link);
         }
       }
 

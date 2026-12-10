@@ -147,12 +147,22 @@ export function applyTenantBranding(tenant: DatabaseTenant | null | undefined) {
 
   // 2. Dynamic Browser Tab Favicon
   const faviconUrl = tenant.favicon || tenant.logo;
-  if (faviconUrl) {
+  if (faviconUrl && typeof document !== "undefined") {
     const selectors = ["link[rel='icon']", "link[rel='shortcut icon']", "link[rel='apple-touch-icon']"];
+    let foundIcon = false;
     selectors.forEach((sel) => {
       const el = document.querySelector(sel) as HTMLLinkElement | null;
-      if (el) el.href = faviconUrl;
+      if (el) {
+        el.href = faviconUrl;
+        if (sel === "link[rel='icon']") foundIcon = true;
+      }
     });
+    if (!foundIcon) {
+      const link = document.createElement("link");
+      link.rel = "icon";
+      link.href = faviconUrl;
+      document.head.appendChild(link);
+    }
   }
 
   // 3. Dynamic Browser Tab Title ensuring Tenant Name is always first

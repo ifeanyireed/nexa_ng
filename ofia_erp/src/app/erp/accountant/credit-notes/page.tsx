@@ -2,25 +2,23 @@
 
 import React, { useState } from "react";
 import { useRouter } from "next/navigation";
-import SubNavTabs from "@/components/nets_erp/SubNavTabs";
+import {
+	extractSubdomainOrParam,
+	fetchDatabaseTenants,
+	resolveTenantFromList,
+	slugToTenantName,
+} from "@/lib/tenant-context";
+import { Signatory, loadSignatories } from "@/lib/signatories";
+import { SignatoryManagerModal } from "@/components/erp/SignatoryManagerModal";
 import { 
 	IconPlus, 
 	IconDownload, 
 	IconSearch,
 	IconFilter,
-	IconTrash
+	IconTrash,
+	IconPrinter,
+	IconSignature
 } from "@tabler/icons-react";
-
-const CLIENTS_TABS = [
-	{ id: "clients", label: "Clients", slug: "/accountant/clients" },
-	{ id: "proposals", label: "Proposals", slug: "/accountant/proposals" },
-	{ id: "estimates", label: "Estimates", slug: "/accountant/estimates" },
-	{ id: "orders", label: "Orders", slug: "/accountant/orders" },
-	{ id: "invoices", label: "Invoices", slug: "/accountant/invoices" },
-	{ id: "payments", label: "Payments", slug: "/accountant/payments" },
-	{ id: "credit-notes", label: "Credit Notes", slug: "/accountant/credit-notes" },
-	{ id: "retainers", label: "Retainers", slug: "/accountant/retainers" }
-];
 
 interface CreditNote {
 	id: string;
@@ -45,8 +43,13 @@ export default function CreditNotesPage() {
 	
 	const [newCreditNote, setNewCreditNote] = useState({
 		amount: "",
-		dateText: ""
+		dateText: "",
+		reason: ""
 	});
+	const [tenantBranding, setTenantBranding] = useState<{ name: string; logo: string }>({ name: "", logo: "" });
+	const [signatories, setSignatories] = useState<Signatory[]>([]);
+	const [selectedSignatory, setSelectedSignatory] = useState<Signatory | undefined>(undefined);
+	const [showSignatoryModal, setShowSignatoryModal] = useState(false);
 
 	const FINANCE_API_URL = process.env.NEXT_PUBLIC_FINANCE_API_URL || "https://nets-erp-m7iw.onrender.com";
 
@@ -99,7 +102,37 @@ export default function CreditNotesPage() {
 		fetchCreditNotes();
 		fetchInvoices();
 		fetchClients();
-		setNewCreditNote({ amount: "", dateText: new Date().toISOString().split("T")[0] });
+		setNewCreditNote({ amount: "", dateText: new Date().toISOString().split("T")[0], reason: "" });
+
+		if (typeof window !== "undefined") {
+			const slug = extractSubdomainOrParam();
+			const cachedName =
+				(slug ? localStorage.getItem("tenant_name_" + slug) : null) ||
+				localStorage.getItem("nexa_tenant_name") ||
+				(slug ? slugToTenantName(slug) : "");
+			const cachedLogo =
+				(slug ? localStorage.getItem("tenant_logo_" + slug) : null) ||
+				localStorage.getItem("nexa_tenant_logo") ||
+				"";
+			setTenantBranding({ name: cachedName || "", logo: cachedLogo || "" });
+
+			fetchDatabaseTenants()
+				.then((tenants) => {
+					const matched = resolveTenantFromList(tenants, null, slug);
+					if (matched) {
+						setTenantBranding({
+							name: matched.name || cachedName || "",
+							logo: matched.logo || cachedLogo || "",
+						});
+					}
+				})
+				.catch(() => {});
+
+			const loaded = loadSignatories();
+			setSignatories(loaded);
+			const def = loaded.find((s) => s.isDefault) || loaded[0];
+			if (def) setSelectedSignatory(def);
+		}
 	}, []);
 
 	const filteredCreditNotes = creditNotes.filter(cn => {
@@ -158,7 +191,7 @@ export default function CreditNotesPage() {
 
 		setShowAddModal(false);
 		setSelectedInvoiceForNote("");
-		setNewCreditNote({ amount: "", dateText: new Date().toISOString().split("T")[0] });
+		setNewCreditNote({ amount: "", dateText: new Date().toISOString().split("T")[0], reason: "" });
 	};
 
 	const handleDeleteCreditNote = (id: string) => {
@@ -227,11 +260,6 @@ export default function CreditNotesPage() {
 						Filters
 					</button>
 				</div>
-			</div>
-
-			{/* Sub-menu Tabs */}
-			<div className="flex border-b border-gray-200 overflow-x-auto scrollbar-hide gap-1">
-				<SubNavTabs tabs={CLIENTS_TABS} activeTabId="credit-notes" colorTheme="red" />
 			</div>
 
 			{/* Form elements for adding credit note */}
@@ -342,62 +370,167 @@ export default function CreditNotesPage() {
 				</div>
 			</div>
 
-			{/* ADD CREDIT NOTE MODAL */}
+			{/* ADD CREDIT NOTE MODAL (PAPER-STYLE MATCHING INVOICE) */}
 			{showAddModal && (
-				<div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/60 backdrop-blur-sm p-4 animate-fadeIn">
-					<div className="bg-white rounded-3xl w-full max-w-md shadow-2xl border border-gray-100 flex flex-col overflow-hidden animate-slideUp">
-						<div className="flex justify-between items-center p-6 border-b border-gray-100 bg-slate-50/50">
+				<div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/60 backdrop-blur-sm p-2 sm:p-4 animate-fadeIn">
+					<div className="bg-white rounded-3xl w-full max-w-3xl max-h-[92vh] shadow-2xl border border-gray-100 flex flex-col overflow-hidden animate-slideUp">
+						<div className="flex justify-between items-center px-6 py-4 border-b border-gray-100 bg-slate-50/70 shrink-0">
 							<div>
-								<h3 className="font-extrabold text-slate-800 text-sm">Add Credit Note</h3>
-								<p className="text-[10px] text-slate-455 mt-0.5 font-semibold">Issue credits or refunds for selected invoice</p>
+								<h3 className="font-black text-slate-800 text-sm">Issue Credit Note</h3>
+								<p className="text-[11px] text-slate-500 font-semibold">Tenant-branded credit note linked to invoice {selectedInvoiceForNote}</p>
 							</div>
-							<button
-								onClick={() => setShowAddModal(false)}
-								className="w-7 h-7 rounded-xl hover:bg-slate-100 flex items-center justify-center text-slate-400 hover:text-slate-600 transition-colors cursor-pointer text-sm font-bold border-none bg-transparent"
-							>
-								✕
-							</button>
+							<div className="flex items-center gap-2">
+								<button
+									type="button"
+									onClick={() => setShowSignatoryModal(true)}
+									className="px-3 py-1.5 bg-white border border-gray-200 text-slate-700 rounded-xl text-[11px] font-bold inline-flex items-center gap-1 cursor-pointer"
+								>
+									<IconSignature className="w-3.5 h-3.5 text-blue-600" />
+									Signatory ({signatories.length})
+								</button>
+								<button
+									type="button"
+									onClick={() => window.print()}
+									className="px-3 py-1.5 bg-white border border-gray-200 text-slate-700 rounded-xl text-[11px] font-bold inline-flex items-center gap-1 cursor-pointer"
+								>
+									<IconPrinter className="w-3.5 h-3.5" />
+									Print
+								</button>
+								<button
+									onClick={() => setShowAddModal(false)}
+									className="w-7 h-7 rounded-xl hover:bg-slate-100 flex items-center justify-center text-slate-400 hover:text-slate-600 transition-colors cursor-pointer text-sm font-bold border-none bg-transparent"
+								>
+									✕
+								</button>
+							</div>
 						</div>
 
-						<form onSubmit={handleAddCreditNoteSubmit} className="p-6 flex flex-col gap-4 text-left">
-							<div className="flex justify-between border-b border-gray-50 pb-2 text-xs font-semibold">
-								<span className="text-slate-400">Selected Invoice:</span>
-								<span className="text-slate-800 font-extrabold">{selectedInvoiceForNote}</span>
+						<form onSubmit={handleAddCreditNoteSubmit} className="p-6 overflow-y-auto flex flex-col gap-6 text-left text-xs text-slate-900">
+							{/* PAPER HEADER */}
+							<div className="flex flex-col sm:flex-row justify-between items-start gap-4">
+								<div className="flex items-center gap-3">
+									{tenantBranding.logo ? (
+										<img
+											src={tenantBranding.logo}
+											alt={`${tenantBranding.name || "Company"} Logo`}
+											className="w-14 h-14 object-contain rounded-lg shrink-0"
+										/>
+									) : (
+										<div className="w-14 h-14 rounded-xl bg-slate-900 text-white flex items-center justify-center font-black text-xl shrink-0">
+											{(tenantBranding.name || "CO").slice(0, 2).toUpperCase()}
+										</div>
+									)}
+									<div>
+										<h1 className="text-xl font-black tracking-tight text-slate-900 uppercase">
+											{tenantBranding.name || "Company Credit Note"}
+										</h1>
+										<p className="text-[10px] font-extrabold tracking-widest text-slate-500 uppercase">
+											OFFICIAL CREDIT NOTE DOCUMENT
+										</p>
+									</div>
+								</div>
+								<span className="px-3 py-1 rounded-md bg-red-600 text-white text-[10px] font-black tracking-widest uppercase">
+									CREDIT NOTE
+								</span>
 							</div>
 
-							<div className="flex flex-col gap-1">
-								<label className="text-[10px] font-bold text-slate-455 uppercase">Credit Note Date</label>
-								<input
-									type="text"
-									required
-									value={newCreditNote.dateText}
-									onChange={(e) => setNewCreditNote(prev => ({ ...prev, dateText: e.target.value }))}
-									className="px-3 py-2 bg-gray-50 border border-gray-200 text-xs rounded-xl focus:outline-none focus:border-blue-500 text-slate-800 font-semibold"
-								/>
+							{/* METADATA TABLE */}
+							<div className="border-2 border-slate-900 rounded-sm overflow-hidden">
+								<table className="w-full text-left border-collapse table-fixed">
+									<tbody className="divide-y divide-slate-900 text-xs">
+										<tr>
+											<td className="p-2 font-black uppercase text-[10px] bg-slate-100 border-r border-slate-900 w-1/4">Affected Invoice #</td>
+											<td className="p-2 border-r border-slate-900 font-mono font-bold w-1/4">{selectedInvoiceForNote}</td>
+											<td className="p-2 font-black uppercase text-[10px] bg-slate-100 border-r border-slate-900 w-1/4">Credit Note Date</td>
+											<td className="p-1.5 w-1/4">
+												<input
+													type="date"
+													required
+													value={newCreditNote.dateText}
+													onChange={(e) => setNewCreditNote(prev => ({ ...prev, dateText: e.target.value }))}
+													className="w-full px-2 py-1 bg-transparent font-semibold outline-none"
+												/>
+											</td>
+										</tr>
+										<tr>
+											<td className="p-2 font-black uppercase text-[10px] bg-slate-100 border-r border-slate-900">Credit Amount (NGN)</td>
+											<td className="p-1.5 border-r border-slate-900">
+												<input
+													type="number"
+													required
+													min="1"
+													step="0.01"
+													placeholder="e.g. 5000"
+													value={newCreditNote.amount}
+													onChange={(e) => setNewCreditNote(prev => ({ ...prev, amount: e.target.value }))}
+													className="w-full px-2 py-1 bg-transparent font-mono font-bold outline-none"
+												/>
+											</td>
+											<td className="p-2 font-black uppercase text-[10px] bg-slate-100 border-r border-slate-900">Approved Reason</td>
+											<td className="p-1.5">
+												<input
+													type="text"
+													required
+													placeholder="e.g. Billing overcharge / service return"
+													value={newCreditNote.reason}
+													onChange={(e) => setNewCreditNote(prev => ({ ...prev, reason: e.target.value }))}
+													className="w-full px-2 py-1 bg-transparent font-semibold outline-none"
+												/>
+											</td>
+										</tr>
+									</tbody>
+								</table>
 							</div>
 
-							<div className="flex flex-col gap-1">
-								<label className="text-[10px] font-bold text-slate-455 uppercase">Credit Amount (NGN)</label>
-								<input
-									type="number"
-									required
-									placeholder="e.g. 5000"
-									value={newCreditNote.amount}
-									onChange={(e) => setNewCreditNote(prev => ({ ...prev, amount: e.target.value }))}
-									className="px-3 py-2 bg-gray-50 border border-gray-200 text-xs rounded-xl focus:outline-none focus:border-blue-500 text-slate-800 font-semibold"
-								/>
-							</div>
+							{/* AUTHORIZATION FOOTER */}
+							<div className="flex justify-between items-end pt-4 border-t border-slate-200">
+								<div className="flex flex-col items-start gap-1">
+									<div className="w-52 h-14 border-b-2 border-dashed border-slate-900 flex items-end justify-center pb-1">
+										{selectedSignatory ? (
+											<img src={selectedSignatory.signatureUrl} alt={selectedSignatory.name} className="max-h-12 max-w-full object-contain" />
+										) : (
+											<span className="font-serif italic text-slate-400 text-sm">Authorized Signatory</span>
+										)}
+									</div>
+									<p className="font-black text-[11px] text-slate-900 uppercase">
+										{selectedSignatory ? `${selectedSignatory.name} (${selectedSignatory.title})` : "Chief Accountant / Authorized Signatory"}
+									</p>
+									<button
+										type="button"
+										onClick={() => setShowSignatoryModal(true)}
+										className="text-[10px] font-bold text-blue-600 hover:underline bg-transparent border-none cursor-pointer"
+									>
+										{selectedSignatory ? "Change Saved Signature" : "+ Pick Saved Signature"}
+									</button>
+								</div>
 
-							<button
-								type="submit"
-								className="w-full py-2.5 mt-2 bg-red-500 hover:bg-red-600 text-white font-extrabold rounded-xl text-xs transition-all shadow-md active:scale-[0.99] border-none outline-none cursor-pointer"
-							>
-								Issue Credit Note
-							</button>
+								<div className="flex gap-2">
+									<button
+										type="button"
+										onClick={() => setShowAddModal(false)}
+										className="px-4 py-2 border border-gray-200 text-slate-600 rounded-xl text-xs font-bold bg-white cursor-pointer"
+									>
+										Cancel
+									</button>
+									<button
+										type="submit"
+										className="px-5 py-2 bg-red-500 hover:bg-red-600 text-white font-extrabold rounded-xl text-xs border-none cursor-pointer shadow-sm"
+									>
+										Issue Credit Note
+									</button>
+								</div>
+							</div>
 						</form>
 					</div>
 				</div>
 			)}
+
+			<SignatoryManagerModal
+				isOpen={showSignatoryModal}
+				onClose={() => setShowSignatoryModal(false)}
+				onUpdated={(list) => setSignatories(list)}
+				onSelectSignatory={(sig) => setSelectedSignatory(sig)}
+			/>
 
 		</div>
 	);

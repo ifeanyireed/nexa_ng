@@ -1,7 +1,8 @@
 "use client";
 
-import React, { useState } from "react";
+import React, { useMemo } from "react";
 import { useRouter } from "next/navigation";
+import { useFinance } from "../FinanceContext";
 import { 
 	IconDownload, 
 	IconCheck,
@@ -20,26 +21,41 @@ const REPORTS_TABS = [
 
 export default function FinancialPositionPage() {
 	const router = useRouter();
+	const { chartOfAccounts } = useFinance();
 
-	const [financials] = useState({
-		assets: {
-			cashBank: 299948500.00,
-			receivables: 5000000.00,
-			inventory: 0.00
-		},
-		liabilities: {
-			payables: 150000000.00,
-			accruals: 0.00
-		},
-		equity: {
-			shareCapital: 199948500.00,
-			retainedEarnings: -45000000.00
-		}
-	});
+	const assetAccounts = useMemo(
+		() => chartOfAccounts.filter((a) => a.type === "Assets" || a.type === "Fixed Assets"),
+		[chartOfAccounts]
+	);
+	const liabilityAccounts = useMemo(
+		() => chartOfAccounts.filter((a) => a.type === "Liabilities"),
+		[chartOfAccounts]
+	);
+	const equityAccounts = useMemo(
+		() => chartOfAccounts.filter((a) => a.type === "Equity"),
+		[chartOfAccounts]
+	);
 
-	const totalAssets = financials.assets.cashBank + financials.assets.receivables + financials.assets.inventory;
-	const totalLiabilities = financials.liabilities.payables + financials.liabilities.accruals;
-	const totalEquity = financials.equity.shareCapital + financials.equity.retainedEarnings;
+	const totalAssets = assetAccounts.reduce(
+		(s, a) => s + ((a.openingBalance || 0) + (a.debit || 0) - (a.credit || 0)),
+		0
+	);
+	const totalLiabilities = liabilityAccounts.reduce(
+		(s, a) => s + ((a.openingBalance || 0) + (a.credit || 0) - (a.debit || 0)),
+		0
+	);
+	const netIncome = chartOfAccounts
+		.filter((a) => a.type === "Income")
+		.reduce((s, a) => s + ((a.openingBalance || 0) + (a.credit || 0) - (a.debit || 0)), 0) -
+		chartOfAccounts
+			.filter((a) => a.type === "Expenses")
+			.reduce((s, a) => s + ((a.openingBalance || 0) + (a.debit || 0) - (a.credit || 0)), 0);
+
+	const totalEquity =
+		equityAccounts.reduce(
+			(s, a) => s + ((a.openingBalance || 0) + (a.credit || 0) - (a.debit || 0)),
+			0
+		) + netIncome;
 	const totalLiabilitiesEquity = totalLiabilities + totalEquity;
 
 	const formatNaira = (amount: number) => {
@@ -69,23 +85,6 @@ export default function FinancialPositionPage() {
 				</button>
 			</div>
 
-			{/* Sub-menu Tabs */}
-			<div className="flex border-b border-gray-200 overflow-x-auto scrollbar-hide gap-1">
-				{REPORTS_TABS.map((tab) => (
-					<button
-						key={tab.id}
-						onClick={() => router.push(tab.slug)}
-						className={`px-5 py-3 font-extrabold text-xs whitespace-nowrap border-b-2 transition-all cursor-pointer ${
-							tab.id === "financial-position"
-								? "border-red-500 text-red-500 font-bold"
-								: "border-transparent text-slate-400 hover:text-slate-700"
-						}`}
-					>
-						{tab.label}
-					</button>
-				))}
-			</div>
-
 			{/* Balance Check Banner */}
 			{totalAssets === totalLiabilitiesEquity && (
 				<div className="bg-emerald-50 border border-emerald-100 rounded-2xl p-4 flex gap-3 text-emerald-800 text-xs font-semibold">
@@ -103,19 +102,20 @@ export default function FinancialPositionPage() {
 					
 					<div className="space-y-3">
 						<div>
-							<h4 className="text-[10px] font-bold text-slate-400 uppercase tracking-wider mb-2">Current Assets</h4>
-							<div className="flex justify-between border-b border-gray-50 pb-1.5">
-								<span className="text-slate-700">Cash and Cash Equivalents</span>
-								<span className="text-slate-850 font-bold">{formatNaira(financials.assets.cashBank)}</span>
-							</div>
-							<div className="flex justify-between border-b border-gray-50 pb-1.5 mt-1.5">
-								<span className="text-slate-700">Accounts Receivable (Debtors)</span>
-								<span className="text-slate-850 font-bold">{formatNaira(financials.assets.receivables)}</span>
-							</div>
-							<div className="flex justify-between border-b border-gray-50 pb-1.5 mt-1.5">
-								<span className="text-slate-700">Product Stocks & Inventory</span>
-								<span className="text-slate-850 font-bold">{formatNaira(financials.assets.inventory)}</span>
-							</div>
+							<h4 className="text-[10px] font-bold text-slate-400 uppercase tracking-wider mb-2">Asset Accounts</h4>
+							{assetAccounts.length > 0 ? (
+								assetAccounts.map((acc) => {
+									const bal = (acc.openingBalance || 0) + (acc.debit || 0) - (acc.credit || 0);
+									return (
+										<div key={acc.code} className="flex justify-between border-b border-gray-50 pb-1.5 mt-1.5">
+											<span className="text-slate-700">{acc.code} - {acc.name}</span>
+											<span className="text-slate-850 font-bold">{formatNaira(bal)}</span>
+										</div>
+									);
+								})
+							) : (
+								<div className="text-slate-400 italic py-2">No asset accounts posted yet.</div>
+							)}
 						</div>
 					</div>
 
@@ -133,14 +133,19 @@ export default function FinancialPositionPage() {
 						{/* Liabilities */}
 						<div>
 							<h4 className="text-[10px] font-bold text-slate-400 uppercase tracking-wider mb-2">Liabilities</h4>
-							<div className="flex justify-between border-b border-gray-50 pb-1.5">
-								<span className="text-slate-700">Accounts Payable (Creditors)</span>
-								<span className="text-slate-850 font-bold">{formatNaira(financials.liabilities.payables)}</span>
-							</div>
-							<div className="flex justify-between border-b border-gray-50 pb-1.5 mt-1.5">
-								<span className="text-slate-700">Operating Impresst Accruals</span>
-								<span className="text-slate-850 font-bold">{formatNaira(financials.liabilities.accruals)}</span>
-							</div>
+							{liabilityAccounts.length > 0 ? (
+								liabilityAccounts.map((acc) => {
+									const bal = (acc.openingBalance || 0) + (acc.credit || 0) - (acc.debit || 0);
+									return (
+										<div key={acc.code} className="flex justify-between border-b border-gray-50 pb-1.5 mt-1.5">
+											<span className="text-slate-700">{acc.code} - {acc.name}</span>
+											<span className="text-slate-850 font-bold">{formatNaira(bal)}</span>
+										</div>
+									);
+								})
+							) : (
+								<div className="text-slate-400 italic py-2">No liability accounts posted yet.</div>
+							)}
 							<div className="flex justify-between pt-1.5 font-bold text-slate-800">
 								<span>Total Liabilities</span>
 								<span>{formatNaira(totalLiabilities)}</span>
@@ -150,14 +155,19 @@ export default function FinancialPositionPage() {
 						{/* Equity */}
 						<div>
 							<h4 className="text-[10px] font-bold text-slate-400 uppercase tracking-wider mb-2">Owner's Equity</h4>
-							<div className="flex justify-between border-b border-gray-50 pb-1.5">
-								<span className="text-slate-700">Share Capital Contributions</span>
-								<span className="text-slate-850 font-bold">{formatNaira(financials.equity.shareCapital)}</span>
-							</div>
+							{equityAccounts.map((acc) => {
+								const bal = (acc.openingBalance || 0) + (acc.credit || 0) - (acc.debit || 0);
+								return (
+									<div key={acc.code} className="flex justify-between border-b border-gray-50 pb-1.5 mt-1.5">
+										<span className="text-slate-700">{acc.code} - {acc.name}</span>
+										<span className="text-slate-850 font-bold">{formatNaira(bal)}</span>
+									</div>
+								);
+							})}
 							<div className="flex justify-between border-b border-gray-50 pb-1.5 mt-1.5">
-								<span className="text-slate-700">Retained Earnings Ledger</span>
-								<span className={`font-bold ${financials.equity.retainedEarnings < 0 ? "text-red-500" : "text-slate-850"}`}>
-									{formatNaira(financials.equity.retainedEarnings)}
+								<span className="text-slate-700">Current Period Net Income</span>
+								<span className={`font-bold ${netIncome < 0 ? "text-red-500" : "text-slate-850"}`}>
+									{formatNaira(netIncome)}
 								</span>
 							</div>
 							<div className="flex justify-between pt-1.5 font-bold text-slate-800">

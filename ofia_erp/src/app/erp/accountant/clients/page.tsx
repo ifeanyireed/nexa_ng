@@ -352,7 +352,7 @@ export default function AccountantClients() {
 	};
 
 	return (
-		<div className="bg-white rounded-3xl p-6 shadow-sm border border-gray-100 flex flex-col gap-6 animate-fadeIn text-[#1e293b]">
+		<div className="bg-white rounded-3xl p-6 pl-8 shadow-sm border border-gray-100 flex flex-col gap-6 animate-fadeIn text-[#1e293b]">
 			
 			{/* Header */}
 			<div>
@@ -360,11 +360,6 @@ export default function AccountantClients() {
 				<p className="text-xs text-slate-450 font-semibold mt-1">Manage corporate clients, contacts, and account statuses</p>
 			</div>
 
-			{/* Sub-menu Tabs */}
-			<div className="flex border-b border-gray-200 overflow-x-auto scrollbar-hide gap-1">
-				<SubNavTabs tabs={CLIENTS_TABS} activeTabId="clients" colorTheme="red" />
-			</div>
-			
 			{/* Top Toolbars & Buttons */}
 			<div className="flex flex-col md:flex-row justify-between items-start md:items-center gap-4">
 				
@@ -451,64 +446,64 @@ export default function AccountantClients() {
 
 			{/* Main table section */}
 			{viewMode === "list" ? (
-				<div className="overflow-x-auto min-h-72">
+				<div className="overflow-x-auto min-h-72 px-6">
 					<table className="w-full text-left border-collapse select-none">
 						<thead>
 							<tr className="border-b border-gray-100 text-slate-455 text-[11px] font-bold uppercase tracking-wider">
-								<th className="pb-3 w-12 pr-3">
+								<th className="pb-3 w-12 px-3">
 									<input
 										type="checkbox"
 										onChange={handleSelectAll}
 										checked={filteredClients.length > 0 && selectedIds.length === filteredClients.length}
-										className="w-4 h-4 rounded border-gray-300 text-red-500 focus:ring-red-500 cursor-pointer accent-red-500 mr-3"
+										className="w-4 h-4 rounded border-gray-300 text-red-500 focus:ring-red-500 cursor-pointer accent-red-500"
 									/>
 								</th>
-								<th className="pb-3 w-8">#</th>
-								<th className="pb-3 min-w-[200px]">Name</th>
-								<th className="pb-3 min-w-[180px]">Email</th>
-								<th className="pb-3 min-w-[140px]">Category</th>
-								<th className="pb-3 w-20">Status</th>
-								<th className="pb-3 min-w-[100px]">Created</th>
-								<th className="pb-3 min-w-[200px]">Company Name</th>
-								<th className="pb-3 min-w-[130px]">Office Phone Number</th>
-								<th className="pb-3 min-w-[180px]">Official Website</th>
-								<th className="pb-3 min-w-[130px]">GST/VAT Number</th>
-								<th className="pb-3 text-right w-16">Action</th>
+								<th className="pb-3 px-3 w-10">#</th>
+								<th className="pb-3 px-3 min-w-[200px]">Name</th>
+								<th className="pb-3 px-3 min-w-[180px]">Email</th>
+								<th className="pb-3 px-3 min-w-[140px]">Category</th>
+								<th className="pb-3 px-3 w-24">Status</th>
+								<th className="pb-3 px-3 min-w-[110px]">Created</th>
+								<th className="pb-3 px-3 min-w-[200px]">Company Name</th>
+								<th className="pb-3 px-3 min-w-[140px]">Office Phone Number</th>
+								<th className="pb-3 px-3 min-w-[180px]">Official Website</th>
+								<th className="pb-3 px-3 min-w-[130px]">GST/VAT Number</th>
+								<th className="pb-3 px-3 text-right w-16">Action</th>
 							</tr>
 						</thead>
 						<tbody className="divide-y divide-gray-50">
 							{filteredClients.length > 0 ? (
 								filteredClients.map((client, idx) => (
 									<tr key={client.id} className="hover:bg-slate-50/50 transition-colors text-xs font-semibold">
-										<td className="py-4 pr-3">
+										<td className="py-4 px-3">
 											<input
 												type="checkbox"
 												checked={selectedIds.includes(client.id)}
 												onChange={() => handleSelectRow(client.id)}
-												className="w-4 h-4 rounded border-gray-300 text-red-500 focus:ring-red-500 cursor-pointer accent-red-500 mr-3"
+												className="w-4 h-4 rounded border-gray-300 text-red-500 focus:ring-red-500 cursor-pointer accent-red-500"
 											/>
 										</td>
-										<td className="py-4 text-slate-400 font-mono">{idx + 1}</td>
-										<td className="py-4">
+										<td className="py-4 px-3 text-slate-400 font-mono">{idx + 1}</td>
+										<td className="py-4 px-3">
 											<p className="font-extrabold text-slate-800">{client.name}</p>
 											<p className="text-[10px] text-slate-400 mt-0.5">{client.subName}</p>
 										</td>
-										<td className="py-4 text-slate-500">{client.email || "--"}</td>
-										<td className="py-4 text-slate-500 text-[10px] font-bold">{client.category || "--"}</td>
-										<td className="py-4">
+										<td className="py-4 px-3 text-slate-500">{client.email || "--"}</td>
+										<td className="py-4 px-3 text-slate-500 text-[10px] font-bold">{client.category || "--"}</td>
+										<td className="py-4 px-3">
 											<span className="flex items-center gap-1.5 text-emerald-700 font-bold text-[10px] uppercase">
 												<span className="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse inline-block" />
 												{client.status}
 											</span>
 										</td>
-										<td className="py-4 text-slate-500">
+										<td className="py-4 px-3 text-slate-500">
 											{client.createdAt 
 												? new Date(client.createdAt).toLocaleDateString("en-GB").replace(/\//g, "-")
 												: client.created || "--"}
 										</td>
-										<td className="py-4 text-slate-700">{client.companyName}</td>
-										<td className="py-4 text-slate-600">{client.phone || "--"}</td>
-										<td className="py-4">
+										<td className="py-4 px-3 text-slate-700">{client.companyName}</td>
+										<td className="py-4 px-3 text-slate-600">{client.phone || "--"}</td>
+										<td className="py-4 px-3">
 											{client.website ? (
 												<a 
 													href={client.website} 
@@ -522,8 +517,8 @@ export default function AccountantClients() {
 												<span className="text-slate-400">--</span>
 											)}
 										</td>
-										<td className="py-4 text-slate-600 font-mono">{client.vat || "--"}</td>
-										<td className="py-4 text-right relative">
+										<td className="py-4 px-3 text-slate-600 font-mono">{client.vat || "--"}</td>
+										<td className="py-4 px-3 text-right relative">
 											<div className="inline-block text-left">
 												<button
 													onClick={() => setActiveDropdown(activeDropdown === client.id ? null : client.id)}

@@ -1,7 +1,8 @@
 "use client";
 
-import React, { useState } from "react";
+import React, { useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
+import { useFinance } from "../FinanceContext";
 import { motion } from "framer-motion";
 import SubNavTabs from "@/components/nets_erp/SubNavTabs";
 
@@ -69,6 +70,7 @@ interface SalesReportRow {
 
 export default function FinanceReportsPage() {
 	const router = useRouter();
+	const { journalEntries, chartOfAccounts, invoices } = useFinance();
 
 	const [activeReportView, setActiveReportView] = useState("transactions");
 	const [startDate, setStartDate] = useState("01/01/2026");
@@ -90,36 +92,58 @@ export default function FinanceReportsPage() {
 		{ id: "product-stock", title: "Product Stock", desc: "Inventory movement", icon: <IconBox className="w-5 h-5" /> }
 	];
 
-	// Data for Transactions View (Finance Report)
-	const transactionRows: TransactionRow[] = [
-		{ date: "17-07-2026", account: "Operating Expenses", type: "Expenses", ref: "LND 644 YD", desc: "LND 644 YD", debit: 10000.00, credit: 0 },
-		{ date: "17-07-2026", account: "Cash and Bank", type: "Assets", ref: "LND 644 YD", desc: "Expense paid", debit: 0, credit: 10000.00 },
-		{ date: "17-07-2026", account: "Operating Expenses", type: "Expenses", ref: "APP 257 YD", desc: "APP 257 YD", debit: 48000.00, credit: 0 },
-		{ date: "17-07-2026", account: "Cash and Bank", type: "Assets", ref: "APP 257 YD", desc: "Expense paid", debit: 0, credit: 48000.00 },
-		{ date: "17-07-2026", account: "Operating Expenses", type: "Expenses", ref: "AGL 706 KF", desc: "AGL 706 KF", debit: 4000.00, credit: 0 },
-		{ date: "17-07-2026", account: "Cash and Bank", type: "Assets", ref: "AGL 706 KF", desc: "Expense paid", debit: 0, credit: 4000.00 },
-		{ date: "17-07-2026", account: "Operating Expenses", type: "Expenses", ref: "Purchases of tyres, tube and rim", desc: "Purchases of tyres, tube and rim", debit: 527000.00, credit: 0 },
-		{ date: "17-07-2026", account: "Cash and Bank", type: "Assets", ref: "Purchases of tyres, tube and rim", desc: "Expense paid", debit: 0, credit: 527000.00 },
-		{ date: "17-07-2026", account: "Operating Expenses", type: "Expenses", ref: "Transport to move the tyres to CBT", desc: "Transport to move the tyres to CBT", debit: 6000.00, credit: 0 },
-		{ date: "17-07-2026", account: "Cash and Bank", type: "Assets", ref: "Transport to move the tyres to CBT", desc: "Expense paid", debit: 0, credit: 6000.00 }
-	];
+	// Data for Transactions View (derived from Posted Journal Entries in Neon DB)
+	const transactionRows: TransactionRow[] = useMemo(
+		() =>
+			journalEntries
+				.filter((j) => (j.status || "Posted") === "Posted")
+				.map((j) => ({
+					date: j.date,
+					account: j.accountName,
+					type: j.debit > 0 ? "Debit" : "Credit",
+					ref: j.id,
+					desc: j.reference,
+					debit: j.debit || 0,
+					credit: j.credit || 0,
+				})),
+		[journalEntries]
+	);
 
-	// Data for Income vs Expense View
-	const incomeExpenseRows: IncomeExpenseRow[] = [
-		{ category: "Professional Service Income", type: "Income", amount: 125000000.00, percentage: 100.0 },
-		{ category: "Operating Expenses", type: "Expense", amount: 51739649.75, percentage: 98.9 },
-		{ category: "Fleet Repair & Maintenance", type: "Expense", amount: 418000.00, percentage: 0.8 },
-		{ category: "Travel & Transportation Expense", type: "Expense", amount: 49000.00, percentage: 0.1 }
-	];
+	// Data for Income vs Expense View (derived from Chart of Accounts)
+	const incomeExpenseRows: IncomeExpenseRow[] = useMemo(() => {
+		const relevant = chartOfAccounts.filter((a) => a.type === "Income" || a.type === "Expenses");
+		const total = relevant.reduce(
+			(s, a) => s + Math.abs((a.openingBalance || 0) + (a.debit || 0) - (a.credit || 0)),
+			0
+		);
+		return relevant.map((a) => {
+			const amount = Math.abs((a.openingBalance || 0) + (a.debit || 0) - (a.credit || 0));
+			return {
+				category: `${a.code} - ${a.name}`,
+				type: a.type === "Income" ? "Income" : "Expense",
+				amount,
+				percentage: total > 0 ? Math.round((amount / total) * 1000) / 10 : 0,
+			};
+		});
+	}, [chartOfAccounts]);
 
-	// Data for Sales Report View
-	const salesReportRows: SalesReportRow[] = [
-		{ client: "Nigerian Bottling Company (NBC)", totalInvoiced: 4779200.00, invoiceCount: 1, avgValue: 4779200.00, status: "Active" },
-		{ client: "IHS - Holding Limited", totalInvoiced: 1000000.00, invoiceCount: 4, avgValue: 250000.00, status: "Active" },
-		{ client: "Ecologique Transport Solution", totalInvoiced: 455962.50, invoiceCount: 2, avgValue: 227981.25, status: "Active" },
-		{ client: "7UP Bottling Company", totalInvoiced: 106375.00, invoiceCount: 2, avgValue: 53187.50, status: "Active" },
-		{ client: "Dulux - Chemical & Allied Product PLC", totalInvoiced: 2000.00, invoiceCount: 1, avgValue: 2000.00, status: "Active" }
-	];
+	// Data for Sales Report View (derived from Invoices)
+	const salesReportRows: SalesReportRow[] = useMemo(() => {
+		const map = new Map<string, { total: number; count: number }>();
+		invoices.forEach((inv) => {
+			const cur = map.get(inv.customerName) || { total: 0, count: 0 };
+			cur.total += inv.amount;
+			cur.count += 1;
+			map.set(inv.customerName, cur);
+		});
+		return Array.from(map.entries()).map(([client, d]) => ({
+			client,
+			totalInvoiced: d.total,
+			invoiceCount: d.count,
+			avgValue: d.count > 0 ? d.total / d.count : 0,
+			status: "Active",
+		}));
+	}, [invoices]);
 
 	const formatNaira = (amount: number) => {
 		const formatted = new Intl.NumberFormat("en-NG", {
@@ -171,11 +195,6 @@ export default function FinanceReportsPage() {
 						Finance Hub
 					</button>
 				</div>
-			</div>
-
-			{/* Sub-menu Tabs */}
-			<div className="bg-white p-4 rounded-3xl shadow-sm border border-gray-100/40">
-				<SubNavTabs tabs={REPORTS_TABS} activeTabId="finance-reports" colorTheme="red" />
 			</div>
 
 			{/* Choose a report view toggle slider */}

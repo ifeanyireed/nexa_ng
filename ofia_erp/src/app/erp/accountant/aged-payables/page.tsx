@@ -1,7 +1,8 @@
 "use client";
 
-import React, { useState } from "react";
+import React, { useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
+import { useFinance } from "../FinanceContext";
 import { 
 	IconDownload, 
 	IconSearch
@@ -29,12 +30,36 @@ interface AgedPayableRow {
 
 export default function AgedPayablesPage() {
 	const router = useRouter();
+	const { expenses } = useFinance();
 
-	const [payables] = useState<AgedPayableRow[]>([
-		{ vendor: "Dangote Cement PLC", totalDue: 1200000.00, current: 0, days1_30: 1200000.00, days31_60: 0, days61_90: 0, days90_plus: 0 },
-		{ vendor: "Total Energies Nigeria", totalDue: 4500000.00, current: 4500000.00, days1_30: 0, days31_60: 0, days61_90: 0, days90_plus: 0 },
-		{ vendor: "Julius Berger PLC", totalDue: 220000.00, current: 20000.00, days1_30: 200000.00, days31_60: 0, days61_90: 0, days90_plus: 0 }
-	]);
+	const payables: AgedPayableRow[] = useMemo(() => {
+		const map = new Map<string, AgedPayableRow>();
+		const now = Date.now();
+		expenses
+			.filter((e) => e.status === "Pending" || e.status === "Approved")
+			.forEach((exp) => {
+				const vendor = exp.requestedBy || exp.category || "Unassigned Payee";
+				const row = map.get(vendor) || {
+					vendor,
+					totalDue: 0,
+					current: 0,
+					days1_30: 0,
+					days31_60: 0,
+					days61_90: 0,
+					days90_plus: 0,
+				};
+				const createdMs = exp.createdAt ? new Date(exp.createdAt).getTime() : now;
+				const ageDays = Math.floor((now - createdMs) / (1000 * 60 * 60 * 24));
+				row.totalDue += exp.amount;
+				if (ageDays <= 0) row.current += exp.amount;
+				else if (ageDays <= 30) row.days1_30 += exp.amount;
+				else if (ageDays <= 60) row.days31_60 += exp.amount;
+				else if (ageDays <= 90) row.days61_90 += exp.amount;
+				else row.days90_plus += exp.amount;
+				map.set(vendor, row);
+			});
+		return Array.from(map.values());
+	}, [expenses]);
 
 	const [searchQuery, setSearchQuery] = useState("");
 
@@ -74,23 +99,6 @@ export default function AgedPayablesPage() {
 					<IconDownload className="w-4 h-4 text-slate-455" />
 					Export Payables
 				</button>
-			</div>
-
-			{/* Sub-menu Tabs */}
-			<div className="flex border-b border-gray-200 overflow-x-auto scrollbar-hide gap-1">
-				{REPORTS_TABS.map((tab) => (
-					<button
-						key={tab.id}
-						onClick={() => router.push(tab.slug)}
-						className={`px-5 py-3 font-extrabold text-xs whitespace-nowrap border-b-2 transition-all cursor-pointer ${
-							tab.id === "aged-payables"
-								? "border-red-500 text-red-500 font-bold"
-								: "border-transparent text-slate-400 hover:text-slate-700"
-						}`}
-					>
-						{tab.label}
-					</button>
-				))}
 			</div>
 
 			{/* Search */}

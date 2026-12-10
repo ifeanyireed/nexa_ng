@@ -1,7 +1,8 @@
 "use client";
 
-import React, { useState } from "react";
+import React, { useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
+import { useFinance } from "../FinanceContext";
 import { 
 	IconDownload, 
 	IconSearch
@@ -29,12 +30,35 @@ interface AgedReceivableRow {
 
 export default function AgedReceivablesPage() {
 	const router = useRouter();
+	const { invoices } = useFinance();
 
-	const [receivables] = useState<AgedReceivableRow[]>([
-		{ customer: "Ecologique Transport Solution", totalDue: 6000.00, current: 6000.00, days1_30: 0, days31_60: 0, days61_90: 0, days90_plus: 0 },
-		{ customer: "IHS - Holding Limited", totalDue: 1000000.00, current: 0, days1_30: 1000000.00, days31_60: 0, days61_90: 0, days90_plus: 0 },
-		{ customer: "7UP Bottling Company", totalDue: 106375.00, current: 6375.00, days1_30: 0, days31_60: 100000.00, days61_90: 0, days90_plus: 0 }
-	]);
+	const receivables: AgedReceivableRow[] = useMemo(() => {
+		const map = new Map<string, AgedReceivableRow>();
+		const now = Date.now();
+		invoices
+			.filter((inv) => inv.status !== "Paid" && inv.status !== "Cancelled")
+			.forEach((inv) => {
+				const row = map.get(inv.customerName) || {
+					customer: inv.customerName,
+					totalDue: 0,
+					current: 0,
+					days1_30: 0,
+					days31_60: 0,
+					days61_90: 0,
+					days90_plus: 0,
+				};
+				const dueMs = inv.dueDate ? new Date(inv.dueDate).getTime() : now;
+				const daysOverdue = Math.floor((now - dueMs) / (1000 * 60 * 60 * 24));
+				row.totalDue += inv.amount;
+				if (daysOverdue <= 0) row.current += inv.amount;
+				else if (daysOverdue <= 30) row.days1_30 += inv.amount;
+				else if (daysOverdue <= 60) row.days31_60 += inv.amount;
+				else if (daysOverdue <= 90) row.days61_90 += inv.amount;
+				else row.days90_plus += inv.amount;
+				map.set(inv.customerName, row);
+			});
+		return Array.from(map.values());
+	}, [invoices]);
 
 	const [searchQuery, setSearchQuery] = useState("");
 
@@ -74,23 +98,6 @@ export default function AgedReceivablesPage() {
 					<IconDownload className="w-4 h-4 text-slate-455" />
 					Export Receivables
 				</button>
-			</div>
-
-			{/* Sub-menu Tabs */}
-			<div className="flex border-b border-gray-200 overflow-x-auto scrollbar-hide gap-1">
-				{REPORTS_TABS.map((tab) => (
-					<button
-						key={tab.id}
-						onClick={() => router.push(tab.slug)}
-						className={`px-5 py-3 font-extrabold text-xs whitespace-nowrap border-b-2 transition-all cursor-pointer ${
-							tab.id === "aged-receivables"
-								? "border-red-500 text-red-500 font-bold"
-								: "border-transparent text-slate-400 hover:text-slate-700"
-						}`}
-					>
-						{tab.label}
-					</button>
-				))}
 			</div>
 
 			{/* Search */}

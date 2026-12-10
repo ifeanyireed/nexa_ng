@@ -16,6 +16,8 @@ export type RoleKey =
   | "hr"
   | "manager"
   | "accountant"
+  | "accounts_payable"
+  | "accounts_receivable"
   | "marketer"
   | "sales_closer"
   | "employee"
@@ -65,6 +67,22 @@ export const ERP_ROLES: RoleInfo[] = [
     description: "Double-entry bookkeeping, trial balance, tax remittances, invoices, and payroll processing.",
     color: "#0E9F6E",
     avatarBg: "bg-emerald-600",
+  },
+  {
+    key: "accounts_payable",
+    label: "Accounts Payable (AP)",
+    badge: "AP",
+    description: "Verify approved expense requests and vendor bills, record/execute payments, and upload remittance proof.",
+    color: "#0284C7",
+    avatarBg: "bg-sky-600",
+  },
+  {
+    key: "accounts_receivable",
+    label: "Accounts Receivable (AR)",
+    badge: "AR",
+    description: "Manage quotes, customer invoices, receipts, credit notes, collections, and AR ageing.",
+    color: "#0D9488",
+    avatarBg: "bg-teal-600",
   },
   {
     key: "marketer",
@@ -416,6 +434,8 @@ export function getDefaultPagesForRole(role: RoleKey | string, designation?: str
     case "hr":
       return ["employee", "manager", "hr", "workforce", "users"];
     case "accountant":
+    case "accounts_payable":
+    case "accounts_receivable":
       return ["employee", "accounting"];
     case "marketer":
       return ["employee", "crm", "ai", "marketplace"];
@@ -655,6 +675,8 @@ export const EMPTY_PERMISSION_MATRIX: PermissionMatrix = {
   hr: { mission: true },
   manager: { mission: true },
   accountant: { mission: true },
+  accounts_payable: { mission: true },
+  accounts_receivable: { mission: true },
   marketer: { mission: true },
   sales_closer: { mission: true },
   employee: { mission: true },
@@ -722,6 +744,8 @@ export async function fetchTenantPermissionMatrix(tenantId: string): Promise<Per
         hr: { mission: true },
         manager: { mission: true },
         accountant: { mission: true },
+        accounts_payable: { mission: true },
+        accounts_receivable: { mission: true },
         marketer: { mission: true },
         sales_closer: { mission: true },
         employee: { mission: true },
@@ -1152,6 +1176,20 @@ export const ROLE_CAPABILITIES: Record<RoleKey, RoleCapability> = {
     controlPanels: ["accounting"],
     portals: ["manager", "employee"],
     homeRoute: "/erp/accountant",
+  },
+  accounts_payable: {
+    key: "accounts_payable",
+    label: "Accounts Payable (AP)",
+    controlPanels: ["accounting"],
+    portals: ["employee"],
+    homeRoute: "/erp/accountant/expense/ap-payments",
+  },
+  accounts_receivable: {
+    key: "accounts_receivable",
+    label: "Accounts Receivable (AR)",
+    controlPanels: ["accounting"],
+    portals: ["employee"],
+    homeRoute: "/erp/accountant/billing/invoices",
   },
   marketer: {
     key: "marketer",

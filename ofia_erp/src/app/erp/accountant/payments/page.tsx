@@ -2,26 +2,25 @@
 
 import React, { useState } from "react";
 import { useRouter } from "next/navigation";
-import SubNavTabs from "@/components/nets_erp/SubNavTabs";
+import {
+	extractSubdomainOrParam,
+	fetchDatabaseTenants,
+	resolveTenantFromList,
+	slugToTenantName,
+} from "@/lib/tenant-context";
+import { Signatory, loadSignatories } from "@/lib/signatories";
+import { SignatoryManagerModal } from "@/components/erp/SignatoryManagerModal";
+import { useFinance } from "../FinanceContext";
 import { 
 	IconPlus, 
 	IconDownload, 
 	IconSearch,
 	IconUpload,
 	IconFilter,
-	IconTrash
+	IconTrash,
+	IconPrinter,
+	IconSignature
 } from "@tabler/icons-react";
-
-const CLIENTS_TABS = [
-	{ id: "clients", label: "Clients", slug: "/accountant/clients" },
-	{ id: "proposals", label: "Proposals", slug: "/accountant/proposals" },
-	{ id: "estimates", label: "Estimates", slug: "/accountant/estimates" },
-	{ id: "orders", label: "Orders", slug: "/accountant/orders" },
-	{ id: "invoices", label: "Invoices", slug: "/accountant/invoices" },
-	{ id: "payments", label: "Payments", slug: "/accountant/payments" },
-	{ id: "credit-notes", label: "Credit Notes", slug: "/accountant/credit-notes" },
-	{ id: "retainers", label: "Retainers", slug: "/accountant/retainers" }
-];
 
 interface Payment {
 	id: string;
@@ -45,21 +44,91 @@ export default function PaymentsPage() {
 	const [selectedClientFilter, setSelectedClientFilter] = useState("All");
 	const [selectedIds, setSelectedIds] = useState<string[]>([]);
 	const [showAddModal, setShowAddModal] = useState(false);
+	const [selectedReceipt, setSelectedReceipt] = useState<Payment | null>(null);
+	const [signatories, setSignatories] = useState<Signatory[]>([]);
+	const [selectedSignatory, setSelectedSignatory] = useState<Signatory | undefined>(undefined);
+	const [showSignatoryModal, setShowSignatoryModal] = useState(false);
 
+	React.useEffect(() => {
+		const loaded = loadSignatories();
+		setSignatories(loaded);
+		const def = loaded.find((s) => s.isDefault) || loaded[0];
+		if (def) setSelectedSignatory(def);
+	}, []);
+	const [tenantBranding, setTenantBranding] = useState<{ name: string; logo: string }>({
+		name: "",
+		logo: "",
+	});
+
+	React.useEffect(() => {
+		if (typeof window === "undefined") return;
+		const slug = extractSubdomainOrParam();
+		const cachedName =
+			(slug ? localStorage.getItem("tenant_name_" + slug) : null) ||
+			localStorage.getItem("nexa_tenant_name") ||
+			(slug ? slugToTenantName(slug) : "");
+		const cachedLogo =
+			(slug ? localStorage.getItem("tenant_logo_" + slug) : null) ||
+			localStorage.getItem("nexa_tenant_logo") ||
+			"";
+		setTenantBranding({ name: cachedName || "", logo: cachedLogo || "" });
+
+		fetchDatabaseTenants()
+			.then((tenants) => {
+				const matched = resolveTenantFromList(tenants, null, slug);
+				if (matched) {
+					setTenantBranding({
+						name: matched.name || cachedName || "",
+						logo: matched.logo || cachedLogo || "",
+					});
+				}
+			})
+			.catch(() => {});
+	}, []);
+
+	const { invoices: contextInvoices } = useFinance();
+	const [availableInvoices, setAvailableInvoices] = useState<any[]>([]);
+	const [selectedInvoiceId, setSelectedInvoiceId] = useState<string>("");
 	const [newPayment, setNewPayment] = useState({
-		clientName: "7UP Bottling Company",
-		invoiceNumber: "INV-109",
+		clientName: "",
+		invoiceNumber: "",
 		amount: "",
-		paidOn: "",
+		paidOn: new Date().toISOString().slice(0, 10),
 		gateway: "Bank Transfer"
 	});
 
 	const FINANCE_API_URL = process.env.NEXT_PUBLIC_FINANCE_API_URL || "https://nets-erp-m7iw.onrender.com";
 
+	const getTenantSlug = () => {
+		if (typeof window === "undefined") return "";
+		return extractSubdomainOrParam() || localStorage.getItem("tenantSlug") || "";
+	};
+
+	React.useEffect(() => {
+		const slug = getTenantSlug();
+		const headers: Record<string, string> = {};
+		if (slug) headers["x-tenant-slug"] = slug;
+		const qs = slug ? `?tenant=${encodeURIComponent(slug)}` : "";
+		fetch(`${FINANCE_API_URL}/invoices${qs}`, { headers })
+			.then(r => (r.ok ? r.json() : []))
+			.then(data => {
+				if (Array.isArray(data) && data.length > 0) {
+					setAvailableInvoices(data);
+				} else {
+					setAvailableInvoices(contextInvoices || []);
+				}
+			})
+			.catch(() => setAvailableInvoices(contextInvoices || []));
+	}, [contextInvoices, FINANCE_API_URL]);
+
 	const fetchPayments = async () => {
 		try {
+			const slug = getTenantSlug();
+			const headers: Record<string, string> = {};
+			if (slug) headers["x-tenant-slug"] = slug;
+			const qs = slug ? `?tenant=${encodeURIComponent(slug)}` : "";
 			// Fetch all credit transactions (revenue collections)
-			const res = await fetch(`${FINANCE_API_URL}/transactions`);
+			const res = await fetch(`${FINANCE_API_URL}/transactions${qs}`, { headers });
 			if (res.ok) {
 				const data = await res.json();
 				// Filter for type == "Credit" (Revenue)
@@ -127,30 +196,44 @@ export default function PaymentsPage() {
 			return;
 		}
 
+		const amountNum = parseFloat(newPayment.amount) || 0;
+		const ref = newPayment.invoiceNumber || "UNAPPLIED";
 		const txData = {
-			referenceId: newPayment.invoiceNumber,
+			referenceId: ref,
 			type: "Credit",
 			category: newPayment.gateway,
-			amount: parseFloat(newPayment.amount) || 0,
+			amount: amountNum,
 			date: newPayment.paidOn,
-			description: `Payment received from ${newPayment.clientName} for invoice ${newPayment.invoiceNumber}`
+			description: `Payment received from ${newPayment.clientName} for invoice ${ref}`
 		};
 
+		const slug = getTenantSlug();
+		const headers: Record<string, string> = { "Content-Type": "application/json" };
+		if (slug) headers["x-tenant-slug"] = slug;
+		const qs = slug ? `?tenant=${encodeURIComponent(slug)}` : "";
+
 		try {
-			const res = await fetch(`${FINANCE_API_URL}/transactions`, {
+			const res = await fetch(`${FINANCE_API_URL}/transactions${qs}`, {
 				method: "POST",
-				headers: { "Content-Type": "application/json" },
+				headers,
 				body: JSON.stringify(txData)
 			});
 			if (res.ok) {
-				fetchPayments();
+				await fetchPayments();
+			} else {
+				const errBody = await res.json().catch(() => ({}));
+				alert(errBody.error || "Failed to persist payment receipt to server.");
+				return;
 			}
 		} catch (err) {
 			console.error("Error creating transaction:", err);
+			alert("Network error while saving payment receipt.");
+			return;
 		}
 
 		setShowAddModal(false);
-		setNewPayment({ clientName: "7UP Bottling Company", invoiceNumber: "INV-109", amount: "", paidOn: new Date().toISOString().split("T")[0], gateway: "Bank Transfer" });
+		setSelectedInvoiceId("");
+		setNewPayment({ clientName: "", invoiceNumber: "", amount: "", paidOn: new Date().toISOString().split("T")[0], gateway: "Bank Transfer" });
 	};
 
 	const handleDeleteBatch = () => {
@@ -222,11 +305,6 @@ export default function PaymentsPage() {
 				</div>
 			</div>
 
-			{/* Sub-menu Tabs */}
-			<div className="flex border-b border-gray-200 overflow-x-auto scrollbar-hide gap-1">
-				<SubNavTabs tabs={CLIENTS_TABS} activeTabId="payments" colorTheme="red" />
-			</div>
-
 			{/* Table Actions Row */}
 			<div className="flex items-center gap-2 flex-wrap">
 				<button
@@ -251,6 +329,13 @@ export default function PaymentsPage() {
 					Add Bulk Payment
 				</button>
 				<button
+					onClick={() => setShowSignatoryModal(true)}
+					className="px-3.5 py-2.5 bg-white hover:bg-slate-50 border border-slate-200 text-slate-700 font-extrabold rounded-xl text-xs flex items-center gap-1.5 cursor-pointer transition-all"
+				>
+					<IconSignature className="w-4 h-4 text-blue-600" />
+					Signatory Manager ({signatories.length})
+				</button>
+				<button
 					onClick={() => alert("Export payment list...")}
 					className="px-3.5 py-2.5 bg-white hover:bg-slate-50 border border-slate-200 text-slate-650 hover:text-slate-800 font-extrabold rounded-xl text-xs flex items-center gap-1.5 cursor-pointer transition-all"
 				>
@@ -269,7 +354,7 @@ export default function PaymentsPage() {
 			</div>
 
 			{/* Table Grid */}
-			<div className="overflow-x-auto min-h-60">
+			<div className="overflow-x-auto min-h-60 px-6">
 				<table className="w-full text-left border-collapse select-none">
 					<thead>
 						<tr className="border-b border-gray-100 text-slate-455 text-[11px] font-bold uppercase tracking-wider">
@@ -323,13 +408,22 @@ export default function PaymentsPage() {
 										</span>
 									</td>
 									<td className="py-4 text-right">
-										<button
-											onClick={() => setPayments(prev => prev.filter(x => x.id !== p.id))}
-											className="p-1 hover:bg-red-50 text-red-500 hover:text-red-700 rounded-lg cursor-pointer transition-colors border-none bg-transparent"
-											title="Delete Record"
-										>
-											<IconTrash className="w-4 h-4" />
-										</button>
+										<div className="inline-flex items-center gap-1 justify-end">
+											<button
+												onClick={() => setSelectedReceipt(p)}
+												className="p-1 hover:bg-blue-50 text-blue-600 hover:text-blue-700 rounded-lg cursor-pointer transition-colors border-none bg-transparent"
+												title="View / Print Receipt"
+											>
+												<IconPrinter className="w-4 h-4" />
+											</button>
+											<button
+												onClick={() => setPayments(prev => prev.filter(x => x.id !== p.id))}
+												className="p-1 hover:bg-red-50 text-red-500 hover:text-red-700 rounded-lg cursor-pointer transition-colors border-none bg-transparent"
+												title="Delete Record"
+											>
+												<IconTrash className="w-4 h-4" />
+											</button>
+										</div>
 									</td>
 								</tr>
 							))
@@ -385,16 +479,51 @@ export default function PaymentsPage() {
 
 						<form onSubmit={handleAddPaymentSubmit} className="p-6 flex flex-col gap-4 text-left">
 							<div className="flex flex-col gap-1">
-								<label className="text-[10px] font-bold text-slate-450 uppercase">Client</label>
+								<label className="text-[10px] font-bold text-slate-450 uppercase">Select Invoice (Optional for Unapplied Receipt)</label>
 								<select
+									value={selectedInvoiceId}
+									onChange={(e) => {
+										const id = e.target.value;
+										setSelectedInvoiceId(id);
+										const inv = availableInvoices.find(
+											(x: any) => String(x.id || x.invoiceNumber) === id
+										);
+										if (inv) {
+											setNewPayment(prev => ({
+												...prev,
+												invoiceNumber: inv.invoiceNumber || inv.code || id,
+												clientName: inv.customerName || inv.clientName || "",
+												amount: String(inv.amount ?? inv.unpaid ?? inv.total ?? ""),
+											}));
+										}
+									}}
+									className="px-3 py-2 bg-gray-50 border border-gray-200 text-xs rounded-xl focus:outline-none focus:border-blue-500 text-slate-800 font-semibold"
+								>
+									<option value="">-- Select an Invoice or Enter Manually --</option>
+									{availableInvoices.map((inv: any) => {
+										const key = String(inv.id || inv.invoiceNumber);
+										const num = inv.invoiceNumber || inv.code || key;
+										const client = inv.customerName || inv.clientName || "Client";
+										const amt = Number(inv.amount ?? inv.total ?? 0);
+										return (
+											<option key={key} value={key}>
+												{`${num} — ${client} (${formatNaira(amt)})`}
+											</option>
+										);
+									})}
+								</select>
+							</div>
+
+							<div className="flex flex-col gap-1">
+								<label className="text-[10px] font-bold text-slate-450 uppercase">Client</label>
+								<input
+									type="text"
+									required
+									placeholder="Client Name"
 									value={newPayment.clientName}
 									onChange={(e) => setNewPayment(prev => ({ ...prev, clientName: e.target.value }))}
 									className="px-3 py-2 bg-gray-50 border border-gray-200 text-xs rounded-xl focus:outline-none focus:border-blue-500 text-slate-800 font-semibold"
-								>
-									<option value="7UP Bottling Company">7UP Bottling Company</option>
-									<option value="Ecologique Transport Solution">Ecologique Transport Solution</option>
-									<option value="IHS - Holding Limited">IHS - Holding Limited</option>
-								</select>
+								/>
 							</div>
 
 							<div className="grid grid-cols-2 gap-3">
@@ -402,8 +531,7 @@ export default function PaymentsPage() {
 									<label className="text-[10px] font-bold text-slate-450 uppercase">Invoice#</label>
 									<input
 										type="text"
-										required
-										placeholder="INV-109"
+										placeholder="INV-109 (or Unapplied)"
 										value={newPayment.invoiceNumber}
 										onChange={(e) => setNewPayment(prev => ({ ...prev, invoiceNumber: e.target.value }))}
 										className="px-3 py-2 bg-gray-50 border border-gray-200 text-xs rounded-xl focus:outline-none focus:border-blue-500 text-slate-800 font-semibold"
@@ -459,6 +587,114 @@ export default function PaymentsPage() {
 				</div>
 			)}
 
+			{/* VIEW / PRINT RECEIPT MODAL */}
+			{selectedReceipt && (
+				<div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/60 backdrop-blur-sm p-4 animate-fadeIn">
+					<div className="bg-white rounded-3xl w-full max-w-lg shadow-2xl border border-gray-100 flex flex-col overflow-hidden">
+						<div className="flex justify-between items-center p-6 border-b border-gray-100 bg-slate-50/50">
+							<div className="flex items-center gap-3">
+								{tenantBranding.logo ? (
+									<img
+										src={tenantBranding.logo}
+										alt={`${tenantBranding.name || "Company"} Logo`}
+										className="w-12 h-12 object-contain rounded-lg shrink-0"
+									/>
+								) : (
+									<div className="w-12 h-12 rounded-xl bg-slate-900 text-white flex items-center justify-center font-black text-base shrink-0">
+										{(tenantBranding.name || "CO").slice(0, 2).toUpperCase()}
+									</div>
+								)}
+								<div>
+									<h3 className="font-black text-slate-900 text-sm uppercase">
+										{tenantBranding.name || "Official Receipt"}
+									</h3>
+									<p className="text-[10px] text-slate-500 font-bold uppercase tracking-wider">
+										Payment Receipt • {selectedReceipt.invoiceNumber}
+									</p>
+								</div>
+							</div>
+							<button
+								onClick={() => setSelectedReceipt(null)}
+								className="w-7 h-7 rounded-xl hover:bg-slate-100 flex items-center justify-center text-slate-400 hover:text-slate-600 transition-colors cursor-pointer text-sm font-bold border-none bg-transparent"
+							>
+								✕
+							</button>
+						</div>
+
+						<div className="p-6 flex flex-col gap-3 text-xs">
+							<div className="flex justify-between py-2 border-b border-gray-100">
+								<span className="text-slate-500 font-bold">Client</span>
+								<span className="font-extrabold text-slate-800">{selectedReceipt.clientName}</span>
+							</div>
+							<div className="flex justify-between py-2 border-b border-gray-100">
+								<span className="text-slate-500 font-bold">Invoice #</span>
+								<span className="font-mono font-bold text-slate-800">{selectedReceipt.invoiceNumber}</span>
+							</div>
+							<div className="flex justify-between py-2 border-b border-gray-100">
+								<span className="text-slate-500 font-bold">Paid On</span>
+								<span className="font-semibold text-slate-700">{selectedReceipt.paidOn}</span>
+							</div>
+							<div className="flex justify-between py-2 border-b border-gray-100">
+								<span className="text-slate-500 font-bold">Payment Gateway</span>
+								<span className="font-semibold text-slate-700">{selectedReceipt.gateway}</span>
+							</div>
+							<div className="flex justify-between py-2 border-b border-gray-100">
+								<span className="text-slate-500 font-bold">Amount Paid</span>
+								<span className="text-base font-black text-emerald-600">{formatNaira(selectedReceipt.amount)}</span>
+							</div>
+
+							{/* Authorized Signatory */}
+							<div className="pt-4 mt-2 flex flex-col items-end">
+								<div className="w-48 h-14 border-b border-dashed border-slate-400 flex items-end justify-center pb-1">
+									{selectedSignatory ? (
+										<img
+											src={selectedSignatory.signatureUrl}
+											alt={selectedSignatory.name}
+											className="max-h-12 max-w-full object-contain"
+										/>
+									) : (
+										<span className="text-[11px] italic text-slate-400">Authorized Signature</span>
+									)}
+								</div>
+								<p className="text-[11px] font-extrabold text-slate-800 mt-1">
+									{selectedSignatory ? `${selectedSignatory.name} — ${selectedSignatory.title}` : "Chief Accountant / Authorized Signatory"}
+								</p>
+								<button
+									type="button"
+									onClick={() => setShowSignatoryModal(true)}
+									className="text-[10px] font-bold text-blue-600 hover:underline bg-transparent border-none cursor-pointer mt-0.5 print:hidden"
+								>
+									{selectedSignatory ? "Change Saved Signature" : "+ Pick Saved Signature"}
+								</button>
+							</div>
+							<div className="flex justify-end gap-2 pt-3">
+								<button
+									type="button"
+									onClick={() => setSelectedReceipt(null)}
+									className="px-4 py-2 border border-gray-200 text-slate-600 rounded-xl text-xs font-bold bg-white cursor-pointer"
+								>
+									Close
+								</button>
+								<button
+									type="button"
+									onClick={() => window.print()}
+									className="px-4 py-2 bg-[#1A56DB] text-white rounded-xl text-xs font-bold inline-flex items-center gap-1.5 border-none cursor-pointer"
+								>
+									<IconPrinter className="w-4 h-4" />
+									Print Receipt
+								</button>
+							</div>
+						</div>
+					</div>
+				</div>
+			)}
+
+			<SignatoryManagerModal
+				isOpen={showSignatoryModal}
+				onClose={() => setShowSignatoryModal(false)}
+				onUpdated={(list) => setSignatories(list)}
+				onSelectSignatory={(sig) => setSelectedSignatory(sig)}
+			/>
 		</div>
 	);
 }

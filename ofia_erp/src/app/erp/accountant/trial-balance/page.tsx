@@ -1,7 +1,8 @@
 "use client";
 
-import React, { useState } from "react";
+import React, { useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
+import { useFinance } from "../FinanceContext";
 import { 
 	IconDownload, 
 	IconSearch,
@@ -27,15 +28,21 @@ interface TrialBalanceRow {
 
 export default function TrialBalancePage() {
 	const router = useRouter();
+	const { chartOfAccounts } = useFinance();
 
-	const [balances] = useState<TrialBalanceRow[]>([
-		{ code: "1000", name: "Cash and Bank", debit: 99948500.00, credit: 0 },
-		{ code: "1010", name: "GT Bank", debit: 100000000.00, credit: 0 },
-		{ code: "1050", name: "Globus Bank", debit: 100000000.00, credit: 0 },
-		{ code: "2000", name: "Accounts Payable", debit: 0, credit: 150000000.00 },
-		{ code: "3000", name: "Share Capital Equity", debit: 0, credit: 199948500.00 },
-		{ code: "5000", name: "Operating Expenses", debit: 150000000.00, credit: 0 }
-	]);
+	const balances: TrialBalanceRow[] = useMemo(
+		() =>
+			chartOfAccounts.map((a) => {
+				const net = (a.openingBalance || 0) + (a.debit || 0) - (a.credit || 0);
+				return {
+					code: a.code,
+					name: a.name,
+					debit: net >= 0 ? net : 0,
+					credit: net < 0 ? Math.abs(net) : 0,
+				};
+			}),
+		[chartOfAccounts]
+	);
 
 	const [searchQuery, setSearchQuery] = useState("");
 
@@ -72,23 +79,6 @@ export default function TrialBalancePage() {
 					<IconDownload className="w-4 h-4 text-slate-455" />
 					Export Sheet
 				</button>
-			</div>
-
-			{/* Sub-menu Tabs */}
-			<div className="flex border-b border-gray-200 overflow-x-auto scrollbar-hide gap-1">
-				{REPORTS_TABS.map((tab) => (
-					<button
-						key={tab.id}
-						onClick={() => router.push(tab.slug)}
-						className={`px-5 py-3 font-extrabold text-xs whitespace-nowrap border-b-2 transition-all cursor-pointer ${
-							tab.id === "trial-balance"
-								? "border-red-500 text-red-500 font-bold"
-								: "border-transparent text-slate-400 hover:text-slate-700"
-						}`}
-					>
-						{tab.label}
-					</button>
-				))}
 			</div>
 
 			{/* Status Banner */}

@@ -156,7 +156,7 @@ export default function QuotationsPage() {
     (typeof window !== "undefined"
       ? localStorage.getItem("nexa_tenant_logo") || localStorage.getItem("tenant_logo")
       : "") ||
-    "/icon.png";
+    "";
 
   const [quotations, setQuotations] = useState<CrmQuotation[]>([]);
   const [deals, setDeals] = useState<CrmDeal[]>([]);

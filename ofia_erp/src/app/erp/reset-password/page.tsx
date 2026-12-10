@@ -68,7 +68,7 @@ function ResetPasswordContent() {
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
 
   const tenantName = activeTenant?.name || "Ofia ERP";
-  const tenantLogo = activeTenant?.logo || DEFAULT_TENANT_BRANDING[activeTenant?.slug || ""]?.logo || "/icon.png";
+  const tenantLogo = activeTenant?.logo || DEFAULT_TENANT_BRANDING[activeTenant?.slug || ""]?.logo || "";
   const primaryColor = activeTenant?.primaryColor || "#1A56DB";
 
   // Verify token on mount if in update mode
@@ -191,7 +191,13 @@ function ResetPasswordContent() {
       {/* Top Header */}
       <header className="max-w-6xl mx-auto w-full flex items-center justify-between py-4">
         <Link href={loginHref} className="flex items-center gap-3">
-          <img src={tenantLogo} alt={tenantName} className="h-8 w-auto object-contain" />
+          {tenantLogo ? (
+            <img src={tenantLogo} alt={tenantName} className="h-8 w-auto object-contain" />
+          ) : (
+            <div className="h-8 w-8 rounded-lg bg-[#1A56DB] text-white flex items-center justify-center font-black text-xs shrink-0">
+              {(tenantName || "WS").slice(0, 2).toUpperCase()}
+            </div>
+          )}
           <span className="font-extrabold text-sm text-[var(--nexa-text-primary)] tracking-tight">
             {tenantName}
           </span>

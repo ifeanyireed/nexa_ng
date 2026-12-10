@@ -1,7 +1,6 @@
 "use client";
 
 import React from "react";
-import { useRouter } from "next/navigation";
 import { useFinance } from "../FinanceContext";
 import { 
 	IconPlus, 
@@ -10,24 +9,14 @@ import {
 	IconCheck
 } from "@tabler/icons-react";
 
-const PAYMENTS_TABS = [
-	{ id: "payment-processing", label: "Payment Processing", slug: "/accountant/payment-processing" },
-	{ id: "expenses", label: "Expenses", slug: "/accountant/expenses" },
-	{ id: "payroll", label: "Payroll", slug: "/accountant/payment-payroll" },
-	{ id: "payroll-processing", label: "Payroll Payment Processing", slug: "/accountant/payroll-payment-processing" },
-	{ id: "statutory-remittances", label: "Statutory Remittances", slug: "/accountant/statutory-remittances" },
-	{ id: "employee-salaries", label: "Employee Salaries", slug: "/accountant/employee-salaries" },
-	{ id: "email-recipients", label: "Email Notification Recipients", slug: "/accountant/email-notification-recipients" }
-];
-
 export default function AccountantExpenses() {
-	const router = useRouter();
 	const {
 		stats,
 		expenses,
 		formatNaira,
 		setShowExpenseModal,
-		handleUpdateExpenseStatus
+		handleUpdateExpenseStatus,
+		handleAttachDisbursementReceipt
 	} = useFinance();
 
 	return (
@@ -48,23 +37,6 @@ export default function AccountantExpenses() {
 				</button>
 			</div>
 
-			{/* Sub-menu Tabs */}
-			<div className="flex border-b border-gray-200 overflow-x-auto scrollbar-hide gap-1">
-				{PAYMENTS_TABS.map((tab) => (
-					<button
-						key={tab.id}
-						onClick={() => router.push(tab.slug)}
-						className={`px-5 py-3 font-extrabold text-xs whitespace-nowrap border-b-2 transition-all cursor-pointer ${
-							tab.id === "expenses"
-								? "border-red-500 text-red-500 font-bold"
-								: "border-transparent text-slate-400 hover:text-slate-700"
-						}`}
-					>
-						{tab.label}
-					</button>
-				))}
-			</div>
-
 			{/* Table Grid */}
 			<div className="overflow-x-auto min-h-60">
 				<table className="w-full text-left border-collapse select-none">
@@ -74,8 +46,9 @@ export default function AccountantExpenses() {
 							<th className="pb-3 min-w-[130px]">Category</th>
 							<th className="pb-3 min-w-[130px]">Amount</th>
 							<th className="pb-3 min-w-[150px]">Requested By</th>
+							<th className="pb-3 min-w-[160px]">Evidence</th>
 							<th className="pb-3 min-w-[120px]">Status</th>
-							<th className="pb-3 text-right w-36">Actions</th>
+							<th className="pb-3 text-right min-w-[180px]">Actions</th>
 						</tr>
 					</thead>
 					<tbody className="divide-y divide-gray-50 text-xs font-semibold text-slate-700">
@@ -88,6 +61,26 @@ export default function AccountantExpenses() {
 								<td className="py-4 text-slate-650">{exp.category}</td>
 								<td className="py-4 text-slate-800 font-bold">{formatNaira(exp.amount)}</td>
 								<td className="py-4 text-slate-550">{exp.requestedBy}</td>
+								<td className="py-4">
+									<div className="flex flex-wrap gap-1">
+										{exp.supportingDocs && exp.supportingDocs.length > 0 ? (
+											exp.supportingDocs.map((doc) => (
+												<a
+													key={doc.id}
+													href={doc.url}
+													target="_blank"
+													rel="noreferrer"
+													className="px-2 py-0.5 rounded bg-slate-100 hover:bg-slate-200 text-slate-700 text-[10px] font-bold no-underline"
+													title={doc.fileName}
+												>
+													{doc.docType}
+												</a>
+											))
+										) : (
+											<span className="text-[10px] text-slate-400 italic">No docs</span>
+										)}
+									</div>
+								</td>
 								<td className="py-4">
 									<span className={`px-2 py-0.5 rounded text-[9px] font-extrabold border uppercase ${
 										exp.status === "Disbursed" ? "bg-emerald-50 border-emerald-100 text-emerald-700" :
@@ -124,10 +117,34 @@ export default function AccountantExpenses() {
 										</button>
 									)}
 									{exp.status === "Disbursed" && (
-										<span className="text-[10px] text-emerald-600 font-bold flex items-center justify-end gap-1">
-											<IconCheck className="w-3.5 h-3.5 stroke-[3]" />
-											Disbursed
-										</span>
+										<div className="flex items-center justify-end gap-1.5 flex-wrap">
+											{exp.paymentReceipt ? (
+												<a
+													href={exp.paymentReceipt.url}
+													target="_blank"
+													rel="noreferrer"
+													className="px-2.5 py-1 bg-emerald-50 hover:bg-emerald-100 text-emerald-700 border border-emerald-200 rounded-lg text-[10px] font-bold inline-flex items-center gap-1 no-underline"
+													title={exp.paymentReceipt.fileName}
+												>
+													<IconCheck className="w-3 h-3 stroke-[3]" />
+													Receipt
+												</a>
+											) : null}
+											<label className="px-2.5 py-1 bg-white hover:bg-slate-50 text-slate-700 border border-gray-200 rounded-lg text-[10px] font-bold cursor-pointer">
+												{exp.paymentReceipt ? "Replace" : "Upload Receipt"}
+												<input
+													type="file"
+													accept=".pdf,.png,.jpg,.jpeg,.webp"
+													className="hidden"
+													onChange={async (e) => {
+														const file = e.target.files?.[0];
+														if (!file) return;
+														await handleAttachDisbursementReceipt(exp.id, file);
+														e.target.value = "";
+													}}
+												/>
+											</label>
+										</div>
 									)}
 									{exp.status === "Rejected" && (
 										<span className="text-[10px] text-red-500 font-bold">Declined</span>

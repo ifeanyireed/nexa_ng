@@ -2,9 +2,17 @@
 
 import React, { useState } from "react";
 import { useRouter } from "next/navigation";
-import SubNavTabs from "@/components/nets_erp/SubNavTabs";
+import {
+	extractSubdomainOrParam,
+	fetchDatabaseTenants,
+	resolveTenantFromList,
+	slugToTenantName,
+} from "@/lib/tenant-context";
+import { Signatory, loadSignatories } from "@/lib/signatories";
+import { SignatoryManagerModal } from "@/components/erp/SignatoryManagerModal";
+import { useFinance } from "../FinanceContext";
 import { 
-	IconPlus, 
+	IconPlus,
 	IconDownload, 
 	IconSearch,
 	IconRefresh,
@@ -17,21 +25,11 @@ import {
 	IconX,
 	IconCheck,
 	IconFileText,
-	IconUserPlus
+	IconUserPlus,
+	IconSignature
 } from "@tabler/icons-react";
 
 const FINANCE_API_URL = process.env.NEXT_PUBLIC_FINANCE_API_URL || "https://nets-erp-m7iw.onrender.com";
-
-const CLIENTS_TABS = [
-	{ id: "clients", label: "Clients", slug: "/accountant/clients" },
-	{ id: "proposals", label: "Proposals", slug: "/accountant/proposals" },
-	{ id: "estimates", label: "Estimates", slug: "/accountant/estimates" },
-	{ id: "orders", label: "Orders", slug: "/accountant/orders" },
-	{ id: "invoices", label: "Invoices", slug: "/accountant/invoices" },
-	{ id: "payments", label: "Payments", slug: "/accountant/payments" },
-	{ id: "credit-notes", label: "Credit Notes", slug: "/accountant/credit-notes" },
-	{ id: "retainers", label: "Retainers", slug: "/accountant/retainers" }
-];
 
 interface LineItem {
 	id: string;
@@ -90,6 +88,11 @@ interface Invoice {
 	unpaid: number;
 	invoiceDate: string;
 	status: string;
+	approvalStatus?: "Pending Confirmation" | "Confirmed" | "Returned";
+	confirmedBy?: string;
+	confirmedAt?: string;
+	leftSignatory?: Signatory;
+	rightSignatory?: Signatory;
 }
 
 function numberToWordsNaira(num: number): string {
@@ -274,6 +277,50 @@ export default function InvoicesPage() {
 				}
 			})
 			.catch(() => null);
+	}, []);
+
+	const { currentUser } = useFinance();
+	const [tenantBranding, setTenantBranding] = useState<{ name: string; logo: string }>({
+		name: "",
+		logo: "",
+	});
+	const [signatories, setSignatories] = useState<Signatory[]>([]);
+	const [showSignatoryModal, setShowSignatoryModal] = useState(false);
+	const [signatoryTargetSlot, setSignatoryTargetSlot] = useState<"left" | "right" | null>(null);
+	const [leftSignatory, setLeftSignatory] = useState<Signatory | undefined>(undefined);
+	const [rightSignatory, setRightSignatory] = useState<Signatory | undefined>(undefined);
+
+	React.useEffect(() => {
+		const loaded = loadSignatories();
+		setSignatories(loaded);
+		const def = loaded.find((s) => s.isDefault) || loaded[0];
+		if (def) setRightSignatory(def);
+	}, []);
+
+	React.useEffect(() => {
+		if (typeof window === "undefined") return;
+		const slug = extractSubdomainOrParam();
+		const cachedName =
+			(slug ? localStorage.getItem("tenant_name_" + slug) : null) ||
+			localStorage.getItem("nexa_tenant_name") ||
+			(slug ? slugToTenantName(slug) : "");
+		const cachedLogo =
+			(slug ? localStorage.getItem("tenant_logo_" + slug) : null) ||
+			localStorage.getItem("nexa_tenant_logo") ||
+			"";
+		setTenantBranding({ name: cachedName || "", logo: cachedLogo || "" });
+
+		fetchDatabaseTenants()
+			.then((tenants) => {
+				const matched = resolveTenantFromList(tenants, null, slug);
+				if (matched) {
+					setTenantBranding({
+						name: matched.name || cachedName || "",
+						logo: matched.logo || cachedLogo || "",
+					});
+				}
+			})
+			.catch(() => {});
 	}, []);
 
 	const handleCreateClientOnTheFly = async (e: React.FormEvent) => {
@@ -463,12 +510,15 @@ export default function InvoicesPage() {
 			code: invNumber || `NETS-${Date.now().toString().slice(-4)}`,
 			project: purposeOfInvoice || "Transport Logistics",
 			clientName: billedToName || "Chemical & Allied Products PLC",
-			addedBy: "Oluwatobiloba Olateju",
+			addedBy: currentUser?.name || "Finance Preparer",
 			total: grandTotal,
 			paid: 0.00,
 			unpaid: grandTotal,
 			invoiceDate: invDate ? invDate.split("-").reverse().join("-") : "15-08-2025",
-			status: "Draft"
+			status: "Pending Approval",
+			approvalStatus: "Pending Confirmation",
+			leftSignatory,
+			rightSignatory,
 		};
 		setInvoices(prev => [invData, ...prev]);
 		setShowAddModal(false);
@@ -544,11 +594,6 @@ export default function InvoicesPage() {
 				</div>
 			</div>
 
-			{/* Sub-menu Tabs */}
-			<div className="flex border-b border-gray-200 overflow-x-auto scrollbar-hide gap-1">
-				<SubNavTabs tabs={CLIENTS_TABS} activeTabId="invoices" colorTheme="red" />
-			</div>
-
 			{/* Table Actions Row */}
 			<div className="flex items-center gap-2 flex-wrap">
 				<button
@@ -573,6 +618,16 @@ export default function InvoicesPage() {
 					Create Time Log Invoice
 				</button>
 				<button
+					onClick={() => {
+						setSignatoryTargetSlot(null);
+						setShowSignatoryModal(true);
+					}}
+					className="px-3.5 py-2.5 bg-white hover:bg-slate-50 border border-slate-200 text-slate-700 font-extrabold rounded-xl text-xs flex items-center gap-1.5 cursor-pointer transition-all"
+				>
+					<IconSignature className="w-4 h-4 text-blue-600" />
+					Signatory Manager ({signatories.length})
+				</button>
+				<button
 					onClick={() => alert("Export invoices list...")}
 					className="px-3.5 py-2.5 bg-white hover:bg-slate-50 border border-slate-200 text-slate-655 hover:text-slate-850 font-extrabold rounded-xl text-xs flex items-center gap-1.5 cursor-pointer transition-all"
 				>
@@ -592,8 +647,8 @@ export default function InvoicesPage() {
 							<th className="pb-3 min-w-[150px]">Added By</th>
 							<th className="pb-3 min-w-[150px]">Total Amount</th>
 							<th className="pb-3 min-w-[110px]">Invoice Date</th>
-							<th className="pb-3 min-w-[100px]">Status</th>
-							<th className="pb-3 text-right w-16">Action</th>
+							<th className="pb-3 min-w-[160px]">Approval & Status</th>
+							<th className="pb-3 text-right min-w-[190px]">Action</th>
 						</tr>
 					</thead>
 					<tbody className="divide-y divide-gray-50">
@@ -616,13 +671,79 @@ export default function InvoicesPage() {
 									</td>
 									<td className="py-4 text-slate-550">{inv.invoiceDate}</td>
 									<td className="py-4">
-										<span className="inline-flex items-center gap-1.5 px-2.5 py-1 bg-blue-50 text-blue-700 font-bold text-[10px] rounded-full uppercase">
-											<span className="w-1.5 h-1.5 rounded-full bg-blue-500 inline-block" />
-											{inv.status}
-										</span>
+										<div className="flex flex-col gap-1 items-start">
+											<span className={`inline-flex items-center gap-1.5 px-2.5 py-0.5 font-bold text-[10px] rounded-full uppercase ${
+												inv.status === "Paid"
+													? "bg-emerald-50 text-emerald-700"
+													: inv.approvalStatus === "Returned"
+													? "bg-red-50 text-red-700"
+													: inv.approvalStatus === "Pending Confirmation"
+													? "bg-amber-50 text-amber-700"
+													: "bg-blue-50 text-blue-700"
+											}`}>
+												<span className="w-1.5 h-1.5 rounded-full bg-current inline-block" />
+												{inv.status}
+											</span>
+											{inv.confirmedBy ? (
+												<span className="text-[10px] text-emerald-700 font-semibold">
+													Confirmed by {inv.confirmedBy}
+												</span>
+											) : inv.approvalStatus === "Returned" ? (
+												<span className="text-[10px] text-red-600 font-semibold">
+													Returned by Chief Accountant
+												</span>
+											) : (
+												<span className="text-[10px] text-amber-600 font-semibold">
+													Awaiting Chief Accountant
+												</span>
+											)}
+										</div>
 									</td>
 									<td className="py-4 text-right">
-										<div className="flex justify-end gap-1">
+										<div className="flex justify-end items-center gap-1 flex-wrap">
+											{inv.approvalStatus !== "Confirmed" && (
+												<>
+													<button
+														onClick={() =>
+															setInvoices(prev =>
+																prev.map(item =>
+																	item.id === inv.id
+																		? {
+																				...item,
+																				approvalStatus: "Confirmed",
+																				status: item.paid >= item.total ? "Paid" : "Unpaid",
+																				confirmedBy: currentUser?.name || "Chief Accountant",
+																				confirmedAt: new Date().toISOString(),
+																		  }
+																		: item
+																)
+															)
+														}
+														className="px-2 py-1 bg-emerald-600 hover:bg-emerald-700 text-white rounded-lg text-[10px] font-bold inline-flex items-center gap-1 border-none cursor-pointer"
+														title="Confirm Invoice (Chief Accountant)"
+													>
+														<IconCheck className="w-3 h-3" />
+														Confirm
+													</button>
+													{inv.approvalStatus !== "Returned" && (
+														<button
+															onClick={() =>
+																setInvoices(prev =>
+																	prev.map(item =>
+																		item.id === inv.id
+																			? { ...item, approvalStatus: "Returned", status: "Returned" }
+																			: item
+																	)
+																)
+															}
+															className="px-2 py-1 bg-amber-50 hover:bg-amber-100 text-amber-700 border border-amber-200 rounded-lg text-[10px] font-bold cursor-pointer"
+															title="Return for Revision"
+														>
+															Return
+														</button>
+													)}
+												</>
+											)}
 											<button 
 												onClick={() => handleDeleteInvoice(inv.id)}
 												className="p-1 hover:bg-red-50 text-red-500 hover:text-red-700 rounded-lg cursor-pointer transition-colors border-none bg-transparent"
@@ -696,18 +817,21 @@ export default function InvoicesPage() {
 								<div className="flex flex-col md:flex-row justify-between items-start pb-0 gap-4">
 									<div className="flex flex-col">
 										<div className="flex items-center gap-3">
-											<img 
-												src="https://res.cloudinary.com/ihfqdysu/image/upload/v1790686476/ofia_ng_assets/pjmsiobq9getramrg2ym.png" 
-												alt="NEW ERA Logo" 
-												className="w-14 h-14 md:w-16 md:h-16 object-contain shrink-0" 
-											/>
+											{tenantBranding.logo ? (
+												<img 
+													src={tenantBranding.logo} 
+													alt={`${tenantBranding.name || "Company"} Logo`} 
+													className="w-14 h-14 md:w-16 md:h-16 object-contain shrink-0 rounded-lg" 
+												/>
+											) : (
+												<div className="w-14 h-14 md:w-16 md:h-16 rounded-xl bg-slate-900 text-white flex items-center justify-center font-black text-xl shrink-0">
+													{(tenantBranding.name || "CO").slice(0, 2).toUpperCase()}
+												</div>
+											)}
 											<div>
 												<h1 className="text-xl md:text-2xl font-black tracking-tight text-slate-900 uppercase">
-													NEW ERA
+													{tenantBranding.name || "Company Invoice"}
 												</h1>
-												<p className="text-[10px] font-extrabold tracking-widest text-slate-600 uppercase">
-													TRANSPORT SERVICES
-												</p>
 											</div>
 										</div>
 									</div>
@@ -1299,34 +1423,70 @@ export default function InvoicesPage() {
 								{/* SIGNATURE / AUTHORIZATION FOOTER */}
 								<div className="grid grid-cols-2 gap-8 pt-10 mt-6 border-t-2 border-slate-900 pb-4">
 									<div className="flex flex-col items-center gap-2 text-center">
-										<div className="w-56 h-14 border-b-2 border-dashed border-slate-900 flex items-end justify-center pb-1">
-											<span className="font-serif italic text-slate-400 text-sm">Operation Coordination</span>
+										<div className="w-56 h-16 border-b-2 border-dashed border-slate-900 flex items-end justify-center pb-1">
+											{leftSignatory ? (
+												<img
+													src={leftSignatory.signatureUrl}
+													alt={leftSignatory.name}
+													className="max-h-14 max-w-full object-contain"
+												/>
+											) : (
+												<span className="font-serif italic text-slate-400 text-sm">Operation Coordination</span>
+											)}
 										</div>
 										<input
 											type="text"
-											value={opCoordination}
+											value={leftSignatory ? `${leftSignatory.name} (${leftSignatory.title})` : opCoordination}
 											onChange={(e) => setOpCoordination(e.target.value)}
 											className="text-center font-black text-xs text-slate-900 uppercase border-b border-transparent focus:border-slate-400 outline-none bg-transparent"
 										/>
+										<button
+											type="button"
+											onClick={() => {
+												setSignatoryTargetSlot("left");
+												setShowSignatoryModal(true);
+											}}
+											className="no-print text-[10px] font-bold text-blue-600 hover:underline bg-transparent border-none cursor-pointer"
+										>
+											{leftSignatory ? "Change Saved Signature" : "+ Pick Saved Signature"}
+										</button>
 									</div>
 
 									<div className="flex flex-col items-center gap-2 text-center">
-										<div className="w-56 h-14 border-b-2 border-dashed border-slate-900 flex items-end justify-center pb-1">
-											<span className="font-serif italic text-slate-400 text-sm">Head of Finance</span>
+										<div className="w-56 h-16 border-b-2 border-dashed border-slate-900 flex items-end justify-center pb-1">
+											{rightSignatory ? (
+												<img
+													src={rightSignatory.signatureUrl}
+													alt={rightSignatory.name}
+													className="max-h-14 max-w-full object-contain"
+												/>
+											) : (
+												<span className="font-serif italic text-slate-400 text-sm">Chief Accountant / Head of Finance</span>
+											)}
 										</div>
 										<input
 											type="text"
-											value={headOfFinance}
+											value={rightSignatory ? `${rightSignatory.name} (${rightSignatory.title})` : headOfFinance}
 											onChange={(e) => setHeadOfFinance(e.target.value)}
 											className="text-center font-black text-xs text-slate-900 uppercase border-b border-transparent focus:border-slate-400 outline-none bg-transparent"
 										/>
+										<button
+											type="button"
+											onClick={() => {
+												setSignatoryTargetSlot("right");
+												setShowSignatoryModal(true);
+											}}
+											className="no-print text-[10px] font-bold text-blue-600 hover:underline bg-transparent border-none cursor-pointer"
+										>
+											{rightSignatory ? "Change Saved Signature" : "+ Pick Saved Signature"}
+										</button>
 									</div>
 								</div>
 
 								{/* PAPER FOOTER STAMP */}
 								<div className="pt-4 text-center border-t border-slate-200">
 									<p className="text-[10px] font-extrabold text-slate-400 uppercase tracking-widest">
-										NEW ERA TRANSPORT SERVICES • OFFICIAL INVOICE DOCUMENT
+										{(tenantBranding.name || "COMPANY").toUpperCase()} • OFFICIAL INVOICE DOCUMENT
 									</p>
 								</div>
 
@@ -1443,6 +1603,19 @@ export default function InvoicesPage() {
 				</div>
 			)}
 
+			<SignatoryManagerModal
+				isOpen={showSignatoryModal}
+				onClose={() => setShowSignatoryModal(false)}
+				onUpdated={(list) => setSignatories(list)}
+				onSelectSignatory={
+					signatoryTargetSlot
+						? (sig) => {
+								if (signatoryTargetSlot === "left") setLeftSignatory(sig);
+								if (signatoryTargetSlot === "right") setRightSignatory(sig);
+						  }
+						: undefined
+				}
+			/>
 		</div>
 	);
 }

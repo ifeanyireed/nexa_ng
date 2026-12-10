@@ -8,7 +8,7 @@ import {
 	resolveTenantFromList,
 	slugToTenantName,
 } from "@/lib/tenant-context";
-import { Signatory, loadSignatories } from "@/lib/signatories";
+import { Signatory, loadSignatories, formatSignatoryLabel } from "@/lib/signatories";
 import { SignatoryManagerModal } from "@/components/erp/SignatoryManagerModal";
 import { useFinance } from "../FinanceContext";
 import { 
@@ -1406,7 +1406,7 @@ export default function InvoicesPage() {
 										</div>
 										<input
 											type="text"
-											value={leftSignatory ? `${leftSignatory.name} (${leftSignatory.title})` : opCoordination}
+											value={leftSignatory ? formatSignatoryLabel(leftSignatory) : opCoordination}
 											onChange={(e) => setOpCoordination(e.target.value)}
 											className="text-center font-black text-xs text-slate-900 uppercase border-b border-transparent focus:border-slate-400 outline-none bg-transparent"
 										/>
@@ -1436,7 +1436,7 @@ export default function InvoicesPage() {
 										</div>
 										<input
 											type="text"
-											value={rightSignatory ? `${rightSignatory.name} (${rightSignatory.title})` : headOfFinance}
+											value={rightSignatory ? formatSignatoryLabel(rightSignatory) : headOfFinance}
 											onChange={(e) => setHeadOfFinance(e.target.value)}
 											className="text-center font-black text-xs text-slate-900 uppercase border-b border-transparent focus:border-slate-400 outline-none bg-transparent"
 										/>
@@ -1576,7 +1576,11 @@ export default function InvoicesPage() {
 			<SignatoryManagerModal
 				isOpen={showSignatoryModal}
 				onClose={() => setShowSignatoryModal(false)}
-				onUpdated={(list) => setSignatories(list)}
+				onUpdated={(list) => {
+					setSignatories(list);
+					setLeftSignatory((cur) => (cur ? list.find((s) => s.id === cur.id) : cur));
+					setRightSignatory((cur) => (cur ? list.find((s) => s.id === cur.id) : cur));
+				}}
 				onSelectSignatory={
 					signatoryTargetSlot
 						? (sig) => {

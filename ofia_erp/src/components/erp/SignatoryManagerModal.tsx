@@ -6,8 +6,42 @@ import {
   loadSignatories,
   saveSignatories,
   uploadSignatureFile,
+  formatSignatoryLabel,
 } from "@/lib/signatories";
 import { IconPlus, IconTrash, IconCheck, IconSignature } from "@tabler/icons-react";
+
+function RoleToggle({
+  checked,
+  onChange,
+  label = "Show role on documents",
+}: {
+  checked: boolean;
+  onChange: (next: boolean) => void;
+  label?: string;
+}) {
+  return (
+    <label className="inline-flex items-center gap-2 cursor-pointer select-none">
+      <button
+        type="button"
+        role="switch"
+        aria-checked={checked}
+        onClick={() => onChange(!checked)}
+        className={`relative shrink-0 w-8 h-[18px] p-0 rounded-full border-none cursor-pointer transition-colors ${
+          checked ? "bg-[#1A56DB]" : "bg-slate-300"
+        }`}
+      >
+        <span
+          className={`absolute top-[2px] left-[2px] w-[14px] h-[14px] rounded-full bg-white shadow transition-transform ${
+            checked ? "translate-x-[14px]" : "translate-x-0"
+          }`}
+        />
+      </button>
+      <span className="text-[11px] font-bold text-slate-600">
+        {label}: <span className="text-slate-800">{checked ? "Name & Role" : "Name only"}</span>
+      </span>
+    </label>
+  );
+}
 
 interface SignatoryManagerModalProps {
   isOpen: boolean;
@@ -25,6 +59,7 @@ export function SignatoryManagerModal({
   const [signatories, setSignatories] = useState<Signatory[]>([]);
   const [name, setName] = useState("");
   const [title, setTitle] = useState("Chief Accountant");
+  const [showRole, setShowRole] = useState(true);
   const [file, setFile] = useState<File | null>(null);
   const [previewUrl, setPreviewUrl] = useState("");
   const [saving, setSaving] = useState(false);
@@ -63,11 +98,13 @@ export function SignatoryManagerModal({
         title: title.trim() || "Authorized Signatory",
         signatureUrl,
         isDefault: isFirst,
+        showRole,
         createdAt: new Date().toISOString(),
       };
       persist([newSig, ...signatories]);
       setName("");
       setTitle("Chief Accountant");
+      setShowRole(true);
       setFile(null);
       setPreviewUrl("");
     } finally {
@@ -77,6 +114,10 @@ export function SignatoryManagerModal({
 
   const handleSetDefault = (id: string) => {
     persist(signatories.map((s) => ({ ...s, isDefault: s.id === id })));
+  };
+
+  const handleToggleRole = (id: string, next: boolean) => {
+    persist(signatories.map((s) => (s.id === id ? { ...s, showRole: next } : s)));
   };
 
   const handleDelete = (id: string) => {
@@ -135,6 +176,7 @@ export function SignatoryManagerModal({
                 />
               </div>
             </div>
+            <RoleToggle checked={showRole} onChange={setShowRole} />
             <div className="flex flex-col sm:flex-row sm:items-center gap-3">
               <label className="flex-1 px-3 py-2 bg-white hover:bg-slate-100 border border-dashed border-gray-300 rounded-xl text-xs font-bold text-slate-700 cursor-pointer text-center">
                 {file ? file.name : "+ Upload Signature Image (PNG / JPG / SVG)"}
@@ -177,6 +219,9 @@ export function SignatoryManagerModal({
                       <div>
                         <p className="text-xs font-extrabold text-slate-800">{sig.name}</p>
                         <p className="text-[11px] text-slate-500 font-semibold">{sig.title}</p>
+                        <p className="text-[10px] text-slate-400 font-semibold mt-0.5">
+                          Prints as: <span className="text-slate-600">{formatSignatoryLabel(sig)}</span>
+                        </p>
                       </div>
                       {sig.isDefault && (
                         <span className="px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200 text-[10px] font-extrabold">
@@ -191,6 +236,11 @@ export function SignatoryManagerModal({
                         className="max-h-10 max-w-full object-contain"
                       />
                     </div>
+                    <RoleToggle
+                      checked={sig.showRole !== false}
+                      onChange={(next) => handleToggleRole(sig.id, next)}
+                      label="Display"
+                    />
                     <div className="flex items-center justify-between gap-2 pt-1">
                       <div className="flex items-center gap-1.5">
                         {onSelectSignatory && (

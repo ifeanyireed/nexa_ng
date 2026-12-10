@@ -6,7 +6,23 @@ export interface Signatory {
   title: string;
   signatureUrl: string;
   isDefault?: boolean;
+  /** When false, only the name is printed on documents. Defaults to true (name + role). */
+  showRole?: boolean;
   createdAt: string;
+}
+
+/**
+ * Formats the printed signatory label for invoices, receipts, estimates/quotations,
+ * credit notes, etc. Respects the per-signatory "show role" toggle.
+ */
+export function formatSignatoryLabel(
+  sig: Signatory,
+  style: "parens" | "dash" = "parens"
+): string {
+  const showRole = sig.showRole !== false;
+  const title = (sig.title || "").trim();
+  if (!showRole || !title) return sig.name;
+  return style === "dash" ? `${sig.name} — ${title}` : `${sig.name} (${title})`;
 }
 
 function getStorageKey(): string {

@@ -8,7 +8,7 @@ import {
 	resolveTenantFromList,
 	slugToTenantName,
 } from "@/lib/tenant-context";
-import { Signatory, loadSignatories } from "@/lib/signatories";
+import { Signatory, loadSignatories, formatSignatoryLabel } from "@/lib/signatories";
 import { SignatoryManagerModal } from "@/components/erp/SignatoryManagerModal";
 import { useFinance } from "../FinanceContext";
 import { accountingFetch } from "@/lib/accounting-client";
@@ -614,7 +614,7 @@ export default function PaymentsPage() {
 									)}
 								</div>
 								<p className="text-[11px] font-extrabold text-slate-800 mt-1">
-									{selectedSignatory ? `${selectedSignatory.name} — ${selectedSignatory.title}` : "Chief Accountant / Authorized Signatory"}
+									{selectedSignatory ? formatSignatoryLabel(selectedSignatory, "dash") : "Chief Accountant / Authorized Signatory"}
 								</p>
 								<button
 									type="button"
@@ -649,7 +649,10 @@ export default function PaymentsPage() {
 			<SignatoryManagerModal
 				isOpen={showSignatoryModal}
 				onClose={() => setShowSignatoryModal(false)}
-				onUpdated={(list) => setSignatories(list)}
+				onUpdated={(list) => {
+					setSignatories(list);
+					setSelectedSignatory((cur) => (cur ? list.find((s) => s.id === cur.id) : cur));
+				}}
 				onSelectSignatory={(sig) => setSelectedSignatory(sig)}
 			/>
 		</div>

@@ -9,7 +9,7 @@ import {
 	resolveTenantFromList,
 	slugToTenantName,
 } from "@/lib/tenant-context";
-import { Signatory, loadSignatories } from "@/lib/signatories";
+import { Signatory, loadSignatories, formatSignatoryLabel } from "@/lib/signatories";
 import { SignatoryManagerModal } from "@/components/erp/SignatoryManagerModal";
 import { 
 	IconPlus, 
@@ -583,7 +583,7 @@ export default function EstimatesPage() {
 										)}
 									</div>
 									<p className="font-black text-xs text-slate-900 uppercase">
-										{selectedSignatory ? `${selectedSignatory.name} (${selectedSignatory.title})` : "Authorized Signatory"}
+										{selectedSignatory ? formatSignatoryLabel(selectedSignatory) : "Authorized Signatory"}
 									</p>
 									<button
 										type="button"
@@ -663,7 +663,10 @@ export default function EstimatesPage() {
 			<SignatoryManagerModal
 				isOpen={showSignatoryModal}
 				onClose={() => setShowSignatoryModal(false)}
-				onUpdated={(list) => setSignatories(list)}
+				onUpdated={(list) => {
+					setSignatories(list);
+					setSelectedSignatory((cur) => (cur ? list.find((s) => s.id === cur.id) : cur));
+				}}
 				onSelectSignatory={(sig) => setSelectedSignatory(sig)}
 			/>
 

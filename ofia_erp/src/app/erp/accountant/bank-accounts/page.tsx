@@ -1,92 +1,17 @@
 "use client";
 
 import React, { useState } from "react";
-import { useRouter } from "next/navigation";
+import { useFinance } from "../FinanceContext";
+import { accountingFetch } from "@/lib/accounting-client";
 import { 
 	IconPlus, 
 	IconDownload, 
 	IconSearch,
-	IconDotsVertical,
 	IconTrash
 } from "@tabler/icons-react";
 
-const BANKING_TABS = [
-	{ id: "bank-accounts", label: "Bank Accounts", slug: "/accountant/bank-accounts" },
-	{ id: "banking", label: "Banking", slug: "/accountant/banking" }
-];
-
-interface BankAccount {
-	id: string;
-	bankName: string;
-	logo: string;
-	holderName: string;
-	accountType: string;
-	chartAccount: string;
-	currency: string;
-	balance: number;
-	status: string;
-}
-
 export default function BankAccountsPage() {
-	const router = useRouter();
-
-	const [accounts, setAccounts] = useState<BankAccount[]>([
-		{
-			id: "acc-1",
-			bankName: "Globus Bank",
-			logo: "https://res.cloudinary.com/ihfqdysu/image/upload/v1790686477/ofia_ng_assets/bpjix4pspxc4mqpuuf8x.png",
-			holderName: "New Era Transports Services",
-			accountType: "Bank",
-			chartAccount: "1050 - Globus Bank - New Era Transports",
-			currency: "NGN (₦)",
-			balance: 100000000.00,
-			status: "Active"
-		},
-		{
-			id: "acc-2",
-			bankName: "Keystone Bank",
-			logo: "https://res.cloudinary.com/ihfqdysu/image/upload/v1790686487/ofia_ng_assets/ym1vvpxrdtfr7apuqg1x.jpg",
-			holderName: "New Era Transports Services",
-			accountType: "Bank",
-			chartAccount: "1020 - Key Stone Bank - New Era Transports",
-			currency: "NGN (₦)",
-			balance: 100000000.00,
-			status: "Active"
-		},
-		{
-			id: "acc-3",
-			bankName: "GT Bank",
-			logo: "https://res.cloudinary.com/ihfqdysu/image/upload/v1790686477/ofia_ng_assets/vtvjenon8dlsxn4oradc.webp",
-			holderName: "New Era Transports Services",
-			accountType: "Bank",
-			chartAccount: "1010 - GT Bank - New Era Transports",
-			currency: "NGN (₦)",
-			balance: 100000000.00,
-			status: "Active"
-		},
-		{
-			id: "acc-4",
-			bankName: "Providus Bank",
-			logo: "https://res.cloudinary.com/ihfqdysu/image/upload/v1790686496/ofia_ng_assets/ndlmlmqrsrtwwgf1upeq.webp",
-			holderName: "New Era Transports Services",
-			accountType: "Bank",
-			chartAccount: "1030 - Providus Bank - New Era Transports",
-			currency: "NGN (₦)",
-			balance: 100000000.00,
-			status: "Active"
-		},
-		{
-			id: "acc-5",
-			bankName: "Monie Point",
-			logo: "https://res.cloudinary.com/ihfqdysu/image/upload/v1790686490/ofia_ng_assets/inp6t13gr4uopzthfrrc.webp",
-			holderName: "New Era Transports Services",
-			accountType: "Bank",
-			chartAccount: "1040 - Monie Point - New Era Transports",
-			currency: "NGN (₦)",
-			balance: 99951500.00,
-			status: "Active"
-		}
-	]);
+	const { bankAccounts, fetchFinanceData, currentUser } = useFinance();
 
 	const [searchQuery, setSearchQuery] = useState("");
 	const [selectedIds, setSelectedIds] = useState<string[]>([]);
@@ -95,16 +20,18 @@ export default function BankAccountsPage() {
 	
 	const [newAccount, setNewAccount] = useState({
 		bankName: "",
-		chartAccount: "1060 - New Bank Account",
+		accountNumber: "",
+		holderName: "",
+		chartAccount: "",
 		balance: ""
 	});
 
-	const filteredAccounts = accounts.filter(acc => {
+	const filteredAccounts = bankAccounts.filter(acc => {
 		const query = searchQuery.toLowerCase();
 		return (
 			acc.bankName.toLowerCase().includes(query) ||
 			acc.chartAccount.toLowerCase().includes(query) ||
-			acc.holderName.toLowerCase().includes(query)
+			(acc.holderName || "").toLowerCase().includes(query)
 		);
 	});
 
@@ -122,29 +49,39 @@ export default function BankAccountsPage() {
 		);
 	};
 
-	const handleAddAccountSubmit = (e: React.FormEvent) => {
+	const handleAddAccountSubmit = async (e: React.FormEvent) => {
 		e.preventDefault();
 		const bal = parseFloat(newAccount.balance) || 0;
-		const accData: BankAccount = {
-			id: `acc-${Date.now()}`,
-			bankName: newAccount.bankName,
-			logo: "generic",
-			holderName: "New Era Transports Services",
-			accountType: "Bank",
-			chartAccount: newAccount.chartAccount,
-			currency: "NGN (₦)",
-			balance: bal,
-			status: "Active"
-		};
-		setAccounts(prev => [...prev, accData]);
+		const res = await accountingFetch("/api/erp/accounting/bank-accounts", {
+			method: "POST",
+			body: JSON.stringify({
+				bankName: newAccount.bankName,
+				accountNumber: newAccount.accountNumber,
+				holderName: newAccount.holderName,
+				chartAccount: newAccount.chartAccount,
+				balance: bal,
+				actorName: currentUser?.name || "Accountant"
+			})
+		});
+		const data = await res.json().catch(() => ({}));
+		if (!res.ok || !data.success) {
+			alert(data.error || "Failed to add bank account");
+			return;
+		}
+		await fetchFinanceData();
 		setShowAddModal(false);
-		setNewAccount({ bankName: "", chartAccount: "1060 - New Bank Account", balance: "" });
+		setNewAccount({ bankName: "", accountNumber: "", holderName: "", chartAccount: "", balance: "" });
 	};
 
-	const handleDeleteBatch = () => {
+	const handleDeleteBatch = async () => {
 		if (selectedIds.length === 0) return;
 		if (confirm(`Are you sure you want to delete the ${selectedIds.length} selected account(s)?`)) {
-			setAccounts(prev => prev.filter(a => !selectedIds.includes(a.id)));
+			for (const id of selectedIds) {
+				await accountingFetch(`/api/erp/accounting/bank-accounts?id=${encodeURIComponent(id)}`, {
+					method: "DELETE"
+				});
+			}
+			await fetchFinanceData();
 			setSelectedIds([]);
 		}
 	};
@@ -164,23 +101,6 @@ export default function BankAccountsPage() {
 			<div>
 				<h2 className="text-[20px] font-black text-slate-800 tracking-tight">Bank Accounts</h2>
 				<p className="text-xs text-slate-455 font-semibold mt-1">Manage physical bank accounts connected to the financial system</p>
-			</div>
-
-			{/* Sub-menu Tabs */}
-			<div className="flex border-b border-gray-200 overflow-x-auto scrollbar-hide gap-1">
-				{BANKING_TABS.map((tab) => (
-					<button
-						key={tab.id}
-						onClick={() => router.push(tab.slug)}
-						className={`px-5 py-3 font-extrabold text-xs whitespace-nowrap border-b-2 transition-all cursor-pointer ${
-							tab.id === "bank-accounts"
-								? "border-red-500 text-red-500 font-bold"
-								: "border-transparent text-slate-400 hover:text-slate-700"
-						}`}
-					>
-						{tab.label}
-					</button>
-				))}
 			</div>
 
 			{/* Actions row */}
@@ -260,37 +180,34 @@ export default function BankAccountsPage() {
 									</td>
 									<td className="py-4">
 										<div className="flex items-center gap-2">
-											{acc.logo && acc.logo.includes(".") ? (
-												<img src={acc.logo} alt={acc.bankName} className="w-5 h-5 rounded-full object-cover shrink-0" />
-											) : (
-												<span className="w-5 h-5 rounded-full bg-slate-100 text-slate-600 flex items-center justify-center text-[9px] font-black shrink-0">
-													{acc.bankName.slice(0, 2).toUpperCase()}
-												</span>
-											)}
+											<span className="w-5 h-5 rounded-full bg-slate-100 text-slate-600 flex items-center justify-center text-[9px] font-black shrink-0">
+												{acc.bankName.slice(0, 2).toUpperCase()}
+											</span>
 											<span className="font-extrabold text-slate-800">{acc.bankName}</span>
 										</div>
 									</td>
-									<td className="py-4">{acc.holderName}</td>
+									<td className="py-4">{acc.holderName || "—"}</td>
 									<td className="py-4 text-slate-500">{acc.accountType}</td>
 									<td className="py-4 text-slate-550 text-[11px] font-mono">{acc.chartAccount}</td>
 									<td className="py-4 text-slate-600">{acc.currency}</td>
 									<td className="py-4 text-slate-800 font-extrabold">{formatNaira(acc.balance)}</td>
 									<td className="py-4">
-										<select
-											value={acc.status}
-											onChange={(e) => {
-												const nextVal = e.target.value;
-												setAccounts(prev => prev.map(a => a.id === acc.id ? ({ ...a, status: nextVal }) : a));
-											}}
-											className="px-2 py-1 bg-emerald-55/10 text-emerald-800 border border-emerald-200 text-[10px] font-bold rounded-lg focus:outline-none"
-										>
-											<option value="Active">Active</option>
-											<option value="Inactive">Inactive</option>
-										</select>
+										<span className="px-2 py-1 bg-emerald-50 text-emerald-800 border border-emerald-200 text-[10px] font-bold rounded-lg">
+											{acc.status}
+										</span>
 									</td>
 									<td className="py-4 text-right">
-										<button className="p-1 hover:bg-slate-100 text-slate-400 hover:text-slate-600 rounded-lg cursor-pointer transition-colors border-none bg-transparent">
-											<IconDotsVertical className="w-4 h-4" />
+										<button
+											onClick={async () => {
+												if (confirm(`Delete bank account ${acc.bankName}?`)) {
+													await accountingFetch(`/api/erp/accounting/bank-accounts?id=${encodeURIComponent(acc.id)}`, { method: "DELETE" });
+													await fetchFinanceData();
+												}
+											}}
+											className="p-1 hover:bg-red-50 text-red-500 rounded-lg cursor-pointer transition-colors border-none bg-transparent"
+											title="Delete Bank Account"
+										>
+											<IconTrash className="w-4 h-4" />
 										</button>
 									</td>
 								</tr>
@@ -363,6 +280,29 @@ export default function BankAccountsPage() {
 									placeholder="e.g. Globus Bank"
 									value={newAccount.bankName}
 									onChange={(e) => setNewAccount(prev => ({ ...prev, bankName: e.target.value }))}
+									className="px-3 py-2 bg-gray-50 border border-gray-200 text-xs rounded-xl focus:outline-none focus:border-blue-500 text-slate-800 font-semibold"
+								/>
+							</div>
+
+							<div className="flex flex-col gap-1">
+								<label className="text-[10px] font-bold text-slate-450 uppercase">Account Holder Name</label>
+								<input
+									type="text"
+									required
+									placeholder="Legal entity / account holder"
+									value={newAccount.holderName}
+									onChange={(e) => setNewAccount(prev => ({ ...prev, holderName: e.target.value }))}
+									className="px-3 py-2 bg-gray-50 border border-gray-200 text-xs rounded-xl focus:outline-none focus:border-blue-500 text-slate-800 font-semibold"
+								/>
+							</div>
+
+							<div className="flex flex-col gap-1">
+								<label className="text-[10px] font-bold text-slate-450 uppercase">Account Number</label>
+								<input
+									type="text"
+									placeholder="e.g. 0123456789"
+									value={newAccount.accountNumber}
+									onChange={(e) => setNewAccount(prev => ({ ...prev, accountNumber: e.target.value }))}
 									className="px-3 py-2 bg-gray-50 border border-gray-200 text-xs rounded-xl focus:outline-none focus:border-blue-500 text-slate-800 font-semibold"
 								/>
 							</div>

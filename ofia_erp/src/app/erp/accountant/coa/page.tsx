@@ -16,7 +16,8 @@ export default function AccountantCOA() {
 		setLedgerSearchQuery,
 		formatNaira,
 		accountsList,
-		setAccountsList
+		updateCoaAccount,
+		deleteCoaAccount
 	} = useFinance();
 
 	const [showEditModal, setShowEditModal] = useState(false);
@@ -182,10 +183,11 @@ export default function AccountantCOA() {
 														<div className="border-t border-slate-100 my-1" />
 														
 														<button
-															onClick={() => {
+															onClick={async () => {
 																setActiveDropdown(null);
 																if (confirm(`Are you sure you want to delete account ${acct.name} (${acct.code})?`)) {
-																	setAccountsList(prev => prev.filter(a => a.code !== acct.code));
+																	const res = await deleteCoaAccount(acct.code);
+																	if (!res.ok) alert(res.error || "Cannot delete account");
 																}
 															}}
 															className="w-full px-3 py-2 text-xs font-bold text-red-600 hover:bg-red-50/50 transition-colors flex items-center gap-2 cursor-pointer border-none bg-transparent"
@@ -229,18 +231,19 @@ export default function AccountantCOA() {
 
 						{/* Form Body */}
 						<form
-							onSubmit={(e) => {
+							onSubmit={async (e) => {
 								e.preventDefault();
-								setAccountsList(prev => prev.map(a => 
-									a.code === editingAccount.code 
-										? { 
-											...a, 
-											name: editingAccount.name, 
-											type: editingAccount.type, 
-											isDebit: editingAccount.isDebit === true || editingAccount.isDebit === "true"
-										  } 
-										: a
-								));
+								const res = await updateCoaAccount({
+									code: editingAccount.code,
+									name: editingAccount.name,
+									type: editingAccount.type,
+									isDebit: editingAccount.isDebit === true || editingAccount.isDebit === "true",
+									openingBalance: Number(editingAccount.openingBalance || editingAccount.baseVal || 0)
+								});
+								if (!res.ok) {
+									alert(res.error || "Failed to update account");
+									return;
+								}
 								setShowEditModal(false);
 								setEditingAccount(null);
 							}}

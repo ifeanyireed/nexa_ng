@@ -3,6 +3,22 @@
 import React, { createContext, useContext } from "react";
 import { User } from "@/lib/erp-store";
 
+export type ExpenseDocumentType =
+	| "Quotation"
+	| "Proforma Invoice"
+	| "Supplier Invoice"
+	| "Receipt"
+	| "Payment Receipt"
+	| "Other";
+
+export interface ExpenseDocument {
+	id: string;
+	docType: ExpenseDocumentType;
+	fileName: string;
+	url: string;
+	uploadedAt: string;
+}
+
 export interface Expense {
 	id: string;
 	title: string;
@@ -12,6 +28,8 @@ export interface Expense {
 	requestedBy: string;
 	approvedBy?: string;
 	description?: string;
+	supportingDocs?: ExpenseDocument[];
+	paymentReceipt?: ExpenseDocument;
 	createdAt: string;
 }
 
@@ -29,6 +47,7 @@ export interface Invoice {
 
 export interface Reconciliation {
 	id: string;
+	bankAccountId?: string;
 	title: string;
 	type: string;
 	periodStart: string;
@@ -60,13 +79,81 @@ export interface Stats {
 	outstandingInvoice: number;
 }
 
+export interface JournalEntryLine {
+	id: string;
+	journalId?: string;
+	date: string;
+	accountCode?: string;
+	accountName: string;
+	reference: string;
+	debit: number;
+	credit: number;
+	originalDebit?: number;
+	originalCredit?: number;
+	currency?: string;
+	exchangeRate?: number;
+	companyId?: string;
+	department?: string;
+	project?: string;
+	costCentre?: string;
+	sourceModule?: string;
+	sourceId?: string;
+	status?: "Draft" | "Pending Approval" | "Posted" | "Rejected" | "Reversed";
+	preparedBy?: string;
+	approvedBy?: string;
+	approvedAt?: string;
+	reversedJournalId?: string;
+}
+
 export interface COAAccount {
+	id?: string;
 	code: string;
 	name: string;
 	type: string;
+	normalBalance?: string;
+	isDebit?: boolean;
+	openingBalance?: number;
 	debit: number;
 	credit: number;
+	closingBalance?: number;
 	status: string;
+}
+
+export interface BankAccountItem {
+	id: string;
+	bankName: string;
+	accountNumber?: string;
+	holderName?: string;
+	accountType: string;
+	chartAccount: string;
+	currency: string;
+	balance: number;
+	status: string;
+}
+
+export interface CreateJournalPayload {
+	entryDate: string;
+	reference: string;
+	description?: string;
+	currency?: string;
+	exchangeRate?: number;
+	rateDate?: string;
+	rateSource?: string;
+	companyId?: string;
+	sourceModule?: string;
+	sourceId?: string;
+	idempotencyKey?: string;
+	lines: Array<{
+		accountCode?: string;
+		accountName: string;
+		description?: string;
+		debit: number;
+		credit: number;
+		department?: string;
+		project?: string;
+		costCentre?: string;
+		counterparty?: string;
+	}>;
 }
 
 interface FinanceContextType {
@@ -76,6 +163,9 @@ interface FinanceContextType {
 	invoices: Invoice[];
 	reconciliations: Reconciliation[];
 	transactions: Transaction[];
+	journalEntries: JournalEntryLine[];
+	setJournalEntries: React.Dispatch<React.SetStateAction<JournalEntryLine[]>>;
+	bankAccounts: BankAccountItem[];
 	loading: boolean;
 	error: string | null;
 	
@@ -120,6 +210,19 @@ interface FinanceContextType {
 	handleResolveReconciliation: (id: string) => Promise<void>;
 	handleUpdateInvoiceStatus: (id: string, status: string) => Promise<void>;
 	handleUpdateExpenseStatus: (id: string, status: string) => Promise<void>;
+	uploadExpenseDocument: (file: File, docType: ExpenseDocumentType) => Promise<ExpenseDocument>;
+	handleAttachDisbursementReceipt: (expenseId: string, file: File) => Promise<void>;
+
+	// Accounting DB Actions
+	createJournalEntry: (payload: CreateJournalPayload) => Promise<{ ok: boolean; error?: string; journalNumber?: string }>;
+	approveJournalEntry: (journalId: string) => Promise<{ ok: boolean; error?: string }>;
+	rejectJournalEntry: (journalId: string, reason?: string) => Promise<{ ok: boolean; error?: string }>;
+	reverseJournalEntry: (journalId: string, reason?: string) => Promise<{ ok: boolean; error?: string }>;
+	deleteJournalEntry: (journalId: string) => Promise<{ ok: boolean; error?: string }>;
+	createCoaAccount: (payload: any) => Promise<{ ok: boolean; error?: string }>;
+	updateCoaAccount: (payload: any) => Promise<{ ok: boolean; error?: string }>;
+	deleteCoaAccount: (code: string) => Promise<{ ok: boolean; error?: string }>;
+
 	formatNaira: (amount: number) => string;
 	formatNairaShort: (amount: number) => string;
 }

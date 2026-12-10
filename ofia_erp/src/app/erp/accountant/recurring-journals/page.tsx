@@ -1,21 +1,12 @@
 "use client";
 
-import React, { useState } from "react";
-import { useRouter } from "next/navigation";
+import React, { useEffect, useState } from "react";
+import { accountingFetch } from "@/lib/accounting-client";
 import { 
 	IconPlus, 
 	IconSearch,
 	IconTrash 
 } from "@tabler/icons-react";
-
-const TRANSACTIONS_TABS = [
-	{ id: "journal-entries", label: "Journal Entries", slug: "/accountant/journal-entries" },
-	{ id: "recurring-journals", label: "Recurring Journals", slug: "/accountant/recurring-journals" },
-	{ id: "reconcile", label: "Bank Reconciliation", slug: "/accountant/reconcile" },
-	{ id: "budget-planner", label: "Budget Planner", slug: "/accountant/budget-planner" },
-	{ id: "period-close", label: "Period Close", slug: "/accountant/period-close" },
-	{ id: "audit-trail", label: "Audit Trail", slug: "/accountant/audit-trail" }
-];
 
 interface RecurringJournal {
 	id: string;
@@ -28,12 +19,31 @@ interface RecurringJournal {
 }
 
 export default function RecurringJournalsPage() {
-	const router = useRouter();
+	const [templates, setTemplates] = useState<RecurringJournal[]>([]);
 
-	const [templates, setTemplates] = useState<RecurringJournal[]>([
-		{ id: "RJ-00001", name: "Monthly Rent Accrual", interval: "Monthly", lastRun: "01-07-2026", nextRun: "01-08-2026", amount: 1200000.00, status: "Active" },
-		{ id: "RJ-00002", name: "Weekly Logistics Accrual", interval: "Weekly", lastRun: "15-07-2026", nextRun: "22-07-2026", amount: 450000.00, status: "Active" }
-	]);
+	const loadTemplates = async () => {
+		const res = await accountingFetch("/api/erp/accounting/recurring-journals").catch(() => null);
+		if (res && res.ok) {
+			const data = await res.json();
+			if (Array.isArray(data.templates)) {
+				setTemplates(
+					data.templates.map((t: any) => ({
+						id: t.id,
+						name: t.profileName,
+						interval: t.frequency,
+						lastRun: t.startDate || "--",
+						nextRun: t.nextRunDate || "--",
+						amount: Number(t.amount || 0),
+						status: t.status || "Active",
+					}))
+				);
+			}
+		}
+	};
+
+	useEffect(() => {
+		loadTemplates();
+	}, []);
 
 	const [searchQuery, setSearchQuery] = useState("");
 	const [showAddModal, setShowAddModal] = useState(false);
@@ -50,7 +60,7 @@ export default function RecurringJournalsPage() {
 		t.id.toLowerCase().includes(searchQuery.toLowerCase())
 	);
 
-	const handleAddTemplateSubmit = (e: React.FormEvent) => {
+	const handleAddTemplateSubmit = async (e: React.FormEvent) => {
 		e.preventDefault();
 		const amountVal = parseFloat(newTemplate.amount);
 		if (isNaN(amountVal) || amountVal <= 0) {
@@ -58,25 +68,29 @@ export default function RecurringJournalsPage() {
 			return;
 		}
 
-		const padNum = String(templates.length + 1).padStart(5, "0");
-		const templateData: RecurringJournal = {
-			id: `RJ-${padNum}`,
-			name: newTemplate.name,
-			interval: newTemplate.interval,
-			lastRun: "--",
-			nextRun: newTemplate.nextRun.split("-").reverse().join("-") || "01-08-2026",
-			amount: amountVal,
-			status: "Active"
-		};
-
-		setTemplates(prev => [...prev, templateData]);
+		const res = await accountingFetch("/api/erp/accounting/recurring-journals", {
+			method: "POST",
+			body: JSON.stringify({
+				profileName: newTemplate.name,
+				frequency: newTemplate.interval,
+				startDate: new Date().toISOString().slice(0, 10),
+				nextRunDate: newTemplate.nextRun || new Date().toISOString().slice(0, 10),
+				amount: amountVal,
+			}),
+		});
+		if (res.ok) {
+			await loadTemplates();
+		}
 		setShowAddModal(false);
 		setNewTemplate({ name: "", interval: "Monthly", amount: "", nextRun: "" });
 	};
 
-	const handleDeleteTemplate = (id: string) => {
+	const handleDeleteTemplate = async (id: string) => {
 		if (confirm(`Are you sure you want to delete recurring journal template ${id}?`)) {
-			setTemplates(prev => prev.filter(t => t.id !== id));
+			await accountingFetch(`/api/erp/accounting/recurring-journals?id=${encodeURIComponent(id)}`, {
+				method: "DELETE",
+			});
+			await loadTemplates();
 		}
 	};
 
@@ -104,23 +118,6 @@ export default function RecurringJournalsPage() {
 					<IconPlus className="w-4 h-4" />
 					Add Recurring Journal
 				</button>
-			</div>
-
-			{/* Sub-menu Tabs */}
-			<div className="flex border-b border-gray-200 overflow-x-auto scrollbar-hide gap-1">
-				{TRANSACTIONS_TABS.map((tab) => (
-					<button
-						key={tab.id}
-						onClick={() => router.push(tab.slug)}
-						className={`px-5 py-3 font-extrabold text-xs whitespace-nowrap border-b-2 transition-all cursor-pointer ${
-							tab.id === "recurring-journals"
-								? "border-red-500 text-red-500 font-bold"
-								: "border-transparent text-slate-400 hover:text-slate-700"
-						}`}
-					>
-						{tab.label}
-					</button>
-				))}
 			</div>
 
 			{/* Search */}

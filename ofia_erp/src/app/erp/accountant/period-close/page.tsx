@@ -1,22 +1,13 @@
 "use client";
 
-import React, { useState } from "react";
-import { useRouter } from "next/navigation";
+import React, { useEffect, useState } from "react";
+import { useFinance } from "../FinanceContext";
+import { accountingFetch } from "@/lib/accounting-client";
 import { 
 	IconLock,
 	IconPlus, 
-	IconSearch,
-	IconTrash 
+	IconSearch
 } from "@tabler/icons-react";
-
-const TRANSACTIONS_TABS = [
-	{ id: "journal-entries", label: "Journal Entries", slug: "/accountant/journal-entries" },
-	{ id: "recurring-journals", label: "Recurring Journals", slug: "/accountant/recurring-journals" },
-	{ id: "reconcile", label: "Bank Reconciliation", slug: "/accountant/reconcile" },
-	{ id: "budget-planner", label: "Budget Planner", slug: "/accountant/budget-planner" },
-	{ id: "period-close", label: "Period Close", slug: "/accountant/period-close" },
-	{ id: "audit-trail", label: "Audit Trail", slug: "/accountant/audit-trail" }
-];
 
 interface ClosePeriodRecord {
 	id: string;
@@ -25,17 +16,15 @@ interface ClosePeriodRecord {
 	endDate: string;
 	closedOn: string;
 	closedBy: string;
+	reopenedBy?: string;
+	reopenReason?: string;
 	status: string;
 }
 
 export default function PeriodClosePage() {
-	const router = useRouter();
+	const { currentUser } = useFinance();
 
-	const [periods, setPeriods] = useState<ClosePeriodRecord[]>([
-		{ id: "PC-01", name: "Q1 FY26 Closed Book", startDate: "01-01-2026", endDate: "31-03-2026", closedOn: "05-04-2026", closedBy: "Oluwatobiloba Olateju", status: "Locked" },
-		{ id: "PC-02", name: "Q2 FY26 Closed Book", startDate: "01-04-2026", endDate: "30-06-2026", closedOn: "07-07-2026", closedBy: "Oluwatobiloba Olateju", status: "Locked" }
-	]);
-
+	const [periods, setPeriods] = useState<ClosePeriodRecord[]>([]);
 	const [searchQuery, setSearchQuery] = useState("");
 	const [showAddModal, setShowAddModal] = useState(false);
 
@@ -45,33 +34,61 @@ export default function PeriodClosePage() {
 		endDate: ""
 	});
 
+	const loadPeriods = async () => {
+		const res = await accountingFetch("/api/erp/accounting/periods").catch(() => null);
+		if (res && res.ok) {
+			const data = await res.json();
+			if (Array.isArray(data.periods)) setPeriods(data.periods);
+		}
+	};
+
+	useEffect(() => {
+		loadPeriods();
+	}, []);
+
 	const filteredPeriods = periods.filter(p =>
 		p.name.toLowerCase().includes(searchQuery.toLowerCase()) ||
 		p.closedBy.toLowerCase().includes(searchQuery.toLowerCase())
 	);
 
-	const handleClosePeriodSubmit = (e: React.FormEvent) => {
+	const handleClosePeriodSubmit = async (e: React.FormEvent) => {
 		e.preventDefault();
-		const padNum = String(periods.length + 1).padStart(2, "0");
-		const periodData: ClosePeriodRecord = {
-			id: `PC-${padNum}`,
-			name: newPeriod.name,
-			startDate: newPeriod.startDate.split("-").reverse().join("-"),
-			endDate: newPeriod.endDate.split("-").reverse().join("-"),
-			closedOn: new Date().toLocaleDateString("en-GB").replace(/\//g, "-"),
-			closedBy: "Oluwatobiloba Olateju",
-			status: "Locked"
-		};
-
-		setPeriods(prev => [periodData, ...prev]);
+		const res = await accountingFetch("/api/erp/accounting/periods", {
+			method: "POST",
+			body: JSON.stringify({
+				name: newPeriod.name,
+				startDate: newPeriod.startDate,
+				endDate: newPeriod.endDate,
+				closedBy: currentUser?.name || "Chief Accountant"
+			})
+		});
+		const data = await res.json().catch(() => ({}));
+		if (!res.ok || !data.success) {
+			alert(data.error || "Failed to close period");
+			return;
+		}
+		await loadPeriods();
 		setShowAddModal(false);
 		setNewPeriod({ name: "", startDate: "", endDate: "" });
 	};
 
-	const handleDeletePeriod = (id: string) => {
-		if (confirm("Are you sure you want to re-open this closed period ledger?")) {
-			setPeriods(prev => prev.filter(p => p.id !== id));
+	const handleReopenPeriod = async (id: string) => {
+		const reason = prompt("Enter mandatory reason for reopening this closed accounting period:");
+		if (!reason || !reason.trim()) return;
+		const res = await accountingFetch("/api/erp/accounting/periods", {
+			method: "PATCH",
+			body: JSON.stringify({
+				id,
+				reason: reason.trim(),
+				actorName: currentUser?.name || "Chief Accountant"
+			})
+		});
+		const data = await res.json().catch(() => ({}));
+		if (!res.ok || !data.success) {
+			alert(data.error || "Failed to reopen period");
+			return;
 		}
+		await loadPeriods();
 	};
 
 	return (
@@ -90,23 +107,6 @@ export default function PeriodClosePage() {
 					<IconPlus className="w-4 h-4" />
 					Run Period Close
 				</button>
-			</div>
-
-			{/* Sub-menu Tabs */}
-			<div className="flex border-b border-gray-200 overflow-x-auto scrollbar-hide gap-1">
-				{TRANSACTIONS_TABS.map((tab) => (
-					<button
-						key={tab.id}
-						onClick={() => router.push(tab.slug)}
-						className={`px-5 py-3 font-extrabold text-xs whitespace-nowrap border-b-2 transition-all cursor-pointer ${
-							tab.id === "period-close"
-								? "border-red-500 text-red-500 font-bold"
-								: "border-transparent text-slate-400 hover:text-slate-700"
-						}`}
-					>
-						{tab.label}
-					</button>
-				))}
 			</div>
 
 			{/* Search */}
@@ -155,13 +155,15 @@ export default function PeriodClosePage() {
 										</span>
 									</td>
 									<td className="py-4 text-right">
-										<button
-											onClick={() => handleDeletePeriod(p.id)}
-											className="p-1 hover:bg-slate-100 text-blue-600 hover:text-blue-800 rounded-lg cursor-pointer transition-colors border-none bg-transparent"
-											title="Re-open Period"
-										>
-											Re-open
-										</button>
+										{p.status === "Locked" && (
+											<button
+												onClick={() => handleReopenPeriod(p.id)}
+												className="p-1 hover:bg-slate-100 text-blue-600 hover:text-blue-800 rounded-lg cursor-pointer transition-colors border-none bg-transparent"
+												title="Re-open Period"
+											>
+												Re-open
+											</button>
+										)}
 									</td>
 								</tr>
 							))

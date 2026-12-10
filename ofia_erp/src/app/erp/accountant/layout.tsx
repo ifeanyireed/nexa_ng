@@ -6,36 +6,23 @@ import { useERPStore, User } from "@/lib/erp-store";
 import { motion } from "framer-motion";
 import { BusinessShell } from "@/components/business/BusinessShell";
 import { RoleGuard } from "@/components/auth/RoleGuard";
-import { FinanceContext, Stats, Expense, Invoice, Reconciliation, Transaction } from "./FinanceContext";
+import {
+	FinanceContext,
+	Stats,
+	Expense,
+	ExpenseDocument,
+	ExpenseDocumentType,
+	Invoice,
+	Reconciliation,
+	Transaction,
+	JournalEntryLine,
+	COAAccount,
+	BankAccountItem,
+	CreateJournalPayload
+} from "./FinanceContext";
+import { accountingFetch } from "@/lib/accounting-client";
 
-const FINANCE_API_URL = process.env.NEXT_PUBLIC_FINANCE_API_URL || "https://nets-erp-m7iw.onrender.com";
-
-const DEFAULT_EXPENSES: Expense[] = [
-	{ id: "exp-1", title: "Weekly Fuel Imprest - Lagos Fleet", category: "Fleet Operations", amount: 450000, status: "Approved", requestedBy: "Arotile Rotimi Seyi", createdAt: "2026-07-15T10:00:00Z" },
-	{ id: "exp-2", title: "Office Internet Subscription", category: "Office Administration", amount: 75000, status: "Approved", requestedBy: "Emmanuel Victor Okon", createdAt: "2026-07-12T08:30:00Z" },
-	{ id: "exp-3", title: "Bus Repair & Spare Parts (Bus 04)", category: "Fleet Operations", amount: 280000, status: "Pending", requestedBy: "Arotile Rotimi Seyi", createdAt: "2026-07-16T14:15:00Z" },
-	{ id: "exp-4", title: "Weekly Petty Cash - Front Desk Support", category: "Petty Cash", amount: 30000, status: "Disbursed", requestedBy: "Victoria Aghogho Otojareri", createdAt: "2026-07-14T09:00:00Z" }
-];
-
-const DEFAULT_INVOICES: Invoice[] = [
-	{ id: "inv-1", invoiceNumber: "INV-2026-001", customerName: "Dangote Group Plc", customerEmail: "billing@dangote.com", amount: 1850000, dueDate: "2026-07-25", status: "Unpaid", createdAt: "2026-07-10T11:00:00Z" },
-	{ id: "inv-2", invoiceNumber: "INV-2026-002", customerName: "Jumia Nigeria", customerEmail: "finance@jumia.com.ng", amount: 920000, dueDate: "2026-07-15", status: "Paid", createdAt: "2026-07-01T09:00:00Z" },
-	{ id: "inv-3", invoiceNumber: "INV-2026-003", customerName: "Interswitch Group", customerEmail: "vendor-mgmt@interswitch.com", amount: 2400000, dueDate: "2026-08-05", status: "Unpaid", createdAt: "2026-07-12T15:30:00Z" },
-	{ id: "inv-4", invoiceNumber: "INV-2026-004", customerName: "Andela Devs Ltd", customerEmail: "ops-payments@andela.com", amount: 680000, dueDate: "2026-07-01", status: "Overdue", createdAt: "2026-06-25T10:00:00Z" }
-];
-
-const DEFAULT_RECONCILIATIONS: Reconciliation[] = [
-	{ id: "rec-1", title: "Weekly Shuttle Services Reconciliation (W27)", type: "Shuttle", periodStart: "2026-07-01", periodEnd: "2026-07-07", expectedAmount: 1250000, actualAmount: 1250000, discrepancy: 0, status: "Resolved", preparedBy: "Victoria Aghogho Otojareri", createdAt: "2026-07-08T16:00:00Z" },
-	{ id: "rec-2", title: "KHLC Training Bus Fuel & Operations", type: "KHLC", periodStart: "2026-07-01", periodEnd: "2026-07-07", expectedAmount: 320000, actualAmount: 315000, discrepancy: -5000, status: "Resolved", preparedBy: "Victoria Aghogho Otojareri", createdAt: "2026-07-08T16:30:00Z" },
-	{ id: "rec-3", title: "Rental Bus Operations - Airport Runs", type: "Rental Bus", periodStart: "2026-07-08", periodEnd: "2026-07-14", expectedAmount: 850000, actualAmount: 800000, discrepancy: -50000, status: "Flagged", preparedBy: "Victoria Aghogho Otojareri", createdAt: "2026-07-15T12:00:00Z" }
-];
-
-const DEFAULT_TRANSACTIONS: Transaction[] = [
-	{ id: "txn-1", type: "Credit", category: "Revenue - Fleet Rental", amount: 920000, date: "2026-07-14", description: "Payment received from Jumia Nigeria for invoice INV-2026-002", createdAt: "2026-07-14T09:30:00Z" },
-	{ id: "txn-2", type: "Debit", category: "Expense - Fleet Operations", amount: 450000, date: "2026-07-05", description: "Fuel Imprest disbursement for Lagos fleet operations", createdAt: "2026-07-05T11:00:00Z" },
-	{ id: "txn-3", type: "Debit", category: "Expense - Petty Cash", amount: 30000, date: "2026-07-02", description: "Disbursement of weekly petty cash to admin desk", createdAt: "2026-07-02T10:00:00Z" },
-	{ id: "txn-4", type: "Credit", category: "Revenue - Bus Ticket Sales", amount: 1500000, date: "2026-07-10", description: "Weekly cash and card ticket sales from terminals", createdAt: "2026-07-10T17:00:00Z" }
-];
+const FINANCE_API_URL = process.env.NEXT_PUBLIC_FINANCE_API_URL || "";
 
 export default function AccountantLayout({ children }: { children: React.ReactNode }) {
 	const router = useRouter();
@@ -43,13 +30,14 @@ export default function AccountantLayout({ children }: { children: React.ReactNo
 	const { users } = useERPStore();
 	const [currentUser, setCurrentUser] = useState<User | null>(null);
 
-	// Microservice state with instant fallback defaults
-	const [stats, setStats] = useState<Stats>({ totalRevenue: 2420000, totalExpenses: 760000, pendingPayables: 310000, outstandingInvoice: 4250000 });
-	const [expenses, setExpenses] = useState<Expense[]>(DEFAULT_EXPENSES);
-	const [invoices, setInvoices] = useState<Invoice[]>(DEFAULT_INVOICES);
-	const [reconciliations, setReconciliations] = useState<Reconciliation[]>(DEFAULT_RECONCILIATIONS);
-	const [transactions, setTransactions] = useState<Transaction[]>(DEFAULT_TRANSACTIONS);
-	const [loading, setLoading] = useState<boolean>(false);
+	const [stats, setStats] = useState<Stats>({ totalRevenue: 0, totalExpenses: 0, pendingPayables: 0, outstandingInvoice: 0 });
+	const [expenses, setExpenses] = useState<Expense[]>([]);
+	const [invoices, setInvoices] = useState<Invoice[]>([]);
+	const [reconciliations, setReconciliations] = useState<Reconciliation[]>([]);
+	const [transactions, setTransactions] = useState<Transaction[]>([]);
+	const [journalEntries, setJournalEntries] = useState<JournalEntryLine[]>([]);
+	const [bankAccounts, setBankAccounts] = useState<BankAccountItem[]>([]);
+	const [loading, setLoading] = useState<boolean>(true);
 	const [error, setError] = useState<string | null>(null);
 
 	// Form Modals states
@@ -70,8 +58,11 @@ export default function AccountantLayout({ children }: { children: React.ReactNo
 		title: "",
 		category: "Fleet Operations",
 		amount: "",
-		description: ""
+		description: "",
+		docType: "Quotation" as ExpenseDocumentType,
+		supportingDocs: [] as ExpenseDocument[]
 	});
+	const [uploadingExpenseDoc, setUploadingExpenseDoc] = useState(false);
 
 	const [newReconcile, setNewReconcile] = useState({
 		title: "",
@@ -83,23 +74,8 @@ export default function AccountantLayout({ children }: { children: React.ReactNo
 		notes: ""
 	});
 
-	// Chart of Accounts (COA) state
-	const [accountsList, setAccountsList] = useState([
-		{ code: "1000", name: "Cash and Bank", type: "Assets", isDebit: true, baseVal: 12000000 },
-		{ code: "1001", name: "GTB Operating Account", type: "Assets", isDebit: true, baseVal: 3850000 },
-		{ code: "1100", name: "Accounts Receivable", type: "Assets", isDebit: true, useOutstandingInvoice: true },
-		{ code: "1300", name: "Fixed Assets (Fleet Vehicles)", type: "Assets", isDebit: true, baseVal: 45000000 },
-		{ code: "1390", name: "Accumulated Depreciation", type: "Assets", isDebit: false, baseVal: 15000000 },
-		{ code: "2000", name: "Accounts Payable", type: "Liabilities", isDebit: false, usePendingPayables: true },
-		{ code: "2100", name: "Tax Payable", type: "Liabilities", isDebit: false, baseVal: 3.75 },
-		{ code: "3000", name: "Owner Equity", type: "Equity", isDebit: false, useEquity: true },
-		{ code: "10010", name: "REVENUE - IHS OUTSOURCED DRIVERS", type: "Income", isDebit: false, revenueRatio: 0.4 },
-		{ code: "10020", name: "REVENUE - IHS STAFF BUS", type: "Income", isDebit: false, revenueRatio: 0.3 },
-		{ code: "10130", name: "REVENUE - SHUTTLE CONTRACTS", type: "Income", isDebit: false, revenueRatio: 0.3 },
-		{ code: "20010", name: "HIACE/STAFF BUS REPAIR & MAINTENANCE", type: "Expenses", isDebit: true, expenseRatio: 0.5 },
-		{ code: "20020", name: "FLEET REPAIR AND MAINTENANCE - IHS", type: "Expenses", isDebit: true, expenseRatio: 0.3 },
-		{ code: "30060", name: "SALARY AND WAGES", type: "Expenses", isDebit: true, expenseRatio: 0.2 }
-	]);
+	// Chart of Accounts (COA) state — loaded from tenant Neon DB
+	const [accountsList, setAccountsList] = useState<COAAccount[]>([]);
 	const [coaSearchQuery, setCoaSearchQuery] = useState("");
 	const [coaFilterType, setCoaFilterType] = useState("All");
 	const [showAddAccountModal, setShowAddAccountModal] = useState(false);
@@ -113,87 +89,90 @@ export default function AccountantLayout({ children }: { children: React.ReactNo
 
 	const [ledgerSearchQuery, setLedgerSearchQuery] = useState("");
 
-	// Fetch all data from the finance microservice
+	// Fetch accounting data from tenant-scoped Neon DB APIs + optional ERP microservice
 	const fetchFinanceData = async () => {
 		try {
-			const timeoutSignal = AbortSignal.timeout(1500);
-			// Fetch Stats
-			const statsRes = await fetch(`${FINANCE_API_URL}/stats`, { signal: timeoutSignal }).catch(() => null);
-			if (statsRes && statsRes.ok) {
-				const statsData = await statsRes.json();
-				setStats(statsData);
+			const [coaRes, jrnRes, bankRes, recRes, docRes] = await Promise.all([
+				accountingFetch("/api/erp/accounting/coa").catch(() => null),
+				accountingFetch("/api/erp/accounting/journals").catch(() => null),
+				accountingFetch("/api/erp/accounting/bank-accounts").catch(() => null),
+				accountingFetch("/api/erp/accounting/reconciliations").catch(() => null),
+				accountingFetch("/api/erp/accounting/documents").catch(() => null),
+			]);
+
+			if (coaRes && coaRes.ok) {
+				const coaData = await coaRes.json();
+				if (Array.isArray(coaData.accounts)) {
+					setAccountsList(coaData.accounts);
+				}
 			}
 
-			// Fetch Expenses
-			const expRes = await fetch(`${FINANCE_API_URL}/expenses`, { signal: timeoutSignal }).catch(() => null);
-			if (expRes && expRes.ok) {
-				const expData = await expRes.json();
-				if (Array.isArray(expData) && expData.length > 0) setExpenses(expData);
+			if (jrnRes && jrnRes.ok) {
+				const jrnData = await jrnRes.json();
+				if (Array.isArray(jrnData.lines)) {
+					setJournalEntries(jrnData.lines);
+				}
 			}
 
-			// Fetch Invoices
-			const invRes = await fetch(`${FINANCE_API_URL}/invoices`, { signal: timeoutSignal }).catch(() => null);
-			if (invRes && invRes.ok) {
-				const invData = await invRes.json();
-				if (Array.isArray(invData) && invData.length > 0) setInvoices(invData);
+			if (bankRes && bankRes.ok) {
+				const bankData = await bankRes.json();
+				if (Array.isArray(bankData.accounts)) {
+					setBankAccounts(bankData.accounts);
+				}
 			}
 
-			// Fetch Reconciliations
-			const recRes = await fetch(`${FINANCE_API_URL}/reconciliations`, { signal: timeoutSignal }).catch(() => null);
 			if (recRes && recRes.ok) {
 				const recData = await recRes.json();
-				if (Array.isArray(recData) && recData.length > 0) setReconciliations(recData);
+				if (Array.isArray(recData.reconciliations)) {
+					setReconciliations(recData.reconciliations);
+				}
 			}
 
-			// Fetch Transactions
-			const txRes = await fetch(`${FINANCE_API_URL}/transactions`, { signal: timeoutSignal }).catch(() => null);
-			if (txRes && txRes.ok) {
-				const txData = await txRes.json();
-				if (Array.isArray(txData) && txData.length > 0) setTransactions(txData);
+			if (docRes && docRes.ok) {
+				const docData = await docRes.json();
+				const loadedInvs: Invoice[] = Array.isArray(docData.invoices) ? docData.invoices : [];
+				const loadedExps: Expense[] = Array.isArray(docData.expenses) ? docData.expenses : [];
+				setInvoices(loadedInvs);
+				setExpenses(loadedExps);
+				const totalRevenue = loadedInvs.filter(i => i.status === "Paid").reduce((s, i) => s + i.amount, 0);
+				const outstandingInvoice = loadedInvs.filter(i => i.status !== "Paid" && i.status !== "Cancelled").reduce((s, i) => s + i.amount, 0);
+				const totalExpenses = loadedExps.filter(e => e.status === "Disbursed").reduce((s, e) => s + e.amount, 0);
+				const pendingPayables = loadedExps.filter(e => e.status === "Pending" || e.status === "Approved").reduce((s, e) => s + e.amount, 0);
+				setStats({ totalRevenue, totalExpenses, pendingPayables, outstandingInvoice });
+			}
+
+			if (FINANCE_API_URL) {
+				const timeoutSignal = AbortSignal.timeout(2500);
+				const [statsRes, expRes, invRes, txRes] = await Promise.all([
+					fetch(`${FINANCE_API_URL}/stats`, { signal: timeoutSignal }).catch(() => null),
+					fetch(`${FINANCE_API_URL}/expenses`, { signal: timeoutSignal }).catch(() => null),
+					fetch(`${FINANCE_API_URL}/invoices`, { signal: timeoutSignal }).catch(() => null),
+					fetch(`${FINANCE_API_URL}/transactions`, { signal: timeoutSignal }).catch(() => null),
+				]);
+
+				if (statsRes && statsRes.ok) {
+					setStats(await statsRes.json());
+				}
+				if (expRes && expRes.ok) {
+					const expData = await expRes.json();
+					if (Array.isArray(expData)) setExpenses(expData);
+				}
+				if (invRes && invRes.ok) {
+					const invData = await invRes.json();
+					if (Array.isArray(invData)) setInvoices(invData);
+				}
+				if (txRes && txRes.ok) {
+					const txData = await txRes.json();
+					if (Array.isArray(txData)) setTransactions(txData);
+				}
 			}
 
 			setError(null);
 		} catch (err: any) {
-			console.warn("Using cached local finance records:", err);
+			setError(err?.message || "Failed to load accounting data");
 		} finally {
 			setLoading(false);
 		}
-	};
-
-	const loadLocalFallback = () => {
-		setStats({
-			totalRevenue: 2420000,
-			totalExpenses: 760000,
-			pendingPayables: 310000,
-			outstandingInvoice: 4250000
-		});
-
-		setExpenses([
-			{ id: "exp-1", title: "Weekly Fuel Imprest - Lagos Fleet", category: "Fleet Operations", amount: 450000, status: "Approved", requestedBy: "Arotile Rotimi Seyi", createdAt: "2026-07-15T10:00:00Z" },
-			{ id: "exp-2", title: "Office Internet Subscription", category: "Office Administration", amount: 75000, status: "Approved", requestedBy: "Emmanuel Victor Okon", createdAt: "2026-07-12T08:30:00Z" },
-			{ id: "exp-3", title: "Bus Repair & Spare Parts (Bus 04)", category: "Fleet Operations", amount: 280000, status: "Pending", requestedBy: "Arotile Rotimi Seyi", createdAt: "2026-07-16T14:15:00Z" },
-			{ id: "exp-4", title: "Weekly Petty Cash - Front Desk Support", category: "Petty Cash", amount: 30000, status: "Disbursed", requestedBy: "Victoria Aghogho Otojareri", createdAt: "2026-07-14T09:00:00Z" }
-		]);
-
-		setInvoices([
-			{ id: "inv-1", invoiceNumber: "INV-2026-001", customerName: "Dangote Group Plc", customerEmail: "billing@dangote.com", amount: 1850000, dueDate: "2026-07-25", status: "Unpaid", createdAt: "2026-07-10T11:00:00Z" },
-			{ id: "inv-2", invoiceNumber: "INV-2026-002", customerName: "Jumia Nigeria", customerEmail: "finance@jumia.com.ng", amount: 920000, dueDate: "2026-07-15", status: "Paid", createdAt: "2026-07-01T09:00:00Z" },
-			{ id: "inv-3", invoiceNumber: "INV-2026-003", customerName: "Interswitch Group", customerEmail: "vendor-mgmt@interswitch.com", amount: 2400000, dueDate: "2026-08-05", status: "Unpaid", createdAt: "2026-07-12T15:30:00Z" },
-			{ id: "inv-4", invoiceNumber: "INV-2026-004", customerName: "Andela Devs Ltd", customerEmail: "ops-payments@andela.com", amount: 680000, dueDate: "2026-07-01", status: "Overdue", createdAt: "2026-06-25T10:00:00Z" }
-		]);
-
-		setReconciliations([
-			{ id: "rec-1", title: "Weekly Shuttle Services Reconciliation (W27)", type: "Shuttle", periodStart: "2026-07-01", periodEnd: "2026-07-07", expectedAmount: 1250000, actualAmount: 1250000, discrepancy: 0, status: "Resolved", preparedBy: "Victoria Aghogho Otojareri", createdAt: "2026-07-08T16:00:00Z" },
-			{ id: "rec-2", title: "KHLC Training Bus Fuel & Operations", type: "KHLC", periodStart: "2026-07-01", periodEnd: "2026-07-07", expectedAmount: 320000, actualAmount: 315000, discrepancy: -5000, status: "Resolved", preparedBy: "Victoria Aghogho Otojareri", createdAt: "2026-07-08T16:30:00Z" },
-			{ id: "rec-3", title: "Rental Bus Operations - Airport Runs", type: "Rental Bus", periodStart: "2026-07-08", periodEnd: "2026-07-14", expectedAmount: 850000, actualAmount: 800000, discrepancy: -50000, status: "Flagged", preparedBy: "Victoria Aghogho Otojareri", createdAt: "2026-07-15T12:00:00Z" }
-		]);
-
-		setTransactions([
-			{ id: "txn-1", type: "Credit", category: "Revenue - Fleet Rental", amount: 920000, date: "2026-07-14", description: "Payment received from Jumia Nigeria for invoice INV-2026-002", createdAt: "2026-07-14T09:30:00Z" },
-			{ id: "txn-2", type: "Debit", category: "Expense - Fleet Operations", amount: 450000, date: "2026-07-05", description: "Fuel Imprest disbursement for Lagos fleet operations", createdAt: "2026-07-05T11:00:00Z" },
-			{ id: "txn-3", type: "Debit", category: "Expense - Petty Cash", amount: 30000, date: "2026-07-02", description: "Disbursement of weekly petty cash to admin desk", createdAt: "2026-07-02T10:00:00Z" },
-			{ id: "txn-4", type: "Credit", category: "Revenue - Bus Ticket Sales", amount: 1500000, date: "2026-07-10", description: "Weekly cash and card ticket sales from terminals", createdAt: "2026-07-10T17:00:00Z" }
-		]);
 	};
 
 	useEffect(() => {
@@ -221,45 +200,72 @@ export default function AccountantLayout({ children }: { children: React.ReactNo
 		}
 
 		try {
-			const res = await fetch(`${FINANCE_API_URL}/invoices`, {
+			const res = await accountingFetch("/api/erp/accounting/documents", {
 				method: "POST",
-				headers: { "Content-Type": "application/json" },
 				body: JSON.stringify({
+					kind: "invoice",
 					customerName: newInvoice.customerName,
 					customerEmail: newInvoice.customerEmail,
 					amount: amountNum,
 					dueDate: newInvoice.dueDate,
-					description: newInvoice.description || undefined
+					description: newInvoice.description || undefined,
+					actorName: currentUser?.name || "Billing Desk"
 				})
 			});
-			if (res.ok) {
+			const data = await res.json().catch(() => ({}));
+			if (res.ok && data.success) {
 				setShowInvoiceModal(false);
 				setNewInvoice({ customerName: "", customerEmail: "", amount: "", dueDate: "", description: "" });
-				fetchFinanceData();
+				await fetchFinanceData();
 			} else {
-				alert("Failed to submit invoice to microservice.");
+				alert(data.error || "Failed to save invoice.");
 			}
-		} catch (err) {
-			alert("Error connecting to server. Creating locally instead.");
-			const mockInv: Invoice = {
-				id: `inv-${Date.now()}`,
-				invoiceNumber: `INV-2026-${Math.floor(Math.random() * 1000)}`,
-				customerName: newInvoice.customerName,
-				customerEmail: newInvoice.customerEmail,
-				amount: amountNum,
-				dueDate: newInvoice.dueDate,
-				status: "Unpaid",
-				description: newInvoice.description || undefined,
-				createdAt: new Date().toISOString()
-			};
-			setInvoices(prev => [mockInv, ...prev]);
-			setStats(prev => ({
-				...prev,
-				outstandingInvoice: prev.outstandingInvoice + amountNum
-			}));
-			setShowInvoiceModal(false);
-			setNewInvoice({ customerName: "", customerEmail: "", amount: "", dueDate: "", description: "" });
+		} catch (err: any) {
+			alert(err?.message || "Failed to save invoice.");
 		}
+	};
+
+	const uploadExpenseDocument = async (file: File, docType: ExpenseDocumentType): Promise<ExpenseDocument> => {
+		const formData = new FormData();
+		formData.append("file", file);
+		formData.append("folder", "accounting/expenses");
+		if (typeof window !== "undefined") {
+			const params = new URLSearchParams(window.location.search);
+			const tenant = params.get("tenant") || localStorage.getItem("tenantSlug") || "";
+			if (tenant) formData.append("tenantSlug", tenant);
+		}
+		try {
+			const res = await fetch("/api/upload", { method: "POST", body: formData });
+			if (res.ok) {
+				const data = await res.json();
+				const uploadedUrl = data.url || data.secure_url || data.data?.url;
+				if (uploadedUrl) {
+					return {
+						id: `doc-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+						docType,
+						fileName: file.name,
+						url: uploadedUrl,
+						uploadedAt: new Date().toISOString()
+					};
+				}
+			}
+		} catch {
+			// Fall back to local object URL when upload endpoint is unavailable in offline dev
+		}
+		return {
+			id: `doc-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+			docType,
+			fileName: file.name,
+			url: URL.createObjectURL(file),
+			uploadedAt: new Date().toISOString()
+		};
+	};
+
+	const handleAttachDisbursementReceipt = async (expenseId: string, file: File) => {
+		const receiptDoc = await uploadExpenseDocument(file, "Payment Receipt");
+		setExpenses(prev =>
+			prev.map(exp => (exp.id === expenseId ? { ...exp, paymentReceipt: receiptDoc } : exp))
+		);
 	};
 
 	const handleCreateExpense = async (e: React.FormEvent) => {
@@ -270,45 +276,31 @@ export default function AccountantLayout({ children }: { children: React.ReactNo
 			return;
 		}
 
-		const requestedBy = currentUser?.name || "Victoria Aghogho Otojareri";
+		const requestedBy = currentUser?.name || "Employee";
 
 		try {
-			const res = await fetch(`${FINANCE_API_URL}/expenses`, {
+			const res = await accountingFetch("/api/erp/accounting/documents", {
 				method: "POST",
-				headers: { "Content-Type": "application/json" },
 				body: JSON.stringify({
+					kind: "expense",
 					title: newExpense.title,
 					category: newExpense.category,
 					amount: amountNum,
-					requestedBy: requestedBy,
-					description: newExpense.description || undefined
+					requestedBy,
+					description: newExpense.description || undefined,
+					supportingDocs: newExpense.supportingDocs
 				})
 			});
-			if (res.ok) {
+			const data = await res.json().catch(() => ({}));
+			if (res.ok && data.success) {
 				setShowExpenseModal(false);
-				setNewExpense({ title: "", category: "Fleet Operations", amount: "", description: "" });
-				fetchFinanceData();
+				setNewExpense({ title: "", category: "Operations", amount: "", description: "", docType: "Quotation", supportingDocs: [] });
+				await fetchFinanceData();
 			} else {
-				alert("Failed to submit expense request.");
+				alert(data.error || "Failed to submit expense request.");
 			}
-		} catch (err) {
-			alert("Error connecting to server. Submitting locally.");
-			const mockExp: Expense = {
-				id: `exp-${Date.now()}`,
-				title: newExpense.title,
-				category: newExpense.category,
-				amount: amountNum,
-				status: "Pending",
-				requestedBy: requestedBy,
-				createdAt: new Date().toISOString()
-			};
-			setExpenses(prev => [mockExp, ...prev]);
-			setStats(prev => ({
-				...prev,
-				pendingPayables: prev.pendingPayables + amountNum
-			}));
-			setShowExpenseModal(false);
-			setNewExpense({ title: "", category: "Fleet Operations", amount: "", description: "" });
+		} catch (err: any) {
+			alert(err?.message || "Failed to submit expense request.");
 		}
 	};
 
@@ -321,13 +313,11 @@ export default function AccountantLayout({ children }: { children: React.ReactNo
 			return;
 		}
 
-		const discrepancy = actualNum - expectedNum;
-		const preparedBy = currentUser?.name || "Victoria Aghogho Otojareri";
+		const preparedBy = currentUser?.name || "Accountant";
 
 		try {
-			const res = await fetch(`${FINANCE_API_URL}/reconciliations`, {
+			const res = await accountingFetch("/api/erp/accounting/reconciliations", {
 				method: "POST",
-				headers: { "Content-Type": "application/json" },
 				body: JSON.stringify({
 					title: newReconcile.title,
 					type: newReconcile.type,
@@ -335,134 +325,100 @@ export default function AccountantLayout({ children }: { children: React.ReactNo
 					periodEnd: newReconcile.periodEnd,
 					expectedAmount: expectedNum,
 					actualAmount: actualNum,
-					preparedBy: preparedBy,
+					preparedBy,
 					notes: newReconcile.notes || undefined
 				})
 			});
-			if (res.ok) {
+			const data = await res.json().catch(() => ({}));
+			if (res.ok && data.success) {
 				setShowReconcileModal(false);
 				setNewReconcile({ title: "", type: "Shuttle", periodStart: "", periodEnd: "", expectedAmount: "", actualAmount: "", notes: "" });
 				fetchFinanceData();
 			} else {
-				alert("Failed to save reconciliation log.");
+				alert(data.error || "Failed to save reconciliation log.");
 			}
-		} catch (err) {
-			alert("Error connecting to server. Saving locally.");
-			const mockRec: Reconciliation = {
-				id: `rec-${Date.now()}`,
-				title: newReconcile.title,
-				type: newReconcile.type,
-				periodStart: newReconcile.periodStart,
-				periodEnd: newReconcile.periodEnd,
-				expectedAmount: expectedNum,
-				actualAmount: actualNum,
-				discrepancy: discrepancy,
-				status: discrepancy === 0 ? "Resolved" : "Flagged",
-				preparedBy: preparedBy,
-				notes: newReconcile.notes || undefined,
-				createdAt: new Date().toISOString()
-			};
-			setReconciliations(prev => [mockRec, ...prev]);
-			setShowReconcileModal(false);
-			setNewReconcile({ title: "", type: "Shuttle", periodStart: "", periodEnd: "", expectedAmount: "", actualAmount: "", notes: "" });
+		} catch (err: any) {
+			alert(err?.message || "Failed to save reconciliation log.");
 		}
 	};
 
 	const handleResolveReconciliation = async (id: string) => {
 		try {
-			const res = await fetch(`${FINANCE_API_URL}/reconciliations?id=${id}`, {
-				method: "PUT",
-				headers: { "Content-Type": "application/json" }
+			const res = await accountingFetch("/api/erp/accounting/reconciliations", {
+				method: "PATCH",
+				body: JSON.stringify({ id, actorName: currentUser?.name || "Chief Accountant" })
 			});
 			if (res.ok) {
 				fetchFinanceData();
 			} else {
-				alert("Failed to update status on server.");
+				const data = await res.json().catch(() => ({}));
+				alert(data.error || "Failed to update reconciliation status.");
 			}
-		} catch (err) {
-			const rec = reconciliations.find(r => r.id === id);
-			if (rec) {
-				rec.status = "Resolved";
-				setReconciliations([...reconciliations]);
-			}
+		} catch (err: any) {
+			alert(err?.message || "Failed to resolve reconciliation.");
 		}
 	};
 
 	const handleUpdateInvoiceStatus = async (id: string, status: string) => {
-		try {
-			const res = await fetch(`${FINANCE_API_URL}/invoices`, {
-				method: "PUT",
-				headers: { "Content-Type": "application/json" },
-				body: JSON.stringify({ id, status })
-			});
-			if (res.ok) {
-				fetchFinanceData();
-			} else {
-				alert("Failed to update status.");
-			}
-		} catch (err) {
-			const inv = invoices.find(i => i.id === id);
-			if (!inv) return;
-			const oldStatus = inv.status;
-			inv.status = status;
-			setInvoices([...invoices]);
+		const inv = invoices.find(i => i.id === id);
+		await accountingFetch("/api/erp/accounting/documents", {
+			method: "PATCH",
+			body: JSON.stringify({
+				kind: "invoice",
+				id,
+				status,
+				actorName: currentUser?.name || "Chief Accountant"
+			})
+		});
 
-			if (status === "Paid") {
-				setStats(prev => ({
-					...prev,
-					outstandingInvoice: Math.max(0, prev.outstandingInvoice - inv.amount),
-					totalRevenue: prev.totalRevenue + inv.amount
-				}));
-				const newTxn: Transaction = {
-					id: `txn-${Date.now()}`,
-					type: "Credit",
-					category: "Revenue - Invoiced",
-					amount: inv.amount,
-					date: new Date().toISOString().split("T")[0],
-					description: `Payment received for Invoice ${inv.invoiceNumber} (${inv.customerName})`,
-					createdAt: new Date().toISOString()
-				};
-				setTransactions(prev => [newTxn, ...prev]);
-			}
+		if (inv && status === "Paid") {
+			const today = new Date().toISOString().split("T")[0];
+			const bankAcct = bankAccounts[0]?.chartAccount || "1000 - Cash and Bank";
+			await createJournalEntry({
+				entryDate: today,
+				reference: `Invoice Payment ${inv.invoiceNumber}`,
+				description: `Payment received from ${inv.customerName} for ${inv.invoiceNumber}`,
+				sourceModule: "Billing",
+				sourceId: inv.id,
+				idempotencyKey: `inv-paid-${inv.id}`,
+				lines: [
+					{ accountName: bankAcct, debit: inv.amount, credit: 0, counterparty: inv.customerName },
+					{ accountName: "1100 - Accounts Receivable", debit: 0, credit: inv.amount, counterparty: inv.customerName },
+				],
+			});
 		}
+		await fetchFinanceData();
 	};
 
 	const handleUpdateExpenseStatus = async (id: string, status: string) => {
-		try {
-			const res = await fetch(`${FINANCE_API_URL}/expenses`, {
-				method: "PUT",
-				headers: { "Content-Type": "application/json" },
-				body: JSON.stringify({ id, status })
-			});
-			if (res.ok) {
-				fetchFinanceData();
-			} else {
-				alert("Failed to update status.");
-			}
-		} catch (err) {
-			const exp = expenses.find(e => e.id === id);
-			if (!exp) return;
-			exp.status = status;
-			setExpenses([...expenses]);
+		const exp = expenses.find(e => e.id === id);
+		await accountingFetch("/api/erp/accounting/documents", {
+			method: "PATCH",
+			body: JSON.stringify({
+				kind: "expense",
+				id,
+				status,
+				actorName: currentUser?.name || "Chief Accountant"
+			})
+		});
 
-			if (status === "Disbursed") {
-				setStats(prev => ({
-					...prev,
-					pendingPayables: Math.max(0, prev.pendingPayables - exp.amount),
-					totalExpenses: prev.totalExpenses + exp.amount
-				}));
-				const newTxn: Transaction = {
-					id: `txn-${Date.now()}`,
-					type: "Debit",
-					category: `Expense - ${exp.category}`,
-					amount: exp.amount,
-					date: new Date().toISOString().split("T")[0],
-					description: `Disbursement for Expense: ${exp.title} (Requested by ${exp.requestedBy})`,
-					createdAt: new Date().toISOString()
-				};
-				setTransactions(prev => [newTxn, ...prev]);
-			}
+		if (exp && status === "Disbursed") {
+			const today = new Date().toISOString().split("T")[0];
+			const bankAcct = bankAccounts[0]?.chartAccount || "1000 - Cash and Bank";
+			await createJournalEntry({
+				entryDate: today,
+				reference: `Expense Disbursement ${exp.title}`,
+				description: `Disbursement for ${exp.title} (${exp.category})`,
+				sourceModule: "Expense",
+				sourceId: exp.id,
+				idempotencyKey: `exp-disbursed-${exp.id}`,
+				lines: [
+					{ accountName: `5000 - ${exp.category}`, debit: exp.amount, credit: 0, counterparty: exp.requestedBy },
+					{ accountName: bankAcct, debit: 0, credit: exp.amount, counterparty: exp.requestedBy },
+				],
+			});
 		}
+		await fetchFinanceData();
 	};
 
 	// Format currency (Naira)
@@ -488,44 +444,181 @@ export default function AccountantLayout({ children }: { children: React.ReactNo
 		return isNegative ? `-${formatted}` : formatted;
 	};
 
-	const totalAssets = stats.totalRevenue - stats.totalExpenses + 12000000;
-	const totalLiabilities = stats.pendingPayables + 50000;
-	const equity = totalAssets - totalLiabilities;
-	const netPosition = stats.totalRevenue - stats.totalExpenses;
-
-	// Chart of accounts mock array based on the screenshot
-	const chartOfAccounts = accountsList.map(a => {
-		let val = 0;
-		if (a.useOutstandingInvoice) {
-			val = stats.outstandingInvoice;
-		} else if (a.usePendingPayables) {
-			val = stats.pendingPayables;
-		} else if (a.useEquity) {
-			val = equity;
-		} else if (a.revenueRatio !== undefined) {
-			val = stats.totalRevenue * a.revenueRatio;
-		} else if (a.expenseRatio !== undefined) {
-			val = stats.totalExpenses * a.expenseRatio;
-		} else if (a.code === "1000") {
-			val = totalAssets - 4000000;
-		} else {
-			val = a.baseVal || 0;
+	const createJournalEntry = async (payload: CreateJournalPayload) => {
+		try {
+			const res = await accountingFetch("/api/erp/accounting/journals", {
+				method: "POST",
+				body: JSON.stringify({
+					...payload,
+					preparedBy: currentUser?.name || "Finance Preparer",
+				}),
+			});
+			const data = await res.json().catch(() => ({}));
+			if (!res.ok || !data.success) {
+				return { ok: false, error: data.error || "Failed to create journal entry" };
+			}
+			await fetchFinanceData();
+			return { ok: true, journalNumber: data.journalNumber };
+		} catch (err: any) {
+			return { ok: false, error: err?.message || "Failed to create journal entry" };
 		}
+	};
 
-		return {
-			code: a.code,
-			name: a.name,
-			type: a.type,
-			debit: a.isDebit ? val : 0,
-			credit: !a.isDebit ? val : 0,
-			status: "Active"
-		};
-	});
+	const approveJournalEntry = async (journalId: string) => {
+		try {
+			const res = await accountingFetch("/api/erp/accounting/journals", {
+				method: "PATCH",
+				body: JSON.stringify({
+					action: "approve",
+					journalId,
+					actorName: currentUser?.name || "Chief Accountant",
+				}),
+			});
+			const data = await res.json().catch(() => ({}));
+			if (!res.ok || !data.success) {
+				return { ok: false, error: data.error || "Failed to approve journal entry" };
+			}
+			await fetchFinanceData();
+			return { ok: true };
+		} catch (err: any) {
+			return { ok: false, error: err?.message || "Failed to approve journal entry" };
+		}
+	};
 
-	const navTabs = [
-		{ id: "overview", label: "Finance Hub", slug: "/erp/accountant/overview" },
-		{ id: "coa", label: "Chart of Accounts", slug: "/erp/accountant/coa" }
-	];
+	const rejectJournalEntry = async (journalId: string, reason?: string) => {
+		try {
+			const res = await accountingFetch("/api/erp/accounting/journals", {
+				method: "PATCH",
+				body: JSON.stringify({
+					action: "reject",
+					journalId,
+					reason,
+					actorName: currentUser?.name || "Chief Accountant",
+				}),
+			});
+			const data = await res.json().catch(() => ({}));
+			if (!res.ok || !data.success) {
+				return { ok: false, error: data.error || "Failed to reject journal entry" };
+			}
+			await fetchFinanceData();
+			return { ok: true };
+		} catch (err: any) {
+			return { ok: false, error: err?.message || "Failed to reject journal entry" };
+		}
+	};
+
+	const reverseJournalEntry = async (journalId: string, reason?: string) => {
+		try {
+			const res = await accountingFetch("/api/erp/accounting/journals", {
+				method: "PATCH",
+				body: JSON.stringify({
+					action: "reverse",
+					journalId,
+					reason,
+					actorName: currentUser?.name || "Accountant",
+				}),
+			});
+			const data = await res.json().catch(() => ({}));
+			if (!res.ok || !data.success) {
+				return { ok: false, error: data.error || "Failed to reverse journal entry" };
+			}
+			await fetchFinanceData();
+			return { ok: true };
+		} catch (err: any) {
+			return { ok: false, error: err?.message || "Failed to reverse journal entry" };
+		}
+	};
+
+	const deleteJournalEntry = async (journalId: string) => {
+		try {
+			const actor = encodeURIComponent(currentUser?.name || "Accountant");
+			const res = await accountingFetch(
+				`/api/erp/accounting/journals?id=${encodeURIComponent(journalId)}&actorName=${actor}`,
+				{ method: "DELETE" }
+			);
+			const data = await res.json().catch(() => ({}));
+			if (!res.ok || !data.success) {
+				return { ok: false, error: data.error || "Failed to delete journal entry" };
+			}
+			await fetchFinanceData();
+			return { ok: true };
+		} catch (err: any) {
+			return { ok: false, error: err?.message || "Failed to delete journal entry" };
+		}
+	};
+
+	const createCoaAccount = async (payload: any) => {
+		try {
+			const res = await accountingFetch("/api/erp/accounting/coa", {
+				method: "POST",
+				body: JSON.stringify({
+					...payload,
+					actorName: currentUser?.name || "Accountant",
+				}),
+			});
+			const data = await res.json().catch(() => ({}));
+			if (!res.ok || !data.success) {
+				return { ok: false, error: data.error || "Failed to create account" };
+			}
+			await fetchFinanceData();
+			return { ok: true };
+		} catch (err: any) {
+			return { ok: false, error: err?.message || "Failed to create account" };
+		}
+	};
+
+	const updateCoaAccount = async (payload: any) => {
+		try {
+			const res = await accountingFetch("/api/erp/accounting/coa", {
+				method: "PUT",
+				body: JSON.stringify({
+					...payload,
+					actorName: currentUser?.name || "Accountant",
+				}),
+			});
+			const data = await res.json().catch(() => ({}));
+			if (!res.ok || !data.success) {
+				return { ok: false, error: data.error || "Failed to update account" };
+			}
+			await fetchFinanceData();
+			return { ok: true };
+		} catch (err: any) {
+			return { ok: false, error: err?.message || "Failed to update account" };
+		}
+	};
+
+	const deleteCoaAccount = async (code: string) => {
+		try {
+			const actor = encodeURIComponent(currentUser?.name || "Accountant");
+			const res = await accountingFetch(
+				`/api/erp/accounting/coa?code=${encodeURIComponent(code)}&actorName=${actor}`,
+				{ method: "DELETE" }
+			);
+			const data = await res.json().catch(() => ({}));
+			if (!res.ok || !data.success) {
+				return { ok: false, error: data.error || "Failed to delete account" };
+			}
+			await fetchFinanceData();
+			return { ok: true };
+		} catch (err: any) {
+			return { ok: false, error: err?.message || "Failed to delete account" };
+		}
+	};
+
+	// Chart of Accounts derived directly from Neon DB (with posted GL totals)
+	const chartOfAccounts: COAAccount[] = accountsList.map((a: any) => ({
+		id: a.id,
+		code: a.code,
+		name: a.name,
+		type: a.type,
+		normalBalance: a.normalBalance,
+		isDebit: a.isDebit ?? a.normalBalance === "Debit",
+		openingBalance: Number(a.openingBalance || 0),
+		debit: Number(a.debit || 0),
+		credit: Number(a.credit || 0),
+		closingBalance: Number(a.closingBalance || 0),
+		status: a.status || "Active"
+	}));
 
 	const getActiveTab = () => {
 		if (pathname.includes("/coa")) return "coa";
@@ -533,7 +626,14 @@ export default function AccountantLayout({ children }: { children: React.ReactNo
 	};
 
 	const activeTab = getActiveTab();
-	const isClientsPage = pathname.includes("/clients") || 
+	const isClientsPage = pathname.includes("/billing") ||
+		pathname.includes("/expense") ||
+		pathname.includes("/accounting") ||
+		pathname.includes("/budget") ||
+		pathname.includes("/reporting") ||
+		pathname.includes("/fixed-assets") ||
+		pathname.includes("/external-audit") ||
+		pathname.includes("/clients") || 
 		pathname.includes("/vendors") || 
 		pathname.includes("/bills") || 
 		pathname.includes("/debit-notes") || 
@@ -594,6 +694,9 @@ export default function AccountantLayout({ children }: { children: React.ReactNo
 				invoices,
 				reconciliations,
 				transactions,
+				journalEntries,
+				setJournalEntries,
+				bankAccounts,
 				loading,
 				error,
 				accountsList,
@@ -628,11 +731,21 @@ export default function AccountantLayout({ children }: { children: React.ReactNo
 				handleResolveReconciliation,
 				handleUpdateInvoiceStatus,
 				handleUpdateExpenseStatus,
+				uploadExpenseDocument,
+				handleAttachDisbursementReceipt,
+				createJournalEntry,
+				approveJournalEntry,
+				rejectJournalEntry,
+				reverseJournalEntry,
+				deleteJournalEntry,
+				createCoaAccount,
+				updateCoaAccount,
+				deleteCoaAccount,
 				formatNaira,
 				formatNairaShort
 			}}
 		>
-			<RoleGuard allowedRoles={["admin", "md", "accountant"]} requiredModule="accounting">
+			<RoleGuard allowedRoles={["admin", "md", "accountant", "accounts_payable", "accounts_receivable"]} requiredModule="accounting">
 				<BusinessShell
 					title="Finance & Accounting Hub"
 					subtitle="Corporate financial governance, invoice management, cashbook reconciliations, and Chart of Accounts."
@@ -658,7 +771,7 @@ export default function AccountantLayout({ children }: { children: React.ReactNo
 							{/* Action Buttons Row */}
 							<div className="flex items-center gap-2 flex-wrap mt-3">
 								<button
-									onClick={() => router.push("/erp/accountant/invoices?create=true")}
+									onClick={() => router.push("/erp/accountant/billing/invoices?create=true")}
 									className="px-4 py-2 bg-blue-600 hover:bg-blue-700 text-white font-bold rounded-xl text-xs transition-all shadow-sm cursor-pointer border-none"
 								>
 									Create Invoice
@@ -676,33 +789,6 @@ export default function AccountantLayout({ children }: { children: React.ReactNo
 									New Reconciliation
 								</button>
 							</div>
-						</div>
-
-						{/* Nav Tabs */}
-						<div className="flex border-b border-gray-200 overflow-x-auto scrollbar-hide gap-1">
-							{navTabs.map((tab) => {
-								const isActive = activeTab === tab.id;
-								return (
-									<button
-										key={tab.id}
-										onClick={() => router.push(tab.slug)}
-										className={`relative px-5 py-3 font-extrabold text-xs whitespace-nowrap transition-all cursor-pointer ${
-											isActive
-												? "text-blue-600 font-bold"
-												: "text-slate-400 hover:text-slate-700"
-										}`}
-									>
-										{isActive && (
-											<motion.div
-												layoutId="activeAccountantSubmenuUnderline"
-												className="absolute bottom-0 left-0 right-0 h-0.5 bg-blue-600 z-10"
-												transition={{ type: "spring", stiffness: 380, damping: 30 }}
-											/>
-										)}
-										{tab.label}
-									</button>
-								);
-							})}
 						</div>
 
 						{loading ? (
@@ -738,23 +824,24 @@ export default function AccountantLayout({ children }: { children: React.ReactNo
 
 							{/* Form Body */}
 							<form
-								onSubmit={(e) => {
+								onSubmit={async (e) => {
 									e.preventDefault();
 									if (!newAccount.code || !newAccount.name) {
 										alert("Please fill in Code and Name fields.");
 										return;
 									}
 									const baseNum = parseFloat(newAccount.baseVal) || 0;
-									setAccountsList(prev => [
-										...prev,
-										{
-											code: newAccount.code,
-											name: newAccount.name,
-											type: newAccount.type,
-											isDebit: newAccount.isDebit === "true",
-											baseVal: baseNum
-										}
-									]);
+									const res = await createCoaAccount({
+										code: newAccount.code,
+										name: newAccount.name,
+										type: newAccount.type,
+										isDebit: newAccount.isDebit === "true",
+										openingBalance: baseNum
+									});
+									if (!res.ok) {
+										alert(res.error || "Failed to register account");
+										return;
+									}
 									setShowAddAccountModal(false);
 									setNewAccount({ code: "", name: "", type: "Assets", isDebit: "true", baseVal: "" });
 								}}
@@ -913,6 +1000,72 @@ export default function AccountantLayout({ children }: { children: React.ReactNo
 										placeholder="Spare parts replacement for Hiace Staff Bus"
 										className="px-3 py-2 bg-gray-50 border border-gray-200 text-xs rounded-xl focus:outline-none focus:border-blue-500 text-slate-800 font-semibold resize-none"
 									/>
+								</div>
+								<div className="flex flex-col gap-2 pt-2 border-t border-gray-100">
+									<label className="text-[10px] font-bold text-slate-450 uppercase">
+										Supporting Documents (Quotation / Proforma / Invoice / Receipt)
+									</label>
+									<div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+										<select
+											value={newExpense.docType}
+											onChange={(e) => setNewExpense({ ...newExpense, docType: e.target.value as ExpenseDocumentType })}
+											className="px-3 py-2 bg-gray-50 border border-gray-200 text-xs rounded-xl focus:outline-none focus:border-blue-500 text-slate-800 font-semibold"
+										>
+											<option value="Quotation">Quotation</option>
+											<option value="Proforma Invoice">Proforma Invoice</option>
+											<option value="Supplier Invoice">Supplier Invoice</option>
+											<option value="Receipt">Receipt</option>
+											<option value="Other">Other</option>
+										</select>
+										<label className="px-3 py-2 bg-slate-50 hover:bg-slate-100 border border-dashed border-gray-300 text-xs rounded-xl text-slate-700 font-bold text-center cursor-pointer transition-colors">
+											{uploadingExpenseDoc ? "Uploading..." : "+ Attach File"}
+											<input
+												type="file"
+												accept=".pdf,.png,.jpg,.jpeg,.webp"
+												disabled={uploadingExpenseDoc}
+												className="hidden"
+												onChange={async (e) => {
+													const file = e.target.files?.[0];
+													if (!file) return;
+													setUploadingExpenseDoc(true);
+													try {
+														const uploaded = await uploadExpenseDocument(file, newExpense.docType);
+														setNewExpense((prev: any) => ({
+															...prev,
+															supportingDocs: [...(prev.supportingDocs || []), uploaded]
+														}));
+													} finally {
+														setUploadingExpenseDoc(false);
+														e.target.value = "";
+													}
+												}}
+											/>
+										</label>
+									</div>
+									{newExpense.supportingDocs?.length > 0 && (
+										<div className="flex flex-wrap gap-1.5 mt-1">
+											{newExpense.supportingDocs.map((doc: ExpenseDocument) => (
+												<span
+													key={doc.id}
+													className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-blue-50 border border-blue-100 text-[11px] font-bold text-blue-700"
+												>
+													<span>{doc.docType}: {doc.fileName}</span>
+													<button
+														type="button"
+														onClick={() =>
+															setNewExpense((prev: any) => ({
+																...prev,
+																supportingDocs: prev.supportingDocs.filter((d: ExpenseDocument) => d.id !== doc.id)
+															}))
+														}
+														className="text-blue-500 hover:text-blue-800 bg-transparent border-none cursor-pointer font-black"
+													>
+														×
+													</button>
+												</span>
+											))}
+										</div>
+									)}
 								</div>
 								<div className="flex justify-end gap-2 mt-4 pt-4 border-t border-gray-100">
 									<button type="button" onClick={() => setShowExpenseModal(false)} className="px-4 py-2 border border-gray-200 text-slate-500 rounded-xl text-xs font-bold hover:bg-slate-50 bg-white">Cancel</button>

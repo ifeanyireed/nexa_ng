@@ -105,6 +105,22 @@ export interface JournalEntryLine {
 	reversedJournalId?: string;
 }
 
+export interface BudgetTarget {
+	id: string;
+	fiscalYear: string;
+	granularity: "Monthly" | "Quarterly" | "Annual";
+	department: string;
+	project: string;
+	coaAccount: string;
+	accountType: "Revenue" | "Expense" | "CapEx (Fixed Asset)";
+	owner: string;
+	priorYearActual: number;
+	plannedAmount: number;
+	committedAmount: number;
+	version: string;
+	status: "Draft" | "Submitted" | "Consolidated" | "Approved Baseline";
+}
+
 export interface COAAccount {
 	id?: string;
 	code: string;
@@ -165,6 +181,8 @@ interface FinanceContextType {
 	transactions: Transaction[];
 	journalEntries: JournalEntryLine[];
 	setJournalEntries: React.Dispatch<React.SetStateAction<JournalEntryLine[]>>;
+	budgetTargets: BudgetTarget[];
+	setBudgetTargets: React.Dispatch<React.SetStateAction<BudgetTarget[]>>;
 	bankAccounts: BankAccountItem[];
 	loading: boolean;
 	error: string | null;

@@ -3,6 +3,7 @@
 import React, { useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
 import { useFinance } from "../FinanceContext";
+import { computeTrialBalance } from "@/lib/financial-statements";
 import { 
 	IconDownload, 
 	IconSearch,
@@ -28,20 +29,17 @@ interface TrialBalanceRow {
 
 export default function TrialBalancePage() {
 	const router = useRouter();
-	const { chartOfAccounts } = useFinance();
+	const { chartOfAccounts, journalEntries } = useFinance();
 
 	const balances: TrialBalanceRow[] = useMemo(
 		() =>
-			chartOfAccounts.map((a) => {
-				const net = (a.openingBalance || 0) + (a.debit || 0) - (a.credit || 0);
-				return {
-					code: a.code,
-					name: a.name,
-					debit: net >= 0 ? net : 0,
-					credit: net < 0 ? Math.abs(net) : 0,
-				};
-			}),
-		[chartOfAccounts]
+			computeTrialBalance(chartOfAccounts, journalEntries).map((r) => ({
+				code: r.code,
+				name: r.name,
+				debit: r.debit,
+				credit: r.credit,
+			})),
+		[chartOfAccounts, journalEntries]
 	);
 
 	const [searchQuery, setSearchQuery] = useState("");

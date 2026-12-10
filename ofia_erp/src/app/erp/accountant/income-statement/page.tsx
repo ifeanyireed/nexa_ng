@@ -3,6 +3,7 @@
 import React, { useMemo } from "react";
 import { useRouter } from "next/navigation";
 import { useFinance } from "../FinanceContext";
+import { computeTrialBalance } from "@/lib/financial-statements";
 import { 
 	IconDownload, 
 	IconCheck,
@@ -22,25 +23,24 @@ const REPORTS_TABS = [
 
 export default function IncomeStatementPage() {
 	const router = useRouter();
-	const { chartOfAccounts, invoices, expenses } = useFinance();
+	const { chartOfAccounts, journalEntries, invoices, expenses } = useFinance();
+
+	const trialRows = useMemo(
+		() => computeTrialBalance(chartOfAccounts, journalEntries),
+		[chartOfAccounts, journalEntries]
+	);
 
 	const incomeAccounts = useMemo(
-		() => chartOfAccounts.filter((a) => a.type === "Income"),
-		[chartOfAccounts]
+		() => trialRows.filter((a) => a.type === "Income"),
+		[trialRows]
 	);
 	const expenseAccounts = useMemo(
-		() => chartOfAccounts.filter((a) => a.type === "Expenses"),
-		[chartOfAccounts]
+		() => trialRows.filter((a) => a.type === "Expenses"),
+		[trialRows]
 	);
 
-	const coaRevenue = incomeAccounts.reduce(
-		(sum, a) => sum + ((a.openingBalance || 0) + (a.credit || 0) - (a.debit || 0)),
-		0
-	);
-	const coaExpenses = expenseAccounts.reduce(
-		(sum, a) => sum + ((a.openingBalance || 0) + (a.debit || 0) - (a.credit || 0)),
-		0
-	);
+	const coaRevenue = incomeAccounts.reduce((sum, a) => sum + -a.netDebitCredit, 0);
+	const coaExpenses = expenseAccounts.reduce((sum, a) => sum + a.netDebitCredit, 0);
 
 	const totalRevenue =
 		coaRevenue > 0
@@ -103,7 +103,7 @@ export default function IncomeStatementPage() {
 							<h4 className="text-[10px] font-bold text-slate-400 uppercase tracking-wider mb-2">Revenue Accounts</h4>
 							{incomeAccounts.length > 0 ? (
 								incomeAccounts.map((acc) => {
-									const bal = (acc.openingBalance || 0) + (acc.credit || 0) - (acc.debit || 0);
+									const bal = -acc.netDebitCredit;
 									return (
 										<div key={acc.code} className="flex justify-between border-b border-gray-50 pb-1.5 mt-1.5">
 											<span className="text-slate-700">{acc.code} - {acc.name}</span>
@@ -140,7 +140,7 @@ export default function IncomeStatementPage() {
 							<h4 className="text-[10px] font-bold text-slate-400 uppercase tracking-wider mb-2">Operating Expenses</h4>
 							{expenseAccounts.length > 0 ? (
 								expenseAccounts.map((acc) => {
-									const bal = (acc.openingBalance || 0) + (acc.debit || 0) - (acc.credit || 0);
+									const bal = acc.netDebitCredit;
 									return (
 										<div key={acc.code} className="flex justify-between border-b border-gray-50 pb-1.5 mt-1.5">
 											<span className="text-slate-700">{acc.code} - {acc.name}</span>

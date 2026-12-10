@@ -3,6 +3,7 @@
 import React, { useMemo } from "react";
 import { useRouter } from "next/navigation";
 import { useFinance } from "../FinanceContext";
+import { computeTrialBalance } from "@/lib/financial-statements";
 import { 
 	IconDownload, 
 	IconCheck,
@@ -21,41 +22,33 @@ const REPORTS_TABS = [
 
 export default function FinancialPositionPage() {
 	const router = useRouter();
-	const { chartOfAccounts } = useFinance();
+	const { chartOfAccounts, journalEntries } = useFinance();
+
+	const trialRows = useMemo(
+		() => computeTrialBalance(chartOfAccounts, journalEntries),
+		[chartOfAccounts, journalEntries]
+	);
 
 	const assetAccounts = useMemo(
-		() => chartOfAccounts.filter((a) => a.type === "Assets" || a.type === "Fixed Assets"),
-		[chartOfAccounts]
+		() => trialRows.filter((a) => a.type === "Assets" || a.type === "Fixed Assets"),
+		[trialRows]
 	);
 	const liabilityAccounts = useMemo(
-		() => chartOfAccounts.filter((a) => a.type === "Liabilities"),
-		[chartOfAccounts]
+		() => trialRows.filter((a) => a.type === "Liabilities"),
+		[trialRows]
 	);
 	const equityAccounts = useMemo(
-		() => chartOfAccounts.filter((a) => a.type === "Equity"),
-		[chartOfAccounts]
+		() => trialRows.filter((a) => a.type === "Equity"),
+		[trialRows]
 	);
 
-	const totalAssets = assetAccounts.reduce(
-		(s, a) => s + ((a.openingBalance || 0) + (a.debit || 0) - (a.credit || 0)),
-		0
-	);
-	const totalLiabilities = liabilityAccounts.reduce(
-		(s, a) => s + ((a.openingBalance || 0) + (a.credit || 0) - (a.debit || 0)),
-		0
-	);
-	const netIncome = chartOfAccounts
-		.filter((a) => a.type === "Income")
-		.reduce((s, a) => s + ((a.openingBalance || 0) + (a.credit || 0) - (a.debit || 0)), 0) -
-		chartOfAccounts
-			.filter((a) => a.type === "Expenses")
-			.reduce((s, a) => s + ((a.openingBalance || 0) + (a.debit || 0) - (a.credit || 0)), 0);
+	const totalAssets = assetAccounts.reduce((s, a) => s + a.netDebitCredit, 0);
+	const totalLiabilities = liabilityAccounts.reduce((s, a) => s + -a.netDebitCredit, 0);
+	const netIncome =
+		trialRows.filter((a) => a.type === "Income").reduce((s, a) => s + -a.netDebitCredit, 0) -
+		trialRows.filter((a) => a.type === "Expenses").reduce((s, a) => s + a.netDebitCredit, 0);
 
-	const totalEquity =
-		equityAccounts.reduce(
-			(s, a) => s + ((a.openingBalance || 0) + (a.credit || 0) - (a.debit || 0)),
-			0
-		) + netIncome;
+	const totalEquity = equityAccounts.reduce((s, a) => s + -a.netDebitCredit, 0) + netIncome;
 	const totalLiabilitiesEquity = totalLiabilities + totalEquity;
 
 	const formatNaira = (amount: number) => {
@@ -105,7 +98,7 @@ export default function FinancialPositionPage() {
 							<h4 className="text-[10px] font-bold text-slate-400 uppercase tracking-wider mb-2">Asset Accounts</h4>
 							{assetAccounts.length > 0 ? (
 								assetAccounts.map((acc) => {
-									const bal = (acc.openingBalance || 0) + (acc.debit || 0) - (acc.credit || 0);
+									const bal = acc.netDebitCredit;
 									return (
 										<div key={acc.code} className="flex justify-between border-b border-gray-50 pb-1.5 mt-1.5">
 											<span className="text-slate-700">{acc.code} - {acc.name}</span>
@@ -135,7 +128,7 @@ export default function FinancialPositionPage() {
 							<h4 className="text-[10px] font-bold text-slate-400 uppercase tracking-wider mb-2">Liabilities</h4>
 							{liabilityAccounts.length > 0 ? (
 								liabilityAccounts.map((acc) => {
-									const bal = (acc.openingBalance || 0) + (acc.credit || 0) - (acc.debit || 0);
+									const bal = -acc.netDebitCredit;
 									return (
 										<div key={acc.code} className="flex justify-between border-b border-gray-50 pb-1.5 mt-1.5">
 											<span className="text-slate-700">{acc.code} - {acc.name}</span>
@@ -156,7 +149,7 @@ export default function FinancialPositionPage() {
 						<div>
 							<h4 className="text-[10px] font-bold text-slate-400 uppercase tracking-wider mb-2">Owner's Equity</h4>
 							{equityAccounts.map((acc) => {
-								const bal = (acc.openingBalance || 0) + (acc.credit || 0) - (acc.debit || 0);
+								const bal = -acc.netDebitCredit;
 								return (
 									<div key={acc.code} className="flex justify-between border-b border-gray-50 pb-1.5 mt-1.5">
 										<span className="text-slate-700">{acc.code} - {acc.name}</span>

@@ -1,153 +1,176 @@
 "use client";
 
-import React, { useEffect, useState } from "react";
+import React, { useMemo, useState } from "react";
 import { useFinance } from "../../FinanceContext";
-import { accountingFetch } from "@/lib/accounting-client";
-import { IconAlertTriangle, IconPlus } from "@tabler/icons-react";
-
-interface BudgetLineTracker {
-  id: string;
-  department: string;
-  project: string;
-  approved: number;
-  committed: number;
-  paid: number;
-  actual: number;
-}
+import { IconAlertTriangle, IconCheck } from "@tabler/icons-react";
 
 export default function BudgetTrackerPage() {
-  const { formatNaira } = useFinance();
-  const [lines, setLines] = useState<BudgetLineTracker[]>([]);
-  const [showAdd, setShowAdd] = useState(false);
-  const [form, setForm] = useState({
-    department: "Fleet Operations",
-    project: "Lagos Corridor",
-    approved: "",
-    committed: "0",
-    paid: "0",
-    actual: "0",
-  });
+  const { formatNaira, budgetTargets, setBudgetTargets, journalEntries } = useFinance();
+  const [filterType, setFilterType] = useState<"All" | "Revenue" | "Expense" | "CapEx (Fixed Asset)">("All");
 
-  const loadTracker = async () => {
-    const res = await accountingFetch("/api/erp/accounting/budgets").catch(() => null);
-    if (res && res.ok) {
-      const data = await res.json();
-      if (Array.isArray(data.budgets)) {
-        setLines(
-          data.budgets.map((b: any) => ({
-            id: b.id,
-            department: b.department,
-            project: b.name || b.category,
-            approved: b.approvedAmount || b.proposedAmount,
-            committed: b.committedAmount || 0,
-            paid: b.actualAmount || 0,
-            actual: b.actualAmount || 0,
-          }))
+  // Only Posted GL entries count toward live Actuals
+  const postedGL = useMemo(
+    () => journalEntries.filter((j) => (j.status || "Posted") === "Posted"),
+    [journalEntries]
+  );
+
+  const rows = useMemo(() => {
+    return budgetTargets
+      .filter((t) => filterType === "All" || t.accountType === filterType)
+      .map((target) => {
+        const acctCode = target.coaAccount.split(" - ")[0].trim().toLowerCase();
+        const matchingGL = postedGL.filter(
+          (j) =>
+            j.accountName.toLowerCase() === target.coaAccount.toLowerCase() ||
+            (acctCode && j.accountName.toLowerCase().startsWith(acctCode))
         );
-      }
-    }
-  };
 
-  useEffect(() => {
-    loadTracker();
-  }, []);
+        const actual =
+          target.accountType === "Revenue"
+            ? matchingGL.reduce((s, j) => s + (j.credit || 0) - (j.debit || 0), 0)
+            : matchingGL.reduce((s, j) => s + (j.debit || 0) - (j.credit || 0), 0);
 
-  const handleAdd = async (e: React.FormEvent) => {
-    e.preventDefault();
-    const approved = parseFloat(form.approved) || 0;
-    if (approved <= 0) return;
+        // Variance: Actual - Planned for Revenue; Planned - Actual for Expense/CapEx
+        const variance =
+          target.accountType === "Revenue"
+            ? actual - target.plannedAmount
+            : target.plannedAmount - actual;
 
-    const res = await accountingFetch("/api/erp/accounting/budgets", {
-      method: "POST",
-      body: JSON.stringify({
-        kind: "budget",
-        name: form.project,
-        department: form.department,
-        category: form.project,
-        proposedAmount: approved,
-        status: "Approved",
-      }),
-    });
-    if (res.ok) {
-      await loadTracker();
-    }
-    setShowAdd(false);
-    setForm({
-      department: "Fleet Operations",
-      project: "Lagos Corridor",
-      approved: "",
-      committed: "0",
-      paid: "0",
-      actual: "0",
-    });
-  };
+        const variancePct =
+          target.plannedAmount > 0 ? (variance / target.plannedAmount) * 100 : 0;
+
+        const available =
+          target.accountType === "Revenue"
+            ? 0
+            : target.plannedAmount - actual - target.committedAmount;
+
+        const utilizationPct =
+          target.plannedAmount > 0
+            ? ((actual + target.committedAmount) / target.plannedAmount) * 100
+            : 0;
+
+        return {
+          ...target,
+          actual,
+          variance,
+          variancePct,
+          available,
+          utilizationPct,
+        };
+      });
+  }, [budgetTargets, postedGL, filterType]);
 
   return (
     <div className="bg-white rounded-3xl p-6 shadow-sm border border-gray-100/40 flex flex-col gap-6 animate-fadeIn text-[#1e293b]">
       <div className="flex flex-col sm:flex-row justify-between sm:items-center gap-4">
         <div>
           <h2 className="text-[20px] font-black text-slate-800 tracking-tight">
-            Budget Tracker & Variance
+            Budget Tracker (Live GL Budget vs. Actuals)
           </h2>
           <p className="text-xs text-slate-500 font-semibold mt-1">
-            Tracks Approved, Committed, Paid, and Actual spend distinctly without double-counting commitments when paid.
+            Compares Budget Planner targets against live Posted General Ledger actuals and open commitments—triggering 80% warnings and 100% overspend blocks.
           </p>
         </div>
-        <button
-          onClick={() => setShowAdd(true)}
-          className="px-4 py-2.5 bg-[#1A56DB] hover:bg-blue-700 text-white font-extrabold rounded-xl text-xs inline-flex items-center gap-1.5 border-none cursor-pointer self-start sm:self-center"
-        >
-          <IconPlus className="w-4 h-4" />
-          Add Budget Line
-        </button>
+        <div className="flex items-center gap-1.5 flex-wrap">
+          {(["All", "Revenue", "Expense", "CapEx (Fixed Asset)"] as const).map((t) => (
+            <button
+              key={t}
+              onClick={() => setFilterType(t)}
+              className={`px-3 py-1.5 rounded-full text-xs font-bold border cursor-pointer ${
+                filterType === t
+                  ? "bg-[#1A56DB] text-white border-[#1A56DB]"
+                  : "bg-white text-slate-600 border-gray-200 hover:bg-slate-50"
+              }`}
+            >
+              {t}
+            </button>
+          ))}
+        </div>
       </div>
 
       <div className="overflow-x-auto min-h-60 px-2">
         <table className="w-full text-left border-collapse">
           <thead>
             <tr className="border-b border-gray-100 text-slate-500 text-[11px] font-bold uppercase tracking-wider">
-              <th className="pb-3 px-2 min-w-[170px]">Department / Project</th>
-              <th className="pb-3 px-2 min-w-[115px]">Approved</th>
-              <th className="pb-3 px-2 min-w-[115px]">Committed</th>
-              <th className="pb-3 px-2 min-w-[115px]">Paid</th>
-              <th className="pb-3 px-2 min-w-[115px]">Actual</th>
-              <th className="pb-3 px-2 min-w-[115px]">Available</th>
-              <th className="pb-3 px-2 min-w-[110px]">Alert</th>
+              <th className="pb-3 px-2 min-w-[200px]">CoA Account</th>
+              <th className="pb-3 px-2 min-w-[120px]">Budgeted</th>
+              <th className="pb-3 px-2 min-w-[120px]">Actual (GL)</th>
+              <th className="pb-3 px-2 min-w-[120px]">Committed (PO)</th>
+              <th className="pb-3 px-2 min-w-[130px]">Variance (₦ / %)</th>
+              <th className="pb-3 px-2 min-w-[120px]">Remaining</th>
+              <th className="pb-3 px-2 min-w-[140px]">Status & Alert</th>
             </tr>
           </thead>
           <tbody className="divide-y divide-gray-50 text-xs font-semibold text-slate-700">
-            {lines.length > 0 ? (
-              lines.map((l) => {
-                // Available = Approved - (Committed + Actual) without double-counting Paid inside Actual
-                const utilized = l.committed + l.actual;
-                const available = l.approved - utilized;
-                const pct = l.approved > 0 ? (utilized / l.approved) * 100 : 0;
+            {rows.length > 0 ? (
+              rows.map((r) => {
+                const isRev = r.accountType === "Revenue";
+                const isOver = !isRev && r.utilizationPct > 100;
+                const isNear = !isRev && r.utilizationPct >= 80 && r.utilizationPct <= 100;
+                const isFavorable = r.variance >= 0;
+
                 return (
-                  <tr key={l.id} className="hover:bg-slate-50/50">
+                  <tr key={r.id} className="hover:bg-slate-50/50">
                     <td className="py-4 px-2">
-                      <div className="font-bold text-slate-800">{l.department}</div>
-                      <div className="text-[11px] text-slate-400">{l.project}</div>
+                      <div className="font-bold text-slate-800">{r.coaAccount}</div>
+                      <div className="text-[11px] text-slate-400">
+                        {r.department} · {r.project}
+                      </div>
                     </td>
-                    <td className="py-4 px-2 font-bold text-slate-800">{formatNaira(l.approved)}</td>
-                    <td className="py-4 px-2 text-amber-700">{formatNaira(l.committed)}</td>
-                    <td className="py-4 px-2 text-slate-600">{formatNaira(l.paid)}</td>
-                    <td className="py-4 px-2 text-blue-700 font-bold">{formatNaira(l.actual)}</td>
-                    <td className={`py-4 px-2 font-black ${available >= 0 ? "text-emerald-700" : "text-red-600"}`}>
-                      {formatNaira(available)}
+                    <td className="py-4 px-2 font-bold text-slate-800">{formatNaira(r.plannedAmount)}</td>
+                    <td className="py-4 px-2 font-bold text-blue-700">{formatNaira(r.actual)}</td>
+                    <td className="py-4 px-2">
+                      {isRev ? (
+                        <span className="text-slate-400">--</span>
+                      ) : (
+                        <input
+                          type="number"
+                          min="0"
+                          step="100"
+                          value={r.committedAmount}
+                          onChange={(e) => {
+                            const val = parseFloat(e.target.value) || 0;
+                            setBudgetTargets((prev) =>
+                              prev.map((t) => (t.id === r.id ? { ...t, committedAmount: val } : t))
+                            );
+                          }}
+                          className="w-28 px-2 py-1 bg-slate-50 border border-gray-200 rounded-lg font-mono text-xs font-bold outline-none"
+                          title="Open PO / Commitment"
+                        />
+                      )}
+                    </td>
+                    <td className={`py-4 px-2 font-extrabold ${isFavorable ? "text-emerald-700" : "text-red-600"}`}>
+                      {r.variance >= 0 ? "+" : ""}
+                      {formatNaira(r.variance)} ({r.variancePct >= 0 ? "+" : ""}
+                      {r.variancePct.toFixed(1)}%)
+                    </td>
+                    <td className={`py-4 px-2 font-black ${r.available >= 0 ? "text-slate-800" : "text-red-600"}`}>
+                      {isRev ? "--" : formatNaira(r.available)}
                     </td>
                     <td className="py-4 px-2">
-                      {available < 0 ? (
+                      {isRev ? (
+                        <span
+                          className={`px-2 py-0.5 rounded text-[10px] font-extrabold border inline-flex items-center gap-1 ${
+                            isFavorable
+                              ? "bg-emerald-50 text-emerald-700 border-emerald-200"
+                              : "bg-amber-50 text-amber-700 border-amber-200"
+                          }`}
+                        >
+                          <IconCheck className="w-3 h-3" />
+                          {isFavorable ? "Favorable" : "Below Target"}
+                        </span>
+                      ) : isOver ? (
                         <span className="px-2 py-0.5 rounded bg-red-50 text-red-700 border border-red-200 text-[10px] font-extrabold inline-flex items-center gap-1">
                           <IconAlertTriangle className="w-3 h-3" />
-                          Overspent
+                          Over Budget ({Math.round(r.utilizationPct)}%)
                         </span>
-                      ) : pct >= 85 ? (
+                      ) : isNear ? (
                         <span className="px-2 py-0.5 rounded bg-amber-50 text-amber-700 border border-amber-200 text-[10px] font-extrabold">
-                          Near Limit ({Math.round(pct)}%)
+                          Near Limit ({Math.round(r.utilizationPct)}%)
                         </span>
                       ) : (
                         <span className="px-2 py-0.5 rounded bg-emerald-50 text-emerald-700 border border-emerald-200 text-[10px] font-extrabold">
-                          On Track ({Math.round(pct)}%)
+                          Under Budget ({Math.round(r.utilizationPct)}%)
                         </span>
                       )}
                     </td>
@@ -157,117 +180,13 @@ export default function BudgetTrackerPage() {
             ) : (
               <tr>
                 <td colSpan={7} className="py-12 text-center text-xs text-slate-400 font-bold italic">
-                  No active budget baselines tracked yet
+                  No CoA budget targets configured yet. Add targets in Budget Planner to track live GL actuals.
                 </td>
               </tr>
             )}
           </tbody>
         </table>
       </div>
-
-      {showAdd && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 backdrop-blur-sm p-4">
-          <div className="bg-white rounded-3xl p-6 shadow-xl border border-gray-100 max-w-md w-full flex flex-col gap-4 text-xs">
-            <div className="flex justify-between items-center pb-2 border-b border-gray-100">
-              <h3 className="font-black text-slate-800 text-sm">Add Budget Tracking Line</h3>
-              <button
-                onClick={() => setShowAdd(false)}
-                className="text-slate-400 hover:text-slate-700 font-bold border-none bg-transparent cursor-pointer"
-              >
-                ✕
-              </button>
-            </div>
-            <form onSubmit={handleAdd} className="flex flex-col gap-3">
-              <div className="grid grid-cols-2 gap-3">
-                <div>
-                  <label className="text-[10px] font-bold text-slate-400 uppercase block mb-1">Department</label>
-                  <input
-                    type="text"
-                    required
-                    value={form.department}
-                    onChange={(e) => setForm({ ...form, department: e.target.value })}
-                    className="w-full px-3 py-2 bg-gray-50 border border-gray-200 rounded-xl font-semibold outline-none"
-                  />
-                </div>
-                <div>
-                  <label className="text-[10px] font-bold text-slate-400 uppercase block mb-1">Project</label>
-                  <input
-                    type="text"
-                    required
-                    value={form.project}
-                    onChange={(e) => setForm({ ...form, project: e.target.value })}
-                    className="w-full px-3 py-2 bg-gray-50 border border-gray-200 rounded-xl font-semibold outline-none"
-                  />
-                </div>
-              </div>
-              <div className="grid grid-cols-2 gap-3">
-                <div>
-                  <label className="text-[10px] font-bold text-slate-400 uppercase block mb-1">Approved (₦)</label>
-                  <input
-                    type="number"
-                    required
-                    min="1"
-                    step="0.01"
-                    value={form.approved}
-                    onChange={(e) => setForm({ ...form, approved: e.target.value })}
-                    className="w-full px-3 py-2 bg-gray-50 border border-gray-200 rounded-xl font-bold outline-none"
-                  />
-                </div>
-                <div>
-                  <label className="text-[10px] font-bold text-slate-400 uppercase block mb-1">Committed (₦)</label>
-                  <input
-                    type="number"
-                    min="0"
-                    step="0.01"
-                    value={form.committed}
-                    onChange={(e) => setForm({ ...form, committed: e.target.value })}
-                    className="w-full px-3 py-2 bg-gray-50 border border-gray-200 rounded-xl font-bold outline-none"
-                  />
-                </div>
-              </div>
-              <div className="grid grid-cols-2 gap-3">
-                <div>
-                  <label className="text-[10px] font-bold text-slate-400 uppercase block mb-1">Paid (₦)</label>
-                  <input
-                    type="number"
-                    min="0"
-                    step="0.01"
-                    value={form.paid}
-                    onChange={(e) => setForm({ ...form, paid: e.target.value })}
-                    className="w-full px-3 py-2 bg-gray-50 border border-gray-200 rounded-xl font-bold outline-none"
-                  />
-                </div>
-                <div>
-                  <label className="text-[10px] font-bold text-slate-400 uppercase block mb-1">Actual (₦)</label>
-                  <input
-                    type="number"
-                    min="0"
-                    step="0.01"
-                    value={form.actual}
-                    onChange={(e) => setForm({ ...form, actual: e.target.value })}
-                    className="w-full px-3 py-2 bg-gray-50 border border-gray-200 rounded-xl font-bold outline-none"
-                  />
-                </div>
-              </div>
-              <div className="flex justify-end gap-2 pt-3 border-t border-gray-100">
-                <button
-                  type="button"
-                  onClick={() => setShowAdd(false)}
-                  className="px-4 py-2 border border-gray-200 text-slate-600 rounded-xl font-bold bg-white cursor-pointer"
-                >
-                  Cancel
-                </button>
-                <button
-                  type="submit"
-                  className="px-4 py-2 bg-[#1A56DB] text-white rounded-xl font-bold border-none cursor-pointer"
-                >
-                  Save Line
-                </button>
-              </div>
-            </form>
-          </div>
-        </div>
-      )}
     </div>
   );
 }

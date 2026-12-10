@@ -16,6 +16,7 @@ import {
 	Reconciliation,
 	Transaction,
 	JournalEntryLine,
+	BudgetTarget,
 	COAAccount,
 	BankAccountItem,
 	CreateJournalPayload
@@ -36,6 +37,7 @@ export default function AccountantLayout({ children }: { children: React.ReactNo
 	const [reconciliations, setReconciliations] = useState<Reconciliation[]>([]);
 	const [transactions, setTransactions] = useState<Transaction[]>([]);
 	const [journalEntries, setJournalEntries] = useState<JournalEntryLine[]>([]);
+	const [budgetTargets, setBudgetTargets] = useState<BudgetTarget[]>([]);
 	const [bankAccounts, setBankAccounts] = useState<BankAccountItem[]>([]);
 	const [loading, setLoading] = useState<boolean>(true);
 	const [error, setError] = useState<string | null>(null);
@@ -696,6 +698,8 @@ export default function AccountantLayout({ children }: { children: React.ReactNo
 				transactions,
 				journalEntries,
 				setJournalEntries,
+				budgetTargets,
+				setBudgetTargets,
 				bankAccounts,
 				loading,
 				error,

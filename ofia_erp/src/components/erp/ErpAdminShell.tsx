@@ -2266,8 +2266,8 @@ export function ErpAdminShell({
                       </div>
                     )}
 
-                    {/* TIER 2: TABS UNDER THE ACTIVE GROUP (Hide when group has only 1 tab and Tier 1 is shown) */}
-                    {(!hasMultipleGroups || tabsToDisplay.length > 1) && (
+                    {/* TIER 2: TABS UNDER THE ACTIVE GROUP (Never shown on Overview or single-tab groups) */}
+                    {(!hasMultipleGroups || (tabsToDisplay.length > 1 && currentGroupName !== "Overview")) && (
                       <div className="flex items-center gap-1.5 overflow-x-auto scrollbar-hide pt-0.5">
                         {tabsToDisplay.map((tab: SubNavItem, idx: number) => renderTabPill(tab, idx))}
                       </div>

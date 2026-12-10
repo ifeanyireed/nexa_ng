@@ -3,6 +3,7 @@
 import React, { useState, useEffect } from "react";
 import { useRouter } from "next/navigation";
 import SubNavTabs from "@/components/nets_erp/SubNavTabs";
+import { accountingFetch } from "@/lib/accounting-client";
 import { 
 	IconUserPlus, 
 	IconDownload, 
@@ -15,8 +16,6 @@ import {
 	IconChevronLeft,
 	IconChevronRight
 } from "@tabler/icons-react";
-
-const FINANCE_API_URL = process.env.NEXT_PUBLIC_FINANCE_API_URL || "https://nets-erp-m7iw.onrender.com";
 
 const CLIENTS_TABS = [
 	{ id: "clients", label: "Clients", slug: "/accountant/clients" },
@@ -43,113 +42,6 @@ interface Client {
 	website: string;
 	vat: string;
 }
-
-const INITIAL_CLIENTS: Client[] = [
-	{
-		id: "cli-1",
-		name: "Ecologique Transport Solution",
-		subName: "Ecologique Transport Solution",
-		email: "semiu.abolade@ecologiqueltd.com",
-		category: "COOPERATE CLIENT",
-		status: "Active",
-		created: "08-06-2026",
-		companyName: "Ecologique Transport Solution",
-		phone: "08164473371",
-		website: "https://www.ecologiqueltd.com",
-		vat: ""
-	},
-	{
-		id: "cli-2",
-		name: "Dulux - Chemical & Allied Product PLC",
-		subName: "Dulux - Chemical & Allied Product Plc",
-		email: "careline@capplc.com",
-		category: "COOPERATE CLIENT",
-		status: "Active",
-		created: "08-06-2026",
-		companyName: "Dulux - Chemical & Allied Product PLC",
-		phone: "08159492865",
-		website: "https://duluxnigeria.com.ng",
-		vat: ""
-	},
-	{
-		id: "cli-3",
-		name: "7UP Bottling Company",
-		subName: "7Up Bottling Company",
-		email: "info@sevenup.org",
-		category: "COOPERATE CLIENT",
-		status: "Active",
-		created: "08-06-2026",
-		companyName: "7UP Bottling Company",
-		phone: "0805 6900 900",
-		website: "https://www.sevenup.org",
-		vat: ""
-	},
-	{
-		id: "cli-4",
-		name: "YNV - Teknowledge Operations Nigeria Ltd",
-		subName: "Ymv - Teknowledge Operations Nigeria Ltd",
-		email: "voke.dabonur@teknowledge.com",
-		category: "COOPERATE CLIENT",
-		status: "Active",
-		created: "08-06-2026",
-		companyName: "YMV - Teknowledge Operations Nigeria Ltd",
-		phone: "08135771574",
-		website: "https://teknowledge.com",
-		vat: ""
-	},
-	{
-		id: "cli-5",
-		name: "GAIO System Nigeria ltd",
-		subName: "Gaio System Nigeria Ltd",
-		email: "esalomo@gaiosystem.com.ng",
-		category: "COOPERATE CLIENT",
-		status: "Active",
-		created: "08-06-2026",
-		companyName: "GAIO System Nigeria ltd",
-		phone: "08028416180",
-		website: "https://www.en.gaio.co.jp/company",
-		vat: ""
-	},
-	{
-		id: "cli-6",
-		name: "IHS - Holding Limited",
-		subName: "Ihs - Holding Limited",
-		email: "hauwa.ohize@ihstowers.com",
-		category: "COOPERATE CLIENT",
-		status: "Active",
-		created: "08-06-2026",
-		companyName: "IHS - Holding Limited",
-		phone: "+234 700 0777777",
-		website: "https://www.ihstowers.com",
-		vat: ""
-	},
-	{
-		id: "cli-7",
-		name: "Nigerian Bottling Company (NBC)",
-		subName: "Nigerian Bottling Company (Nbc)",
-		email: "reace.odimba@cchellenic.com",
-		category: "COOPERATE CLIENT",
-		status: "Active",
-		created: "08-06-2026",
-		companyName: "Nigerian Bottling Company (NBC)",
-		phone: "08150594417",
-		website: "https://www.coca-colahellenic.com",
-		vat: ""
-	},
-	{
-		id: "cli-8",
-		name: "Yikodeen COMPANY LIMITED",
-		subName: "Yikodeen Company Limited",
-		email: "",
-		category: "",
-		status: "Active",
-		created: "29-07-2025",
-		companyName: "YIKODEEN COMPANY LIMITED",
-		phone: "",
-		website: "",
-		vat: "19853071-0001"
-	}
-];
 
 export default function AccountantClients() {
 	const router = useRouter();
@@ -182,22 +74,20 @@ export default function AccountantClients() {
 		vat: ""
 	});
 
-	// Fetch all data from the finance microservice
+	// Fetch clients from tenant-scoped Neon DB
 	const fetchClients = async () => {
 		setLoading(true);
 		try {
-			const res = await fetch(`${FINANCE_API_URL}/clients`);
+			const res = await accountingFetch("/api/erp/accounting/counterparties?kind=client");
 			if (res.ok) {
 				const data = await res.json();
-				setClients(data);
+				setClients(Array.isArray(data.counterparties) ? data.counterparties : []);
 				setError(null);
 			} else {
 				throw new Error("Failed to fetch clients from server");
 			}
-		} catch (err) {
-			console.warn("Unable to load clients from API, using local mock fallback.", err);
-			setClients(prev => prev.length > 0 ? prev : INITIAL_CLIENTS);
-			setError("Offline fallback data in use");
+		} catch (err: any) {
+			setError(err?.message || "Unable to load clients");
 		} finally {
 			setLoading(false);
 		}
@@ -251,20 +141,17 @@ export default function AccountantClients() {
 		};
 
 		try {
-			const res = await fetch(`${FINANCE_API_URL}/clients`, {
+			const res = await accountingFetch("/api/erp/accounting/counterparties", {
 				method: "POST",
-				headers: { "Content-Type": "application/json" },
-				body: JSON.stringify(clientData)
+				body: JSON.stringify({ ...clientData, kind: "client" })
 			});
 			if (res.ok) {
-				fetchClients();
+				await fetchClients();
 			} else {
-				alert("Failed to save client to live database");
+				alert("Failed to save client to database");
 			}
 		} catch (err) {
 			console.error("API Error: ", err);
-			// offline fallback
-			setClients(prev => [...prev, { ...clientData, id: Date.now(), created: new Date().toLocaleDateString("en-GB").replace(/\//g, "-") }]);
 		}
 
 		setShowAddModal(false);
@@ -285,22 +172,17 @@ export default function AccountantClients() {
 		if (!editingClient) return;
 
 		try {
-			const res = await fetch(`${FINANCE_API_URL}/clients`, {
+			const res = await accountingFetch("/api/erp/accounting/counterparties", {
 				method: "PUT",
-				headers: { "Content-Type": "application/json" },
-				body: JSON.stringify(editingClient)
+				body: JSON.stringify({ ...editingClient, kind: "client" })
 			});
 			if (res.ok) {
-				fetchClients();
+				await fetchClients();
 			} else {
-				alert("Failed to update client on live database");
+				alert("Failed to update client in database");
 			}
 		} catch (err) {
 			console.error("API Error: ", err);
-			// offline fallback
-			setClients(prev =>
-				prev.map(c => (c.id === editingClient.id ? editingClient : c))
-			);
 		}
 
 		setShowEditModal(false);
@@ -310,20 +192,17 @@ export default function AccountantClients() {
 	const handleDeleteClient = async (id: string | number, name: string) => {
 		if (confirm(`Are you sure you want to remove client "${name}"?`)) {
 			try {
-				const res = await fetch(`${FINANCE_API_URL}/clients?id=${id}`, {
+				const res = await accountingFetch(`/api/erp/accounting/counterparties?id=${encodeURIComponent(String(id))}`, {
 					method: "DELETE"
 				});
 				if (res.ok) {
-					fetchClients();
+					await fetchClients();
 					setSelectedIds(prev => prev.filter(x => x !== id));
 				} else {
 					alert("Failed to delete client from database");
 				}
 			} catch (err) {
 				console.error("API Error: ", err);
-				// offline fallback
-				setClients(prev => prev.filter(c => c.id !== id));
-				setSelectedIds(prev => prev.filter(x => x !== id));
 			}
 		}
 	};
@@ -332,21 +211,15 @@ export default function AccountantClients() {
 		if (selectedIds.length === 0) return;
 		if (confirm(`Are you sure you want to delete the ${selectedIds.length} selected client(s)?`)) {
 			try {
-				const idsParam = selectedIds.join(",");
-				const res = await fetch(`${FINANCE_API_URL}/clients?id=${idsParam}`, {
-					method: "DELETE"
-				});
-				if (res.ok) {
-					fetchClients();
-					setSelectedIds([]);
-				} else {
-					alert("Failed to delete clients from database");
+				for (const id of selectedIds) {
+					await accountingFetch(`/api/erp/accounting/counterparties?id=${encodeURIComponent(String(id))}`, {
+						method: "DELETE"
+					});
 				}
+				await fetchClients();
+				setSelectedIds([]);
 			} catch (err) {
 				console.error("API Error: ", err);
-				// offline fallback
-				setClients(prev => prev.filter(c => !selectedIds.includes(c.id)));
-				setSelectedIds([]);
 			}
 		}
 	};

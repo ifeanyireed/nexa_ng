@@ -29,7 +29,7 @@ import {
 	IconSignature
 } from "@tabler/icons-react";
 
-const FINANCE_API_URL = process.env.NEXT_PUBLIC_FINANCE_API_URL || "https://nets-erp-m7iw.onrender.com";
+import { accountingFetch } from "@/lib/accounting-client";
 
 interface LineItem {
 	id: string;
@@ -53,29 +53,12 @@ interface ClientOption {
 	address?: string;
 }
 
-const DEFAULT_CLIENTS: ClientOption[] = [
-	{ id: "cli-1", name: "CHEMICAL AND ALLIED PRODUCTS PLC", address: "NO 2, ADENIYI JONES AVENUE, IKEJA LAGOS." },
-	{ id: "cli-2", name: "ECOLOGIQUE TRANSPORT SOLUTION", address: "NO 12, MARINA ROAD, VICTORIA ISLAND, LAGOS." },
-	{ id: "cli-3", name: "DULUX - CHEMICAL & ALLIED PRODUCT PLC", address: "ADENIYI JONES AVENUE, IKEJA LAGOS." },
-	{ id: "cli-4", name: "7UP BOTTLING COMPANY", address: "227 MOBOlAJI JOHNSON AVENUE, OREGUN, IKEJA, LAGOS." },
-	{ id: "cli-5", name: "NIGERIAN BOTTLING COMPANY (NBC)", address: "IDDI-MANGORO, AGEGE MOTOR ROAD, LAGOS." },
-	{ id: "cli-6", name: "IHS - HOLDING LIMITED", address: "IKOYI, LAGOS." }
-];
-
 interface BankAccountOption {
 	id: string;
 	bankName: string;
 	accountName: string;
 	accountNumber: string;
 }
-
-const DEFAULT_BANK_ACCOUNTS: BankAccountOption[] = [
-	{ id: "acc-4", bankName: "PROVIDUS BANK", accountName: "New Era Transport Services", accountNumber: "1304247018" },
-	{ id: "acc-3", bankName: "GT BANK", accountName: "New Era Transport Services", accountNumber: "0123456789" },
-	{ id: "acc-1", bankName: "GLOBUS BANK", accountName: "New Era Transport Services", accountNumber: "1050293847" },
-	{ id: "acc-2", bankName: "KEYSTONE BANK", accountName: "New Era Transport Services", accountNumber: "1029384756" },
-	{ id: "acc-5", bankName: "MONIEPOINT", accountName: "New Era Transport Services", accountNumber: "5098765432" }
-];
 
 interface Invoice {
 	id: string;
@@ -203,23 +186,34 @@ function formatInvoiceCode(clientName: string, dateStr: string, serial: string |
 
 export default function InvoicesPage() {
 	const router = useRouter();
+	const { invoices: contextInvoices, fetchFinanceData, currentUser } = useFinance();
 
-	const [invoices, setInvoices] = useState<Invoice[]>([
-		{ id: "inv-1", code: "NETS-CAP-2025-008", project: "Chemical Transport", clientName: "Chemical & Allied Products PLC", addedBy: "Oluwatobiloba Olateju", total: 513386.96, paid: 0.00, unpaid: 513386.96, invoiceDate: "15-08-2025", status: "Draft" },
-		{ id: "inv-2", code: "NETS-ETS-2026-001", project: "Haulage Logistics", clientName: "Ecologique Transport Solution", addedBy: "Oluwatobiloba Olateju", total: 6000.00, paid: 0.00, unpaid: 6000.00, invoiceDate: "15-07-2026", status: "Draft" },
-		{ id: "inv-3", code: "NETS-IHS-2026-002", project: "Tower Maintenance", clientName: "IHS - Holding Limited", addedBy: "Oluwatobiloba Olateju", total: 1000000.00, paid: 0.00, unpaid: 1000000.00, invoiceDate: "13-07-2026", status: "Draft" },
-		{ id: "inv-4", code: "NETS-DUL-2026-003", project: "Paint Distribution", clientName: "Dulux - Chemical & Allied Product PLC", addedBy: "Oluwatobiloba Olateju", total: 2000.00, paid: 0.00, unpaid: 2000.00, invoiceDate: "13-07-2026", status: "Draft" },
-		{ id: "inv-5", code: "NETS-7UP-2026-004", project: "Beverage Transit", clientName: "7UP Bottling Company", addedBy: "Oluwatobiloba Olateju", total: 6375.00, paid: 0.00, unpaid: 6375.00, invoiceDate: "13-07-2026", status: "Draft" },
-		{ id: "inv-6", code: "NETS-NBC-2026-005", project: "Regional Supply", clientName: "Nigerian Bottling Company (NBC)", addedBy: "Queen Okonkwo", total: 5779200.00, paid: 0.00, unpaid: 5779200.00, invoiceDate: "10-07-2026", status: "Draft" }
-	]);
+	const [invoices, setInvoices] = useState<Invoice[]>([]);
+
+	React.useEffect(() => {
+		setInvoices(
+			contextInvoices.map((inv) => ({
+				id: inv.id,
+				code: inv.invoiceNumber,
+				project: inv.description || "General Billing",
+				clientName: inv.customerName,
+				addedBy: currentUser?.name || "Billing Desk",
+				total: inv.amount,
+				paid: inv.status === "Paid" ? inv.amount : 0,
+				unpaid: inv.status === "Paid" ? 0 : inv.amount,
+				invoiceDate: inv.dueDate,
+				status: inv.status,
+			}))
+		);
+	}, [contextInvoices, currentUser]);
 
 	const [searchQuery, setSearchQuery] = useState("");
 	const [selectedClientFilter, setSelectedClientFilter] = useState("All");
 	const [showAddModal, setShowAddModal] = useState(false);
 
 	// Client & Bank Accounts Dropdown & Database Sync State
-	const [clientList, setClientList] = useState<ClientOption[]>(DEFAULT_CLIENTS);
-	const [bankAccountsList, setBankAccountsList] = useState<BankAccountOption[]>(DEFAULT_BANK_ACCOUNTS);
+	const [clientList, setClientList] = useState<ClientOption[]>([]);
+	const [bankAccountsList, setBankAccountsList] = useState<BankAccountOption[]>([]);
 	const [showAddClientModal, setShowAddClientModal] = useState(false);
 	const [newClientName, setNewClientName] = useState("");
 	const [newClientAddress, setNewClientAddress] = useState("");
@@ -233,48 +227,32 @@ export default function InvoicesPage() {
 			}
 		}
 
-		// Fetch database clients
-		fetch(`${FINANCE_API_URL}/clients`)
+		// Fetch tenant-scoped clients from Neon DB
+		accountingFetch("/api/erp/accounting/counterparties?kind=client")
 			.then(res => res.ok ? res.json() : null)
 			.then(data => {
-				if (data && Array.isArray(data) && data.length > 0) {
-					const mapped: ClientOption[] = data.map((item: any) => ({
-						id: item.id || `cli-${Date.now()}`,
-						name: (item.name || item.companyName || item.subName || "").toUpperCase(),
-						address: (item.address || item.website || "").toUpperCase()
-					})).filter((c: ClientOption) => c.name);
-
-					if (mapped.length > 0) {
-						setClientList(prev => {
-							const existingNames = new Set(prev.map(p => p.name.toUpperCase()));
-							const newItems = mapped.filter(m => !existingNames.has(m.name.toUpperCase()));
-							return [...prev, ...newItems];
-						});
-					}
-				}
+				const list = Array.isArray(data?.counterparties) ? data.counterparties : [];
+				const mapped: ClientOption[] = list.map((item: any) => ({
+					id: item.id || `cli-${Date.now()}`,
+					name: (item.name || item.companyName || item.subName || "").toUpperCase(),
+					address: (item.website || "").toUpperCase()
+				})).filter((c: ClientOption) => c.name);
+				setClientList(mapped);
 			})
 			.catch(() => null);
 
-		// Fetch database bank accounts
-		fetch(`${FINANCE_API_URL}/bank-accounts`)
+		// Fetch tenant-scoped bank accounts from Neon DB
+		accountingFetch("/api/erp/accounting/bank-accounts")
 			.then(res => res.ok ? res.json() : null)
 			.then(data => {
-				if (data && Array.isArray(data) && data.length > 0) {
-					const mapped: BankAccountOption[] = data.map((item: any) => ({
-						id: item.id || `acc-${Date.now()}`,
-						bankName: (item.bankName || item.name || "").toUpperCase(),
-						accountName: item.holderName || item.accountName || "New Era Transport Services",
-						accountNumber: item.accountNumber || item.number || "1304247018"
-					})).filter((b: BankAccountOption) => b.bankName);
-
-					if (mapped.length > 0) {
-						setBankAccountsList(prev => {
-							const existingNames = new Set(prev.map(p => p.bankName.toUpperCase()));
-							const newItems = mapped.filter(m => !existingNames.has(m.bankName.toUpperCase()));
-							return [...prev, ...newItems];
-						});
-					}
-				}
+				const list = Array.isArray(data?.accounts) ? data.accounts : [];
+				const mapped: BankAccountOption[] = list.map((item: any) => ({
+					id: item.id || `acc-${Date.now()}`,
+					bankName: (item.bankName || "").toUpperCase(),
+					accountName: item.holderName || "",
+					accountNumber: item.accountNumber || ""
+				})).filter((b: BankAccountOption) => b.bankName);
+				setBankAccountsList(mapped);
 			})
 			.catch(() => null);
 	}, []);
@@ -342,24 +320,20 @@ export default function InvoicesPage() {
 		setBilledToName(nameUpper);
 		if (addrUpper) setBilledToAddress(addrUpper);
 
-		// Post to backend database
 		try {
-			await fetch(`${FINANCE_API_URL}/clients`, {
+			await accountingFetch("/api/erp/accounting/counterparties", {
 				method: "POST",
-				headers: { "Content-Type": "application/json" },
 				body: JSON.stringify({
+					kind: "client",
 					name: nameUpper,
 					companyName: nameUpper,
 					subName: nameUpper,
-					category: "COOPERATE CLIENT",
-					status: "Active",
-					email: `${nameUpper.toLowerCase().replace(/[^a-z0-9]/g, "")}@client.com`,
-					phone: "08000000000",
-					address: addrUpper
+					category: "CORPORATE CLIENT",
+					website: addrUpper
 				})
 			}).catch(() => null);
-		} catch (err) {
-			// Fallback
+		} catch {
+			// Ignore
 		} finally {
 			setIsSavingClient(false);
 			setNewClientName("");
@@ -369,25 +343,25 @@ export default function InvoicesPage() {
 	};
 
 	// Invoice Document Form State
-	const [invSerial, setInvSerial] = useState("008");
-	const [invDate, setInvDate] = useState("2025-08-15");
-	const [billedToName, setBilledToName] = useState("CHEMICAL AND ALLIED PRODUCTS PLC");
-	const [invNumber, setInvNumber] = useState(() => formatInvoiceCode("CHEMICAL AND ALLIED PRODUCTS PLC", "2025-08-15", "008"));
+	const [invSerial, setInvSerial] = useState("001");
+	const [invDate, setInvDate] = useState(new Date().toISOString().slice(0, 10));
+	const [billedToName, setBilledToName] = useState("");
+	const [invNumber, setInvNumber] = useState(() => formatInvoiceCode("", new Date().toISOString().slice(0, 10), "001"));
 
-	// Auto-update invoice code dynamically: NETS-[CLIENT_ACRONYM]-[YEAR]-[SERIAL]
+	// Auto-update invoice code dynamically
 	React.useEffect(() => {
-		const dynamicCode = formatInvoiceCode(billedToName, invDate, invSerial);
+		const dynamicCode = formatInvoiceCode(billedToName || "INV", invDate, invSerial);
 		setInvNumber(dynamicCode);
 	}, [billedToName, invDate, invSerial]);
 
-	const [coyRegNumber, setCoyRegNumber] = useState("RC. 463290");
+	const [coyRegNumber, setCoyRegNumber] = useState("");
 	const [poNumber, setPoNumber] = useState("");
-	const [bankers, setBankers] = useState("providus");
-	const [accountName, setAccountName] = useState("New Era Transport Services");
-	const [accountNumber, setAccountNumber] = useState("1304247018");
-	const [tinNumber, setTinNumber] = useState("19300499-0001");
-	const [billedToAddress, setBilledToAddress] = useState("NO 2, ADENIYI JONES AVENUE, IKEJA LAGOS.");
-	const [purposeOfInvoice, setPurposeOfInvoice] = useState("JULY 2025 INVOICE");
+	const [bankers, setBankers] = useState("");
+	const [accountName, setAccountName] = useState("");
+	const [accountNumber, setAccountNumber] = useState("");
+	const [tinNumber, setTinNumber] = useState("");
+	const [billedToAddress, setBilledToAddress] = useState("");
+	const [purposeOfInvoice, setPurposeOfInvoice] = useState("");
 	const [salesRepId, setSalesRepId] = useState("");
 	const [shippingMethod, setShippingMethod] = useState("Hand Delivery");
 	const [dueDate, setDueDate] = useState("2025-08-30");
@@ -463,20 +437,20 @@ export default function InvoicesPage() {
 	};
 
 	const loadSampleTemplate = () => {
-		setInvNumber("NETS-CAP-2025-008");
-		setInvDate("2025-08-15");
-		setCoyRegNumber("RC. 463290");
-		setPoNumber("PO-88204");
-		setBankers("providus");
-		setAccountName("New Era Transport Services");
-		setAccountNumber("1304247018");
-		setTinNumber("19300499-0001");
-		setBilledToName("CHEMICAL AND ALLIED PRODUCTS PLC");
-		setBilledToAddress("NO 2, ADENIYI JONES AVENUE, IKEJA LAGOS.");
-		setPurposeOfInvoice("JULY 2025 INVOICE");
-		setSalesRepId("SR-102");
+		setInvNumber(`INV-${new Date().getFullYear()}-001`);
+		setInvDate(new Date().toISOString().slice(0, 10));
+		setCoyRegNumber("");
+		setPoNumber("");
+		setBankers(bankAccountsList[0]?.bankName || "");
+		setAccountName(bankAccountsList[0]?.accountName || "");
+		setAccountNumber(bankAccountsList[0]?.accountNumber || "");
+		setTinNumber("");
+		setBilledToName(clientList[0]?.name || "");
+		setBilledToAddress(clientList[0]?.address || "");
+		setPurposeOfInvoice("");
+		setSalesRepId("");
 		setShippingMethod("Hand Delivery");
-		setDueDate("2025-08-30");
+		setDueDate(new Date().toISOString().slice(0, 10));
 
 		setLineItems([
 			{ id: "1", date: "2025-07-11", truckNo: "MUS 07 YK", location: "IKEJA", trackingId: "16477", tonnage: 4880, amount: 28679.76 },
@@ -503,24 +477,24 @@ export default function InvoicesPage() {
 		return matchesSearch && matchesClient;
 	});
 
-	const handleAddInvoiceSubmit = (e: React.FormEvent) => {
+	const handleAddInvoiceSubmit = async (e: React.FormEvent) => {
 		e.preventDefault();
-		const invData: Invoice = {
-			id: `inv-${Date.now()}`,
-			code: invNumber || `NETS-${Date.now().toString().slice(-4)}`,
-			project: purposeOfInvoice || "Transport Logistics",
-			clientName: billedToName || "Chemical & Allied Products PLC",
-			addedBy: currentUser?.name || "Finance Preparer",
-			total: grandTotal,
-			paid: 0.00,
-			unpaid: grandTotal,
-			invoiceDate: invDate ? invDate.split("-").reverse().join("-") : "15-08-2025",
-			status: "Pending Approval",
-			approvalStatus: "Pending Confirmation",
-			leftSignatory,
-			rightSignatory,
-		};
-		setInvoices(prev => [invData, ...prev]);
+		const res = await accountingFetch("/api/erp/accounting/documents", {
+			method: "POST",
+			body: JSON.stringify({
+				kind: "invoice",
+				invoiceNumber: invNumber || `INV-${Date.now().toString().slice(-4)}`,
+				customerName: billedToName || "Client",
+				amount: grandTotal,
+				dueDate: dueDate || invDate || new Date().toISOString().slice(0, 10),
+				status: "Pending Approval",
+				description: purposeOfInvoice || "Invoice",
+				actorName: currentUser?.name || "Finance Preparer",
+			}),
+		});
+		if (res.ok) {
+			await fetchFinanceData();
+		}
 		setShowAddModal(false);
 	};
 
@@ -560,12 +534,9 @@ export default function InvoicesPage() {
 						className="w-full px-3 py-2 bg-gray-50 border border-gray-250 text-xs rounded-xl focus:outline-none focus:border-blue-500 text-slate-800 font-bold"
 					>
 						<option value="All">All clients</option>
-						<option value="Chemical & Allied Products PLC">Chemical & Allied Products PLC</option>
-						<option value="Ecologique Transport Solution">Ecologique Transport Solution</option>
-						<option value="IHS - Holding Limited">IHS - Holding Limited</option>
-						<option value="Dulux - Chemical & Allied Product PLC">Dulux PLC</option>
-						<option value="7UP Bottling Company">7UP Bottling Company</option>
-						<option value="Nigerian Bottling Company (NBC)">Nigerian Bottling Company (NBC)</option>
+						{clientList.map((c) => (
+							<option key={String(c.id)} value={c.name}>{c.name}</option>
+						))}
 					</select>
 				</div>
 
@@ -1415,7 +1386,7 @@ export default function InvoicesPage() {
 										</div>
 
 										<div className="text-[10px] text-slate-500 leading-normal italic">
-											* All transport services subject to standard New Era Transport terms.
+											* All services subject to standard terms and conditions.
 										</div>
 									</div>
 								</div>

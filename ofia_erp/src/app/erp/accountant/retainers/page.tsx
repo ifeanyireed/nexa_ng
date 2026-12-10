@@ -2,6 +2,7 @@
 
 import React, { useState } from "react";
 import { useRouter } from "next/navigation";
+import { accountingFetch } from "@/lib/accounting-client";
 import SubNavTabs from "@/components/nets_erp/SubNavTabs";
 import { 
 	IconPlus, 
@@ -50,14 +51,13 @@ export default function RetainersPage() {
 		total: ""
 	});
 
-	const FINANCE_API_URL = process.env.NEXT_PUBLIC_FINANCE_API_URL || "https://nets-erp-m7iw.onrender.com";
-
 	const fetchRetainers = async () => {
 		try {
-			const res = await fetch(`${FINANCE_API_URL}/retainers`);
+			const res = await accountingFetch("/api/erp/retainers");
 			if (res.ok) {
 				const data = await res.json();
-				const mapped = data.map((item: any) => ({
+				const list = Array.isArray(data) ? data : [];
+				const mapped = list.map((item: any) => ({
 					id: item.retainerNumber,
 					customerName: item.clientName || "Unknown Client",
 					issueDate: item.createdAt ? item.createdAt.split("T")[0].split("-").reverse().join("-") : "",
@@ -75,10 +75,10 @@ export default function RetainersPage() {
 
 	const fetchClients = async () => {
 		try {
-			const res = await fetch(`${FINANCE_API_URL}/clients`);
+			const res = await accountingFetch("/api/erp/accounting/counterparties?kind=client");
 			if (res.ok) {
 				const data = await res.json();
-				setClients(data);
+				setClients(Array.isArray(data.counterparties) ? data.counterparties : []);
 			}
 		} catch (err) {
 			console.error("Error fetching clients:", err);
@@ -121,9 +121,8 @@ export default function RetainersPage() {
 		};
 
 		try {
-			const res = await fetch(`${FINANCE_API_URL}/retainers`, {
+			const res = await accountingFetch("/api/erp/retainers", {
 				method: "POST",
-				headers: { "Content-Type": "application/json" },
 				body: JSON.stringify(rData)
 			});
 			if (res.ok) {
@@ -183,9 +182,9 @@ export default function RetainersPage() {
 						className="w-full px-3 py-2 bg-gray-50 border border-gray-200 text-xs rounded-xl focus:outline-none focus:border-blue-500 text-slate-750 font-bold"
 					>
 						<option value="All">All leads/customers</option>
-						<option value="Dulux PLC">Dulux PLC</option>
-						<option value="7UP Bottling Company">7UP Bottling Company</option>
-						<option value="Global Logix">Global Logix</option>
+						{clients.map((c: any) => (
+							<option key={c.id || c.name} value={c.name}>{c.name}</option>
+						))}
 					</select>
 				</div>
 
@@ -297,9 +296,10 @@ export default function RetainersPage() {
 									onChange={(e) => setNewRetainer(prev => ({ ...prev, customerName: e.target.value }))}
 									className="px-3 py-2 bg-gray-50 border border-gray-200 text-xs rounded-xl focus:outline-none focus:border-blue-500 text-slate-800 font-semibold"
 								>
-									<option value="Dulux PLC">Dulux PLC</option>
-									<option value="7UP Bottling Company">7UP Bottling Company</option>
-									<option value="Global Logix">Global Logix</option>
+									<option value="">Select Client</option>
+									{clients.map((c: any) => (
+										<option key={c.id || c.name} value={c.name}>{c.name}</option>
+									))}
 								</select>
 							</div>
 

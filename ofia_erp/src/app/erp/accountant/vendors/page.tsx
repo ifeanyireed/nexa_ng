@@ -2,6 +2,7 @@
 
 import React, { useState } from "react";
 import { useRouter } from "next/navigation";
+import { accountingFetch } from "@/lib/accounting-client";
 import { 
 	IconUserPlus, 
 	IconDownload, 
@@ -47,21 +48,20 @@ export default function AccountantVendors() {
 		phone: ""
 	});
 
-	const FINANCE_API_URL = process.env.NEXT_PUBLIC_FINANCE_API_URL || "https://nets-erp-m7iw.onrender.com";
-
 	const fetchVendors = async () => {
 		try {
-			const res = await fetch(`${FINANCE_API_URL}/vendors`);
+			const res = await accountingFetch("/api/erp/accounting/counterparties?kind=vendor");
 			if (res.ok) {
 				const data = await res.json();
-				const mapped = data.map((item: any) => ({
+				const list = Array.isArray(data.counterparties) ? data.counterparties : [];
+				const mapped = list.map((item: any) => ({
 					id: item.id,
 					name: item.name,
 					email: item.email,
 					phone: item.phone,
 					billsCount: 0,
 					billTotal: 0,
-					status: item.status
+					status: item.status || "Active"
 				}));
 				setVendors(mapped);
 			}
@@ -116,13 +116,18 @@ export default function AccountantVendors() {
 		};
 
 		try {
-			const res = await fetch(`${FINANCE_API_URL}/vendors`, {
+			const res = await accountingFetch("/api/erp/accounting/counterparties", {
 				method: "POST",
-				headers: { "Content-Type": "application/json" },
-				body: JSON.stringify(vendorData)
+				body: JSON.stringify({
+					kind: "vendor",
+					name: newVendor.name,
+					email: newVendor.email,
+					phone: newVendor.phone,
+					companyName: newVendor.name,
+				})
 			});
 			if (res.ok) {
-				fetchVendors();
+				await fetchVendors();
 			}
 		} catch (err) {
 			console.error("Error creating vendor:", err);
@@ -132,27 +137,37 @@ export default function AccountantVendors() {
 		setNewVendor({ name: "", email: "", phone: "" });
 	};
 
-	const handleEditVendorSubmit = (e: React.FormEvent) => {
+	const handleEditVendorSubmit = async (e: React.FormEvent) => {
 		e.preventDefault();
 		if (!editingVendor) return;
-		setVendors(prev =>
-			prev.map(v => (v.id === editingVendor.id ? editingVendor : v))
-		);
+		await accountingFetch("/api/erp/accounting/counterparties", {
+			method: "PUT",
+			body: JSON.stringify({ ...editingVendor, kind: "vendor" })
+		});
+		await fetchVendors();
 		setShowEditModal(false);
 		setEditingVendor(null);
 	};
 
-	const handleDeleteVendor = (id: string, name: string) => {
+	const handleDeleteVendor = async (id: string, name: string) => {
 		if (confirm(`Are you sure you want to remove vendor "${name}"?`)) {
-			setVendors(prev => prev.filter(v => v.id !== id));
+			await accountingFetch(`/api/erp/accounting/counterparties?id=${encodeURIComponent(id)}`, {
+				method: "DELETE"
+			});
+			await fetchVendors();
 			setSelectedIds(prev => prev.filter(x => x !== id));
 		}
 	};
 
-	const handleDeleteBatch = () => {
+	const handleDeleteBatch = async () => {
 		if (selectedIds.length === 0) return;
 		if (confirm(`Are you sure you want to delete the ${selectedIds.length} selected vendor(s)?`)) {
-			setVendors(prev => prev.filter(v => !selectedIds.includes(v.id)));
+			for (const id of selectedIds) {
+				await accountingFetch(`/api/erp/accounting/counterparties?id=${encodeURIComponent(id)}`, {
+					method: "DELETE"
+				});
+			}
+			await fetchVendors();
 			setSelectedIds([]);
 		}
 	};

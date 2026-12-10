@@ -87,6 +87,40 @@ export async function POST(request: Request) {
   }
 }
 
+export async function PUT(request: Request) {
+  const body = await request.json().catch(() => ({}));
+  const ctx = await resolveAccountingTenant(request, body);
+  if (!ctx.ok) return ctx.response;
+  const { tenantSlug, sql } = ctx;
+
+  try {
+    const id = String(body.id || "").trim();
+    if (!id) {
+      return NextResponse.json({ success: false, error: "id is required" }, { status: 400 });
+    }
+    await sql`
+      UPDATE accounting_counterparties
+      SET name = ${String(body.name || "").trim()},
+          sub_name = ${String(body.subName || "")},
+          email = ${String(body.email || "")},
+          phone = ${String(body.phone || "")},
+          category = ${String(body.category || "")},
+          company_name = ${String(body.companyName || "")},
+          website = ${String(body.website || "")},
+          vat = ${String(body.vat || "")},
+          status = ${String(body.status || "Active")},
+          updated_at = NOW()
+      WHERE LOWER(tenant_slug) = ${tenantSlug} AND id = ${id};
+    `;
+    return NextResponse.json({ success: true });
+  } catch (err: any) {
+    return NextResponse.json(
+      { success: false, error: err?.message || "Failed to update counterparty" },
+      { status: 500 }
+    );
+  }
+}
+
 export async function DELETE(request: Request) {
   const ctx = await resolveAccountingTenant(request);
   if (!ctx.ok) return ctx.response;

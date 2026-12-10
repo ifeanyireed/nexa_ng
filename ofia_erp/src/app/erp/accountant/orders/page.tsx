@@ -2,6 +2,7 @@
 
 import React, { useState } from "react";
 import { useRouter } from "next/navigation";
+import { accountingFetch } from "@/lib/accounting-client";
 import { 
 	IconPlus, 
 	IconDownload, 
@@ -49,14 +50,13 @@ export default function OrdersPage() {
 		status: "Pending" as "Pending" | "Completed" | "Cancelled"
 	});
 
-	const FINANCE_API_URL = process.env.NEXT_PUBLIC_FINANCE_API_URL || "https://nets-erp-m7iw.onrender.com";
-
 	const fetchOrders = async () => {
 		try {
-			const res = await fetch(`${FINANCE_API_URL}/orders`);
+			const res = await accountingFetch("/api/erp/orders");
 			if (res.ok) {
 				const data = await res.json();
-				const mapped = data.map((item: any) => ({
+				const list = Array.isArray(data) ? data : [];
+				const mapped = list.map((item: any) => ({
 					id: item.id,
 					client: item.client,
 					total: item.total,
@@ -98,9 +98,8 @@ export default function OrdersPage() {
 		};
 
 		try {
-			const res = await fetch(`${FINANCE_API_URL}/orders`, {
+			const res = await accountingFetch("/api/erp/orders", {
 				method: "POST",
-				headers: { "Content-Type": "application/json" },
 				body: JSON.stringify(orderData)
 			});
 			if (res.ok) {
@@ -117,7 +116,7 @@ export default function OrdersPage() {
 	const handleDeleteOrder = async (id: string) => {
 		if (confirm(`Are you sure you want to delete order ${id}?`)) {
 			try {
-				const res = await fetch(`${FINANCE_API_URL}/orders?id=${id}`, {
+				const res = await accountingFetch(`/api/erp/orders?id=${encodeURIComponent(id)}`, {
 					method: "DELETE"
 				});
 				if (res.ok) {

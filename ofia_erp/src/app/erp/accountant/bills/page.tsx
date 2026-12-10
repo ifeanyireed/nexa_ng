@@ -2,6 +2,7 @@
 
 import React, { useState } from "react";
 import { useRouter } from "next/navigation";
+import { accountingFetch } from "@/lib/accounting-client";
 import { 
 	IconFileText, 
 	IconPlus,
@@ -45,28 +46,27 @@ export default function AccountantBills() {
 	const [selectedBill, setSelectedBill] = useState<Bill | null>(null);
 
 	const [newBill, setNewBill] = useState({
-		vendorName: "Mr. David",
+		vendorName: "",
 		date: "",
 		dueDate: "",
-		location: "New Era Transports Services",
+		location: "Head Office",
 		paymentStatus: "Paid" as "Paid" | "Unpaid",
 		receivingStatus: "Received" as "Received" | "Pending",
 		amount: ""
 	});
 
-	const FINANCE_API_URL = process.env.NEXT_PUBLIC_FINANCE_API_URL || "https://nets-erp-m7iw.onrender.com";
-
 	const fetchBills = async () => {
 		try {
-			const res = await fetch(`${FINANCE_API_URL}/bills`);
+			const res = await accountingFetch("/api/erp/bills");
 			if (res.ok) {
 				const data = await res.json();
-				const mapped = data.map((item: any) => ({
+				const list = Array.isArray(data) ? data : [];
+				const mapped = list.map((item: any) => ({
 					id: item.billNumber,
 					vendorName: item.vendorName || "Unknown Vendor",
 					date: item.createdAt ? item.createdAt.split("T")[0].split("-").reverse().join("-") : "",
 					dueDate: item.dueDate ? item.dueDate.split("-").reverse().join("-") : "",
-					location: "New Era Transports Services",
+					location: item.location || "Head Office",
 					paymentStatus: item.status === "Paid" ? "Paid" : "Unpaid",
 					receivingStatus: "Received",
 					amount: item.amount,
@@ -81,10 +81,10 @@ export default function AccountantBills() {
 
 	const fetchVendors = async () => {
 		try {
-			const res = await fetch(`${FINANCE_API_URL}/vendors`);
+			const res = await accountingFetch("/api/erp/accounting/counterparties?kind=vendor");
 			if (res.ok) {
 				const data = await res.json();
-				setVendors(data);
+				setVendors(Array.isArray(data.counterparties) ? data.counterparties : []);
 			}
 		} catch (err) {
 			console.error("Error fetching vendors:", err);
@@ -130,9 +130,8 @@ export default function AccountantBills() {
 		};
 
 		try {
-			const res = await fetch(`${FINANCE_API_URL}/bills`, {
+			const res = await accountingFetch("/api/erp/bills", {
 				method: "POST",
-				headers: { "Content-Type": "application/json" },
 				body: JSON.stringify(billData)
 			});
 			if (res.ok) {
@@ -144,10 +143,10 @@ export default function AccountantBills() {
 
 		setShowCreateModal(false);
 		setNewBill({
-			vendorName: "Mr. David",
+			vendorName: "",
 			date: "",
 			dueDate: "",
-			location: "New Era Transports Services",
+			location: "Head Office",
 			paymentStatus: "Paid",
 			receivingStatus: "Received",
 			amount: ""

@@ -2,6 +2,7 @@
 
 import React, { useState } from "react";
 import { useRouter } from "next/navigation";
+import { accountingFetch } from "@/lib/accounting-client";
 import {
 	extractSubdomainOrParam,
 	fetchDatabaseTenants,
@@ -101,18 +102,17 @@ export default function EstimatesPage() {
 	const quoteVat = (quoteSubtotal + additionalCharge) * (vatPercent / 100);
 	const quoteGrandTotal = quoteSubtotal + additionalCharge + quoteVat;
 
-	const FINANCE_API_URL = process.env.NEXT_PUBLIC_FINANCE_API_URL || "https://nets-erp-m7iw.onrender.com";
-
 	const fetchEstimates = async () => {
 		try {
-			const res = await fetch(`${FINANCE_API_URL}/estimates`);
+			const res = await accountingFetch("/api/erp/estimates");
 			if (res.ok) {
 				const data = await res.json();
-				const mapped = data.map((item: any) => ({
+				const list = Array.isArray(data) ? data : [];
+				const mapped = list.map((item: any) => ({
 					id: item.estimateNumber,
 					clientName: item.clientName || "Unknown Client",
 					total: item.amount,
-					validTill: item.createdAt ? item.createdAt.split("T")[0].split("-").reverse().join("-") : "", // estimates do not have explicit valid till, we fallback
+					validTill: item.createdAt ? item.createdAt.split("T")[0].split("-").reverse().join("-") : "",
 					createdDate: item.createdAt ? item.createdAt.split("T")[0].split("-").reverse().join("-") : "",
 					status: item.status
 				}));
@@ -125,10 +125,10 @@ export default function EstimatesPage() {
 
 	const fetchClients = async () => {
 		try {
-			const res = await fetch(`${FINANCE_API_URL}/clients`);
+			const res = await accountingFetch("/api/erp/accounting/counterparties?kind=client");
 			if (res.ok) {
 				const data = await res.json();
-				setClients(data);
+				setClients(Array.isArray(data.counterparties) ? data.counterparties : []);
 			}
 		} catch (err) {
 			console.error("Error fetching clients:", err);
@@ -167,9 +167,8 @@ export default function EstimatesPage() {
 		};
 
 		try {
-			const res = await fetch(`${FINANCE_API_URL}/estimates`, {
+			const res = await accountingFetch("/api/erp/estimates", {
 				method: "POST",
-				headers: { "Content-Type": "application/json" },
 				body: JSON.stringify(estData)
 			});
 			if (res.ok) {

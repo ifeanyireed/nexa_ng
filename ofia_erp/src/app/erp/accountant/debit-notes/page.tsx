@@ -2,6 +2,7 @@
 
 import React, { useState } from "react";
 import { useRouter } from "next/navigation";
+import { accountingFetch } from "@/lib/accounting-client";
 import { 
 	IconArrowLeft, 
 	IconCheck,
@@ -35,14 +36,13 @@ export default function AccountantDebitNotes() {
 	const [amountText, setAmountText] = useState("");
 	const [description, setDescription] = useState("");
 
-	const FINANCE_API_URL = process.env.NEXT_PUBLIC_FINANCE_API_URL || "https://nets-erp-m7iw.onrender.com";
-
 	const fetchDebitNotes = async () => {
 		try {
-			const res = await fetch(`${FINANCE_API_URL}/debit-notes`);
+			const res = await accountingFetch("/api/erp/debit-notes");
 			if (res.ok) {
 				const data = await res.json();
-				const mapped = data.map((item: any) => ({
+				const list = Array.isArray(data) ? data : [];
+				const mapped = list.map((item: any) => ({
 					id: item.debitNoteNumber,
 					billId: item.billId || "N/A",
 					vendorName: item.vendorName || "Unknown Vendor",
@@ -59,10 +59,10 @@ export default function AccountantDebitNotes() {
 
 	const fetchBills = async () => {
 		try {
-			const res = await fetch(`${FINANCE_API_URL}/bills`);
+			const res = await accountingFetch("/api/erp/bills");
 			if (res.ok) {
 				const data = await res.json();
-				setBillsOptions(data);
+				setBillsOptions(Array.isArray(data) ? data : []);
 			}
 		} catch (err) {
 			console.error("Error fetching bills:", err);
@@ -105,9 +105,8 @@ export default function AccountantDebitNotes() {
 		};
 
 		try {
-			const res = await fetch(`${FINANCE_API_URL}/debit-notes`, {
+			const res = await accountingFetch("/api/erp/debit-notes", {
 				method: "POST",
-				headers: { "Content-Type": "application/json" },
 				body: JSON.stringify(dnData)
 			});
 			if (res.ok) {

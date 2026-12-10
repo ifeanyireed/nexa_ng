@@ -2,6 +2,7 @@
 
 import React, { useState } from "react";
 import { useRouter } from "next/navigation";
+import { accountingFetch } from "@/lib/accounting-client";
 import {
 	extractSubdomainOrParam,
 	fetchDatabaseTenants,
@@ -51,14 +52,13 @@ export default function CreditNotesPage() {
 	const [selectedSignatory, setSelectedSignatory] = useState<Signatory | undefined>(undefined);
 	const [showSignatoryModal, setShowSignatoryModal] = useState(false);
 
-	const FINANCE_API_URL = process.env.NEXT_PUBLIC_FINANCE_API_URL || "https://nets-erp-m7iw.onrender.com";
-
 	const fetchCreditNotes = async () => {
 		try {
-			const res = await fetch(`${FINANCE_API_URL}/credit-notes`);
+			const res = await accountingFetch("/api/erp/credit-notes");
 			if (res.ok) {
 				const data = await res.json();
-				const mapped = data.map((item: any) => ({
+				const list = Array.isArray(data) ? data : [];
+				const mapped = list.map((item: any) => ({
 					id: item.creditNoteNumber,
 					invoiceNumber: item.invoiceId || "N/A",
 					clientName: item.clientName || "Unknown Client",
@@ -75,11 +75,10 @@ export default function CreditNotesPage() {
 
 	const fetchInvoices = async () => {
 		try {
-			const res = await fetch(`${FINANCE_API_URL}/invoices`);
+			const res = await accountingFetch("/api/erp/accounting/documents");
 			if (res.ok) {
 				const data = await res.json();
-				// Filter paid/partial or simply allow all for mock
-				setPaidInvoicesMock(data);
+				setPaidInvoicesMock(Array.isArray(data.invoices) ? data.invoices : []);
 			}
 		} catch (err) {
 			console.error("Error fetching invoices:", err);
@@ -88,10 +87,10 @@ export default function CreditNotesPage() {
 
 	const fetchClients = async () => {
 		try {
-			const res = await fetch(`${FINANCE_API_URL}/clients`);
+			const res = await accountingFetch("/api/erp/accounting/counterparties?kind=client");
 			if (res.ok) {
 				const data = await res.json();
-				setClients(data);
+				setClients(Array.isArray(data.counterparties) ? data.counterparties : []);
 			}
 		} catch (err) {
 			console.error("Error fetching clients:", err);
@@ -177,9 +176,8 @@ export default function CreditNotesPage() {
 		};
 
 		try {
-			const res = await fetch(`${FINANCE_API_URL}/credit-notes`, {
+			const res = await accountingFetch("/api/erp/credit-notes", {
 				method: "POST",
-				headers: { "Content-Type": "application/json" },
 				body: JSON.stringify(cnData)
 			});
 			if (res.ok) {
@@ -230,10 +228,9 @@ export default function CreditNotesPage() {
 						className="w-full px-3 py-2 bg-gray-50 border border-gray-250 text-xs rounded-xl focus:outline-none focus:border-blue-500 text-slate-800 font-bold"
 					>
 						<option value="All">All clients</option>
-						<option value="Ecologique Transport Solution">Ecologique Transport Solution</option>
-						<option value="IHS - Holding Limited">IHS - Holding Limited</option>
-						<option value="Nigerian Bottling Company (NBC)">Nigerian Bottling Company (NBC)</option>
-						<option value="7UP Bottling Company">7UP Bottling Company</option>
+						{clients.map((c: any) => (
+							<option key={c.id || c.name} value={c.name}>{c.name}</option>
+						))}
 					</select>
 				</div>
 

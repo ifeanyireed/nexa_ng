@@ -2,6 +2,7 @@
 
 import React, { useState } from "react";
 import { useRouter } from "next/navigation";
+import { accountingFetch } from "@/lib/accounting-client";
 import SubNavTabs from "@/components/nets_erp/SubNavTabs";
 import { 
 	IconPlus, 
@@ -49,14 +50,13 @@ export default function ProposalsPage() {
 		validTill: ""
 	});
 
-	const FINANCE_API_URL = process.env.NEXT_PUBLIC_FINANCE_API_URL || "https://nets-erp-m7iw.onrender.com";
-
 	const fetchProposals = async () => {
 		try {
-			const res = await fetch(`${FINANCE_API_URL}/proposals`);
+			const res = await accountingFetch("/api/erp/proposals");
 			if (res.ok) {
 				const data = await res.json();
-				const mapped = data.map((item: any) => ({
+				const list = Array.isArray(data) ? data : [];
+				const mapped = list.map((item: any) => ({
 					id: item.proposalNumber,
 					name: item.clientName || "Unknown Client",
 					total: item.amount,
@@ -73,10 +73,10 @@ export default function ProposalsPage() {
 
 	const fetchClients = async () => {
 		try {
-			const res = await fetch(`${FINANCE_API_URL}/clients`);
+			const res = await accountingFetch("/api/erp/accounting/counterparties?kind=client");
 			if (res.ok) {
 				const data = await res.json();
-				setClients(data);
+				setClients(Array.isArray(data.counterparties) ? data.counterparties : []);
 			}
 		} catch (err) {
 			console.error("Error fetching clients:", err);
@@ -114,9 +114,8 @@ export default function ProposalsPage() {
 		};
 
 		try {
-			const res = await fetch(`${FINANCE_API_URL}/proposals`, {
+			const res = await accountingFetch("/api/erp/proposals", {
 				method: "POST",
-				headers: { "Content-Type": "application/json" },
 				body: JSON.stringify(pData)
 			});
 			if (res.ok) {

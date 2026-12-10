@@ -11,6 +11,7 @@ import {
 import { Signatory, loadSignatories } from "@/lib/signatories";
 import { SignatoryManagerModal } from "@/components/erp/SignatoryManagerModal";
 import { useFinance } from "../FinanceContext";
+import { accountingFetch } from "@/lib/accounting-client";
 import { 
 	IconPlus, 
 	IconDownload, 
@@ -97,68 +98,30 @@ export default function PaymentsPage() {
 		gateway: "Bank Transfer"
 	});
 
-	const FINANCE_API_URL = process.env.NEXT_PUBLIC_FINANCE_API_URL || "https://nets-erp-m7iw.onrender.com";
-
-	const getTenantSlug = () => {
-		if (typeof window === "undefined") return "";
-		return extractSubdomainOrParam() || localStorage.getItem("tenantSlug") || "";
-	};
-
 	React.useEffect(() => {
-		const slug = getTenantSlug();
-		const headers: Record<string, string> = {};
-		if (slug) headers["x-tenant-slug"] = slug;
-		const qs = slug ? `?tenant=${encodeURIComponent(slug)}` : "";
-		fetch(`${FINANCE_API_URL}/invoices${qs}`, { headers })
-			.then(r => (r.ok ? r.json() : []))
-			.then(data => {
-				if (Array.isArray(data) && data.length > 0) {
-					setAvailableInvoices(data);
-				} else {
-					setAvailableInvoices(contextInvoices || []);
-				}
-			})
-			.catch(() => setAvailableInvoices(contextInvoices || []));
-	}, [contextInvoices, FINANCE_API_URL]);
+		setAvailableInvoices(contextInvoices || []);
+	}, [contextInvoices]);
 
 	const fetchPayments = async () => {
 		try {
-			const slug = getTenantSlug();
-			const headers: Record<string, string> = {};
-			if (slug) headers["x-tenant-slug"] = slug;
-			const qs = slug ? `?tenant=${encodeURIComponent(slug)}` : "";
-			// Fetch all credit transactions (revenue collections)
-			const res = await fetch(`${FINANCE_API_URL}/transactions${qs}`, { headers });
-			if (res.ok) {
-				const data = await res.json();
-				// Filter for type == "Credit" (Revenue)
-				const credits = data.filter((item: any) => item.type === "Credit");
-				const mapped = credits.map((item: any, index: number) => {
-					// Extract client name from description if format is "Payment received from [Client]"
-					let clientName = "Unknown Client";
-					if (item.description && item.description.includes("received from ")) {
-						clientName = item.description.split("received from ")[1].split(" for")[0];
-					} else if (item.description) {
-						clientName = item.description;
-					}
-					return {
-						id: item.id,
-						dtRowIndex: index + 1,
-						code: "--",
-						project: "--",
-						invoiceNumber: item.referenceId || "N/A",
-						clientName: clientName,
-						orderNumber: "ORD-000",
-						amount: item.amount,
-						paidOn: item.date ? item.date.split("-").reverse().join("-") : "",
-						gateway: item.category || "Bank Transfer",
-						status: "Complete"
-					};
-				});
-				setPayments(mapped);
-			}
+			const mapped = (contextInvoices || [])
+				.filter((inv) => inv.status === "Paid")
+				.map((inv, index) => ({
+					id: inv.id,
+					dtRowIndex: index + 1,
+					code: "--",
+					project: inv.description || "--",
+					invoiceNumber: inv.invoiceNumber,
+					clientName: inv.customerName,
+					orderNumber: "--",
+					amount: inv.amount,
+					paidOn: inv.dueDate || "",
+					gateway: "Bank Transfer",
+					status: "Complete",
+				}));
+			setPayments(mapped);
 		} catch (err) {
-			console.error("Error fetching payments:", err);
+			console.error("Error loading payments:", err);
 		}
 	};
 
@@ -207,26 +170,20 @@ export default function PaymentsPage() {
 			description: `Payment received from ${newPayment.clientName} for invoice ${ref}`
 		};
 
-		const slug = getTenantSlug();
-		const headers: Record<string, string> = { "Content-Type": "application/json" };
-		if (slug) headers["x-tenant-slug"] = slug;
-		const qs = slug ? `?tenant=${encodeURIComponent(slug)}` : "";
-
 		try {
-			const res = await fetch(`${FINANCE_API_URL}/transactions${qs}`, {
-				method: "POST",
-				headers,
-				body: JSON.stringify(txData)
-			});
-			if (res.ok) {
-				await fetchPayments();
-			} else {
-				const errBody = await res.json().catch(() => ({}));
-				alert(errBody.error || "Failed to persist payment receipt to server.");
-				return;
+			if (selectedInvoiceId) {
+				await accountingFetch("/api/erp/accounting/documents", {
+					method: "PATCH",
+					body: JSON.stringify({
+						kind: "invoice",
+						id: selectedInvoiceId,
+						status: "Paid",
+					}),
+				});
 			}
+			await fetchPayments();
 		} catch (err) {
-			console.error("Error creating transaction:", err);
+			console.error("Error creating payment receipt:", err);
 			alert("Network error while saving payment receipt.");
 			return;
 		}
@@ -274,9 +231,9 @@ export default function PaymentsPage() {
 						className="w-full px-3 py-2 bg-gray-50 border border-gray-250 text-xs rounded-xl focus:outline-none focus:border-blue-500 text-slate-800 font-bold"
 					>
 						<option value="All">All clients</option>
-						<option value="Ecologique Transport Solution">Ecologique Transport Solution</option>
-						<option value="7UP Bottling Company">7UP Bottling Company</option>
-						<option value="IHS - Holding Limited">IHS - Holding Limited</option>
+						{Array.from(new Set(payments.map((p) => p.clientName).filter(Boolean))).map((name) => (
+							<option key={name} value={name}>{name}</option>
+						))}
 					</select>
 				</div>
 

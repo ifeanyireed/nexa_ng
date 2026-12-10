@@ -378,10 +378,12 @@ export async function ensureAccountingTables(sql: any, tenantSlug: string) {
       due_date VARCHAR(32) NOT NULL,
       status VARCHAR(32) NOT NULL DEFAULT 'Unpaid',
       description TEXT DEFAULT '',
+      metadata JSONB DEFAULT '{}'::jsonb,
       created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
       updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
     );
   `;
+  await sql`ALTER TABLE accounting_invoices ADD COLUMN IF NOT EXISTS metadata JSONB DEFAULT '{}'::jsonb;`;
   await sql`CREATE INDEX IF NOT EXISTS idx_accounting_inv_tenant_status ON accounting_invoices(LOWER(tenant_slug), status);`;
 
   await sql`

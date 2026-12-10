@@ -1,28 +1,47 @@
 import { extractSubdomainOrParam } from "./tenant-context";
 
+export type SignatoryDisplayMode = "name_and_role" | "name_only" | "role_only";
+
 export interface Signatory {
   id: string;
   name: string;
   title: string;
   signatureUrl: string;
   isDefault?: boolean;
-  /** When false, only the name is printed on documents. Defaults to true (name + role). */
+  /** Controls how the signatory label is printed: name & role, name only, or role only. */
+  displayMode?: SignatoryDisplayMode;
+  /** Legacy boolean kept for backwards compatibility; superseded by displayMode. */
   showRole?: boolean;
   createdAt: string;
 }
 
+export function getSignatoryDisplayMode(
+  sig: Pick<Signatory, "displayMode" | "showRole">
+): SignatoryDisplayMode {
+  if (
+    sig.displayMode === "name_and_role" ||
+    sig.displayMode === "name_only" ||
+    sig.displayMode === "role_only"
+  ) {
+    return sig.displayMode;
+  }
+  return sig.showRole === false ? "name_only" : "name_and_role";
+}
+
 /**
  * Formats the printed signatory label for invoices, receipts, estimates/quotations,
- * credit notes, etc. Respects the per-signatory "show role" toggle.
+ * credit notes, etc. Respects the per-signatory display mode toggle.
  */
 export function formatSignatoryLabel(
   sig: Signatory,
   style: "parens" | "dash" = "parens"
 ): string {
-  const showRole = sig.showRole !== false;
+  const mode = getSignatoryDisplayMode(sig);
+  const name = (sig.name || "").trim();
   const title = (sig.title || "").trim();
-  if (!showRole || !title) return sig.name;
-  return style === "dash" ? `${sig.name} — ${title}` : `${sig.name} (${title})`;
+  if (mode === "role_only") return title || name;
+  if (mode === "name_only" || !title) return name;
+  return style === "dash" ? `${name} — ${title}` : `${name} (${title})`;
 }
 
 function getStorageKey(): string {

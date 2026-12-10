@@ -18,19 +18,56 @@ export async function GET(request: Request) {
       WHERE LOWER(tenant_slug) = ${tenantSlug}
       ORDER BY created_at DESC;
     `;
+
+    const accounts = rows.map((r: any) => ({
+      id: r.id,
+      bankName: r.bank_name,
+      accountNumber: r.account_number,
+      holderName: r.holder_name,
+      accountType: r.account_type,
+      chartAccount: r.chart_account,
+      currency: r.currency,
+      balance: Number(r.opening_balance || 0),
+      status: r.status,
+    }));
+
+    // Also include any tenant bank accounts stored in the legacy service_erp `bank_accounts` table
+    const legacyCheck = await sql`SELECT to_regclass('public.bank_accounts') AS tbl;`;
+    if (legacyCheck?.[0]?.tbl) {
+      const legacyRows = await sql`
+        SELECT id, name, account_no, bank_name, currency, status, balance
+        FROM bank_accounts
+        WHERE LOWER(tenant_slug) = ${tenantSlug}
+        ORDER BY created_at DESC;
+      `;
+      const seenKeys = new Set(
+        accounts.map(
+          (a: any) => `${String(a.bankName || "").toUpperCase()}::${String(a.accountNumber || "").trim()}`
+        )
+      );
+      const seenIds = new Set(accounts.map((a: any) => String(a.id)));
+      for (const lr of legacyRows) {
+        const key = `${String(lr.bank_name || "").toUpperCase()}::${String(lr.account_no || "").trim()}`;
+        if (seenIds.has(String(lr.id)) || seenKeys.has(key)) continue;
+        seenIds.add(String(lr.id));
+        seenKeys.add(key);
+        accounts.push({
+          id: lr.id,
+          bankName: lr.bank_name,
+          accountNumber: lr.account_no || "",
+          holderName: lr.name || "",
+          accountType: "Bank",
+          chartAccount: "1000 - Cash and Bank",
+          currency: lr.currency || "NGN",
+          balance: Number(lr.balance || 0),
+          status: lr.status || "Active",
+        });
+      }
+    }
+
     return NextResponse.json({
       success: true,
-      accounts: rows.map((r: any) => ({
-        id: r.id,
-        bankName: r.bank_name,
-        accountNumber: r.account_number,
-        holderName: r.holder_name,
-        accountType: r.account_type,
-        chartAccount: r.chart_account,
-        currency: r.currency,
-        balance: Number(r.opening_balance || 0),
-        status: r.status,
-      })),
+      accounts,
     });
   } catch (err: any) {
     return NextResponse.json(

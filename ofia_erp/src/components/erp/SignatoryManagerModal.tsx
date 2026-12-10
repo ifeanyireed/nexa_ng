@@ -3,6 +3,8 @@
 import React, { useState, useEffect } from "react";
 import {
   Signatory,
+  SignatoryDisplayMode,
+  getSignatoryDisplayMode,
   loadSignatories,
   saveSignatories,
   uploadSignatureFile,
@@ -10,36 +12,50 @@ import {
 } from "@/lib/signatories";
 import { IconPlus, IconTrash, IconCheck, IconSignature } from "@tabler/icons-react";
 
-function RoleToggle({
-  checked,
+const DISPLAY_MODE_OPTIONS: { value: SignatoryDisplayMode; label: string }[] = [
+  { value: "name_and_role", label: "Name & Role" },
+  { value: "name_only", label: "Name only" },
+  { value: "role_only", label: "Role only" },
+];
+
+function DisplayModeToggle({
+  value,
   onChange,
-  label = "Show role on documents",
+  label = "Show on documents",
 }: {
-  checked: boolean;
-  onChange: (next: boolean) => void;
+  value: SignatoryDisplayMode;
+  onChange: (next: SignatoryDisplayMode) => void;
   label?: string;
 }) {
   return (
-    <label className="inline-flex items-center gap-2 cursor-pointer select-none">
-      <button
-        type="button"
-        role="switch"
-        aria-checked={checked}
-        onClick={() => onChange(!checked)}
-        className={`relative shrink-0 w-8 h-[18px] p-0 rounded-full border-none cursor-pointer transition-colors ${
-          checked ? "bg-[#1A56DB]" : "bg-slate-300"
-        }`}
+    <div className="flex flex-wrap items-center gap-2">
+      <span className="text-[11px] font-bold text-slate-600">{label}:</span>
+      <div
+        role="radiogroup"
+        aria-label={label}
+        className="inline-flex items-center rounded-xl bg-slate-200/70 p-0.5 gap-0.5"
       >
-        <span
-          className={`absolute top-[2px] left-[2px] w-[14px] h-[14px] rounded-full bg-white shadow transition-transform ${
-            checked ? "translate-x-[14px]" : "translate-x-0"
-          }`}
-        />
-      </button>
-      <span className="text-[11px] font-bold text-slate-600">
-        {label}: <span className="text-slate-800">{checked ? "Name & Role" : "Name only"}</span>
-      </span>
-    </label>
+        {DISPLAY_MODE_OPTIONS.map((opt) => {
+          const active = value === opt.value;
+          return (
+            <button
+              key={opt.value}
+              type="button"
+              role="radio"
+              aria-checked={active}
+              onClick={() => onChange(opt.value)}
+              className={`px-2.5 py-1 rounded-lg text-[10px] font-extrabold border-none cursor-pointer transition-all ${
+                active
+                  ? "bg-[#1A56DB] text-white shadow-sm"
+                  : "bg-transparent text-slate-600 hover:text-slate-900 hover:bg-white/60"
+              }`}
+            >
+              {opt.label}
+            </button>
+          );
+        })}
+      </div>
+    </div>
   );
 }
 
@@ -59,7 +75,7 @@ export function SignatoryManagerModal({
   const [signatories, setSignatories] = useState<Signatory[]>([]);
   const [name, setName] = useState("");
   const [title, setTitle] = useState("Chief Accountant");
-  const [showRole, setShowRole] = useState(true);
+  const [displayMode, setDisplayMode] = useState<SignatoryDisplayMode>("name_and_role");
   const [file, setFile] = useState<File | null>(null);
   const [previewUrl, setPreviewUrl] = useState("");
   const [saving, setSaving] = useState(false);
@@ -98,13 +114,14 @@ export function SignatoryManagerModal({
         title: title.trim() || "Authorized Signatory",
         signatureUrl,
         isDefault: isFirst,
-        showRole,
+        displayMode,
+        showRole: displayMode !== "name_only",
         createdAt: new Date().toISOString(),
       };
       persist([newSig, ...signatories]);
       setName("");
       setTitle("Chief Accountant");
-      setShowRole(true);
+      setDisplayMode("name_and_role");
       setFile(null);
       setPreviewUrl("");
     } finally {
@@ -116,8 +133,12 @@ export function SignatoryManagerModal({
     persist(signatories.map((s) => ({ ...s, isDefault: s.id === id })));
   };
 
-  const handleToggleRole = (id: string, next: boolean) => {
-    persist(signatories.map((s) => (s.id === id ? { ...s, showRole: next } : s)));
+  const handleDisplayModeChange = (id: string, next: SignatoryDisplayMode) => {
+    persist(
+      signatories.map((s) =>
+        s.id === id ? { ...s, displayMode: next, showRole: next !== "name_only" } : s
+      )
+    );
   };
 
   const handleDelete = (id: string) => {
@@ -176,7 +197,7 @@ export function SignatoryManagerModal({
                 />
               </div>
             </div>
-            <RoleToggle checked={showRole} onChange={setShowRole} />
+            <DisplayModeToggle value={displayMode} onChange={setDisplayMode} />
             <div className="flex flex-col sm:flex-row sm:items-center gap-3">
               <label className="flex-1 px-3 py-2 bg-white hover:bg-slate-100 border border-dashed border-gray-300 rounded-xl text-xs font-bold text-slate-700 cursor-pointer text-center">
                 {file ? file.name : "+ Upload Signature Image (PNG / JPG / SVG)"}
@@ -236,9 +257,9 @@ export function SignatoryManagerModal({
                         className="max-h-10 max-w-full object-contain"
                       />
                     </div>
-                    <RoleToggle
-                      checked={sig.showRole !== false}
-                      onChange={(next) => handleToggleRole(sig.id, next)}
+                    <DisplayModeToggle
+                      value={getSignatoryDisplayMode(sig)}
+                      onChange={(next) => handleDisplayModeChange(sig.id, next)}
                       label="Display"
                     />
                     <div className="flex items-center justify-between gap-2 pt-1">

@@ -28,6 +28,7 @@ export async function GET(request: Request) {
         dueDate: i.due_date,
         status: i.status,
         description: i.description,
+        metadata: i.metadata || {},
         createdAt: i.created_at,
       })),
       expenses: expenses.map((e: any) => ({
@@ -67,14 +68,21 @@ export async function POST(request: Request) {
       const invoiceNumber =
         String(body.invoiceNumber || "").trim() ||
         `INV-${new Date().getFullYear()}-${String(Math.floor(100 + Math.random() * 900))}`;
+      const metadata =
+        body.metadata && typeof body.metadata === "object" ? body.metadata : {};
+      await sql`
+        ALTER TABLE accounting_invoices
+        ADD COLUMN IF NOT EXISTS metadata JSONB DEFAULT '{}'::jsonb;
+      `;
       await sql`
         INSERT INTO accounting_invoices (
-          id, tenant_slug, invoice_number, customer_name, customer_email, amount, due_date, status, description
+          id, tenant_slug, invoice_number, customer_name, customer_email, amount, due_date, status, description, metadata
         ) VALUES (
           ${id}, ${tenantSlug}, ${invoiceNumber}, ${String(body.customerName || "").trim()},
           ${String(body.customerEmail || "")}, ${Number(body.amount || 0)},
           ${String(body.dueDate || new Date().toISOString().slice(0, 10))},
-          ${String(body.status || "Unpaid")}, ${String(body.description || "")}
+          ${String(body.status || "Unpaid")}, ${String(body.description || "")},
+          ${JSON.stringify(metadata)}::jsonb
         );
       `;
       await recordAccountingAudit(sql, {

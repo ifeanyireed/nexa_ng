@@ -60,6 +60,12 @@ interface BankAccountOption {
 	accountNumber: string;
 }
 
+interface ExtraMetaField {
+	id: string;
+	label: string;
+	value: string;
+}
+
 interface Invoice {
 	id: string;
 	code: string;
@@ -186,7 +192,12 @@ function formatInvoiceCode(clientName: string, dateStr: string, serial: string |
 
 export default function InvoicesPage() {
 	const router = useRouter();
-	const { invoices: contextInvoices, fetchFinanceData, currentUser } = useFinance();
+	const {
+		invoices: contextInvoices,
+		bankAccounts: contextBankAccounts,
+		fetchFinanceData,
+		currentUser,
+	} = useFinance();
 
 	const [invoices, setInvoices] = useState<Invoice[]>([]);
 
@@ -214,10 +225,55 @@ export default function InvoicesPage() {
 	// Client & Bank Accounts Dropdown & Database Sync State
 	const [clientList, setClientList] = useState<ClientOption[]>([]);
 	const [bankAccountsList, setBankAccountsList] = useState<BankAccountOption[]>([]);
+	const [bankAccountsStatus, setBankAccountsStatus] = useState<"loading" | "ready" | "error">("loading");
+	const [selectedBankAccountId, setSelectedBankAccountId] = useState("");
 	const [showAddClientModal, setShowAddClientModal] = useState(false);
 	const [newClientName, setNewClientName] = useState("");
 	const [newClientAddress, setNewClientAddress] = useState("");
 	const [isSavingClient, setIsSavingClient] = useState(false);
+
+	const loadBankAccounts = React.useCallback(async () => {
+		setBankAccountsStatus("loading");
+		try {
+			const res = await accountingFetch("/api/erp/accounting/bank-accounts");
+			const data = res.ok ? await res.json().catch(() => null) : null;
+			if (!data || data.success === false) {
+				setBankAccountsStatus("error");
+				return;
+			}
+			const list = Array.isArray(data?.accounts) ? data.accounts : [];
+			const mapped: BankAccountOption[] = list
+				.filter((item: any) => !item.status || String(item.status).toLowerCase() !== "inactive")
+				.map((item: any) => ({
+					id: item.id || `acc-${Date.now()}`,
+					bankName: (item.bankName || "").toUpperCase(),
+					accountName: item.holderName || "",
+					accountNumber: item.accountNumber || ""
+				}))
+				.filter((b: BankAccountOption) => b.bankName);
+			setBankAccountsList(mapped);
+			setBankAccountsStatus("ready");
+		} catch {
+			setBankAccountsStatus("error");
+		}
+	}, []);
+
+	React.useEffect(() => {
+		if (!Array.isArray(contextBankAccounts) || contextBankAccounts.length === 0) return;
+		const mapped: BankAccountOption[] = contextBankAccounts
+			.filter((item) => !item.status || item.status.toLowerCase() !== "inactive")
+			.map((item) => ({
+				id: item.id,
+				bankName: (item.bankName || "").toUpperCase(),
+				accountName: item.holderName || "",
+				accountNumber: item.accountNumber || ""
+			}))
+			.filter((b) => b.bankName);
+		if (mapped.length > 0) {
+			setBankAccountsList((prev) => (prev.length > 0 ? prev : mapped));
+			setBankAccountsStatus((prev) => (prev === "loading" ? "ready" : prev));
+		}
+	}, [contextBankAccounts]);
 
 	React.useEffect(() => {
 		if (typeof window !== "undefined") {
@@ -242,20 +298,14 @@ export default function InvoicesPage() {
 			.catch(() => null);
 
 		// Fetch tenant-scoped bank accounts from Neon DB
-		accountingFetch("/api/erp/accounting/bank-accounts")
-			.then(res => res.ok ? res.json() : null)
-			.then(data => {
-				const list = Array.isArray(data?.accounts) ? data.accounts : [];
-				const mapped: BankAccountOption[] = list.map((item: any) => ({
-					id: item.id || `acc-${Date.now()}`,
-					bankName: (item.bankName || "").toUpperCase(),
-					accountName: item.holderName || "",
-					accountNumber: item.accountNumber || ""
-				})).filter((b: BankAccountOption) => b.bankName);
-				setBankAccountsList(mapped);
-			})
-			.catch(() => null);
-	}, []);
+		loadBankAccounts();
+	}, [loadBankAccounts]);
+
+	React.useEffect(() => {
+		if (showAddModal) {
+			loadBankAccounts();
+		}
+	}, [showAddModal, loadBankAccounts]);
 
 	const [tenantBranding, setTenantBranding] = useState<{ name: string; logo: string }>({
 		name: "",
@@ -359,6 +409,29 @@ export default function InvoicesPage() {
 	const [accountName, setAccountName] = useState("");
 	const [accountNumber, setAccountNumber] = useState("");
 	const [tinNumber, setTinNumber] = useState("");
+	const [extraMetaFields, setExtraMetaFields] = useState<ExtraMetaField[]>([]);
+
+	const handleAddExtraMetaField = () => {
+		setExtraMetaFields(prev => [
+			...prev,
+			{ id: `meta_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`, label: "", value: "" },
+		]);
+	};
+
+	const handleUpdateExtraMetaField = (id: string, patch: Partial<ExtraMetaField>) => {
+		setExtraMetaFields(prev => prev.map(f => (f.id === id ? { ...f, ...patch } : f)));
+	};
+
+	const handleRemoveExtraMetaField = (id: string) => {
+		setExtraMetaFields(prev => prev.filter(f => f.id !== id));
+	};
+
+	const applyBankAccount = (acc: BankAccountOption | undefined) => {
+		setSelectedBankAccountId(acc?.id || "");
+		setBankers(acc?.bankName || "");
+		setAccountName(acc?.accountName || "");
+		setAccountNumber(acc?.accountNumber || "");
+	};
 	const [billedToAddress, setBilledToAddress] = useState("");
 	const [purposeOfInvoice, setPurposeOfInvoice] = useState("");
 	const [salesRepId, setSalesRepId] = useState("");
@@ -432,6 +505,7 @@ export default function InvoicesPage() {
 			tonnage: { visible: true, title: "TONNAGE" }
 		});
 		setCustomColumns([]);
+		setExtraMetaFields([]);
 		setShowAddModal(true);
 	};
 
@@ -440,10 +514,9 @@ export default function InvoicesPage() {
 		setInvDate(new Date().toISOString().slice(0, 10));
 		setCoyRegNumber("");
 		setPoNumber("");
-		setBankers(bankAccountsList[0]?.bankName || "");
-		setAccountName(bankAccountsList[0]?.accountName || "");
-		setAccountNumber(bankAccountsList[0]?.accountNumber || "");
+		applyBankAccount(bankAccountsList[0]);
 		setTinNumber("");
+		setExtraMetaFields([]);
 		setBilledToName(clientList[0]?.name || "");
 		setBilledToAddress(clientList[0]?.address || "");
 		setPurposeOfInvoice("");
@@ -489,6 +562,25 @@ export default function InvoicesPage() {
 				status: "Pending Approval",
 				description: purposeOfInvoice || "Invoice",
 				actorName: currentUser?.name || "Finance Preparer",
+				metadata: {
+					invoiceDate: invDate,
+					coyRegNumber,
+					poNumber,
+					tinNumber,
+					selectedBankAccountId,
+					bankers,
+					accountName,
+					accountNumber,
+					extraMetaFields: extraMetaFields.filter(f => f.label.trim() || f.value.trim()),
+					billedToAddress,
+					salesRepId,
+					shippingMethod,
+					charge,
+					vatPercent,
+					lineItems,
+					coreColumns,
+					customColumns,
+				},
 			}),
 		});
 		if (res.ok) {
@@ -837,28 +929,43 @@ export default function InvoicesPage() {
 													BANKERS
 												</td>
 												<td className="p-0.5 w-[30%] bg-white align-middle">
-													<select
-														value={bankers.toUpperCase()}
-														onChange={(e) => {
-															const val = e.target.value;
-															setBankers(val);
-															const selected = bankAccountsList.find(b => b.bankName.toUpperCase() === val.toUpperCase());
-															if (selected) {
-																if (selected.accountName) setAccountName(selected.accountName);
-																if (selected.accountNumber) setAccountNumber(selected.accountNumber);
-															}
-														}}
-														className="w-full h-full px-1.5 py-0.5 font-bold text-xs text-slate-900 outline-none bg-white cursor-pointer uppercase"
-													>
-														{bankAccountsList.map((b, idx) => (
-															<option key={`bank-${b.id}-${idx}`} value={b.bankName.toUpperCase()}>
-																{b.bankName.toUpperCase()}
+													<div className="flex items-center gap-1 w-full h-full">
+														<select
+															value={selectedBankAccountId}
+															onChange={(e) => applyBankAccount(bankAccountsList.find(b => b.id === e.target.value))}
+															className="w-full h-full px-1.5 py-0.5 font-bold text-xs text-slate-900 outline-none bg-white cursor-pointer uppercase"
+															title="Bank accounts are loaded from this tenant's database (Accounting → Bank Accounts)"
+														>
+															<option value="">
+																{bankAccountsStatus === "loading"
+																	? "Loading banks..."
+																	: bankAccountsStatus === "error"
+																	? "Could not load banks"
+																	: bankAccountsList.length === 0
+																	? "No bank accounts set up"
+																	: "Select bank..."}
 															</option>
-														))}
-														{!bankAccountsList.some(b => b.bankName.toUpperCase() === bankers.toUpperCase()) && bankers && (
-															<option value={bankers.toUpperCase()}>{bankers.toUpperCase()}</option>
+															{bankAccountsList.map((b) => {
+																const sameBankCount = bankAccountsList.filter(o => o.bankName === b.bankName).length;
+																const suffix = sameBankCount > 1 && b.accountNumber ? ` (••${b.accountNumber.slice(-4)})` : "";
+																return (
+																	<option key={`bank-${b.id}`} value={b.id}>
+																		{b.bankName.toUpperCase()}{suffix}
+																	</option>
+																);
+															})}
+														</select>
+														{bankAccountsStatus === "error" && (
+															<button
+																type="button"
+																onClick={loadBankAccounts}
+																className="no-print print:hidden shrink-0 p-1 text-blue-600 hover:bg-blue-50 rounded border-none bg-transparent cursor-pointer"
+																title="Retry loading bank accounts from tenant database"
+															>
+																<IconRefresh className="w-3.5 h-3.5" />
+															</button>
 														)}
-													</select>
+													</div>
 												</td>
 											</tr>
 
@@ -939,6 +1046,68 @@ export default function InvoicesPage() {
 														onChange={(e) => setTinNumber(e.target.value)}
 														className="w-full h-full px-1.5 py-0.5 font-mono font-semibold text-xs text-slate-900 outline-none bg-transparent"
 													/>
+												</td>
+											</tr>
+
+											{/* Row 4b: CUSTOM ADDITIONAL FIELDS (two per row, like PO NUMBER | TIN) */}
+											{Array.from({ length: Math.ceil(extraMetaFields.length / 2) }).map((_, rowIdx) => {
+												const pair = extraMetaFields.slice(rowIdx * 2, rowIdx * 2 + 2);
+												const hasValue = pair.some(f => f.label.trim() || f.value.trim());
+												return (
+													<tr
+														key={`meta-row-${pair[0].id}`}
+														className={`border-b border-slate-900 h-7 ${hasValue ? "" : "no-print print:hidden"}`}
+													>
+														{pair.map((field, colIdx) => (
+															<React.Fragment key={field.id}>
+																<td className="p-0.5 bg-slate-100 border-r border-slate-900 align-middle">
+																	<div className="flex items-center gap-1">
+																		<button
+																			type="button"
+																			onClick={() => handleRemoveExtraMetaField(field.id)}
+																			className="no-print print:hidden shrink-0 w-4 h-4 flex items-center justify-center text-red-500 hover:bg-red-50 rounded border-none bg-transparent cursor-pointer"
+																			title="Remove field"
+																		>
+																			<IconX className="w-3 h-3" />
+																		</button>
+																		<input
+																			type="text"
+																			placeholder="FIELD NAME"
+																			value={field.label}
+																			onChange={(e) => handleUpdateExtraMetaField(field.id, { label: e.target.value.toUpperCase() })}
+																			className="w-full px-1 py-0.5 font-black uppercase text-[9px] text-slate-900 outline-none bg-transparent placeholder:text-slate-400"
+																		/>
+																	</div>
+																</td>
+																<td
+																	colSpan={pair.length === 1 ? 3 : 1}
+																	className={`p-0.5 bg-white align-middle ${colIdx === 0 && pair.length === 2 ? "border-r border-slate-900" : ""}`}
+																>
+																	<input
+																		type="text"
+																		placeholder="Value"
+																		value={field.value}
+																		onChange={(e) => handleUpdateExtraMetaField(field.id, { value: e.target.value })}
+																		className="w-full h-full px-1.5 py-0.5 font-semibold text-xs text-slate-900 outline-none bg-transparent"
+																	/>
+																</td>
+															</React.Fragment>
+														))}
+													</tr>
+												);
+											})}
+
+											{/* Add custom field control (hidden on print) */}
+											<tr className="no-print print:hidden border-b border-slate-900">
+												<td colSpan={4} className="p-1 bg-slate-50 text-center">
+													<button
+														type="button"
+														onClick={handleAddExtraMetaField}
+														className="px-2.5 py-0.5 text-[10px] font-black uppercase tracking-wider text-blue-600 hover:bg-blue-50 rounded border-none bg-transparent cursor-pointer inline-flex items-center gap-1"
+													>
+														<IconPlus className="w-3 h-3" />
+														Add Field (e.g. VENDOR NO, CONTRACT REF)
+													</button>
 												</td>
 											</tr>
 

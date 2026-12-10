@@ -257,7 +257,6 @@ export default function InvoicesPage() {
 			.catch(() => null);
 	}, []);
 
-	const { currentUser } = useFinance();
 	const [tenantBranding, setTenantBranding] = useState<{ name: string; logo: string }>({
 		name: "",
 		logo: "",

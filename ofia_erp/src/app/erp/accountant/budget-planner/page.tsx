@@ -1,12 +1,22 @@
 "use client";
 
 import React, { useEffect, useState } from "react";
+import { useRouter } from "next/navigation";
 import { accountingFetch } from "@/lib/accounting-client";
 import { 
 	IconPlus, 
 	IconSearch,
 	IconTrash 
 } from "@tabler/icons-react";
+
+const TRANSACTIONS_TABS = [
+	{ id: "journal-entries", label: "Journal Entries", slug: "/accountant/journal-entries" },
+	{ id: "recurring-journals", label: "Recurring Journals", slug: "/accountant/recurring-journals" },
+	{ id: "reconcile", label: "Bank Reconciliation", slug: "/accountant/reconcile" },
+	{ id: "budget-planner", label: "Budget Planner", slug: "/accountant/budget-planner" },
+	{ id: "period-close", label: "Period Close", slug: "/accountant/period-close" },
+	{ id: "audit-trail", label: "Audit Trail", slug: "/accountant/audit-trail" }
+];
 
 interface BudgetPlan {
 	id: string;
@@ -18,6 +28,7 @@ interface BudgetPlan {
 }
 
 export default function BudgetPlannerPage() {
+	const router = useRouter();
 	const [budgets, setBudgets] = useState<BudgetPlan[]>([]);
 
 	const loadBudgets = async () => {

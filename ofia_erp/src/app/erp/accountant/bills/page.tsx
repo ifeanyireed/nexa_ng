@@ -67,8 +67,8 @@ export default function AccountantBills() {
 					date: item.createdAt ? item.createdAt.split("T")[0].split("-").reverse().join("-") : "",
 					dueDate: item.dueDate ? item.dueDate.split("-").reverse().join("-") : "",
 					location: item.location || "Head Office",
-					paymentStatus: item.status === "Paid" ? "Paid" : "Unpaid",
-					receivingStatus: "Received",
+					paymentStatus: (item.status === "Paid" ? "Paid" : "Unpaid") as "Paid" | "Unpaid",
+					receivingStatus: "Received" as const,
 					amount: item.amount,
 					dueAmount: item.status === "Paid" ? 0 : item.amount
 				}));

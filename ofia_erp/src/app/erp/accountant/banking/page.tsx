@@ -36,7 +36,7 @@ interface TransferRecord {
 
 export default function BankingPage() {
 	const router = useRouter();
-	const { bankAccounts, journalEntries, createJournalEntry } = useFinance();
+	const { bankAccounts, journalEntries, createJournalEntry, reverseJournalEntry } = useFinance();
 
 	const links: BankLink[] = useMemo(
 		() =>
@@ -118,19 +118,12 @@ export default function BankingPage() {
 		setNewTransfer({ fromBankId: "", toBankId: "", dateText: new Date().toISOString().slice(0, 10), reference: "", amount: "" });
 	};
 
-	const handleDeleteTransfer = (id: string, amount: number, fromName: string, toName: string) => {
+	const handleDeleteTransfer = async (id: string, _amount: number, _fromName: string, _toName: string) => {
 		if (confirm(`Are you sure you want to reverse transfer ${id}?`)) {
-			// Reverse balances
-			setLinks(prev => prev.map(l => {
-				if (l.bankName === fromName) {
-					return { ...l, balance: l.balance + amount };
-				}
-				if (l.bankName === toName) {
-					return { ...l, balance: l.balance - amount };
-				}
-				return l;
-			}));
-			setTransfers(prev => prev.filter(t => t.id !== id));
+			const res = await reverseJournalEntry(id, "Interbank transfer reversal");
+			if (!res.ok) {
+				alert(res.error || "Unable to reverse transfer");
+			}
 		}
 	};
 

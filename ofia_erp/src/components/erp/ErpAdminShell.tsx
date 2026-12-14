@@ -1972,93 +1972,176 @@ export function ErpAdminShell({
                 )}
               </div>
             ) : isSidebarOpen ? (
-              <div className="p-2.5 rounded-2xl bg-nexa-bg-base/70 border border-nexa-border space-y-2.5">
-                <div className="flex items-center justify-between">
-                  <div className="flex items-center gap-2.5 min-w-0">
-                    <div
-                      onClick={() => setIsAvatarModalOpen(true)}
-                      className="relative group cursor-pointer shrink-0 rounded-full"
-                      title="Click to edit your avatar"
-                    >
-                      <NexaAvatar size="sm" isOnline src={userAvatar} name={isMounted ? displayedUserName : "Staff"} />
-                      <div className="absolute inset-0 rounded-full bg-black/45 opacity-0 group-hover:opacity-100 transition-opacity flex items-center justify-center text-white backdrop-blur-[1px]">
-                        <Camera className="w-3.5 h-3.5" />
+              <div
+                className="relative overflow-hidden p-3.5 rounded-3xl shadow-lg border border-white/20 text-white"
+                style={{
+                  backgroundImage: "url('/abstract-blue-4.jpg')",
+                  backgroundSize: "cover",
+                  backgroundPosition: "center",
+                }}
+              >
+                <div className="absolute inset-0 bg-gradient-to-br from-slate-950/35 via-blue-950/25 to-slate-950/55 pointer-events-none" />
+                <div className="relative z-10 space-y-3">
+                  <div className="flex items-center justify-between">
+                    <div className="flex items-center gap-2.5 min-w-0">
+                      <div
+                        onClick={() => setIsAvatarModalOpen(true)}
+                        className="relative group cursor-pointer shrink-0 rounded-full ring-2 ring-white/40"
+                        title="Click to edit your avatar"
+                      >
+                        <NexaAvatar size="sm" isOnline src={userAvatar} name={isMounted ? displayedUserName : "Staff"} />
+                        <div className="absolute inset-0 rounded-full bg-black/45 opacity-0 group-hover:opacity-100 transition-opacity flex items-center justify-center text-white backdrop-blur-[1px]">
+                          <Camera className="w-3.5 h-3.5" />
+                        </div>
                       </div>
-                    </div>
-                    <div className="min-w-0 flex-1">
-                      <p className="text-xs font-bold text-nexa-text-primary truncate" suppressHydrationWarning>
-                        {isMounted ? displayedUserName : "Staff"}
-                      </p>
-                      <div className="flex items-center gap-1 mt-0.5 flex-wrap">
-                        <p
-                          className={cn(
-                            "text-[9px] font-extrabold uppercase tracking-wider truncate inline-block px-1.5 py-0.5 rounded-full border",
-                            getRoleBadgeColor(currentRole)
-                          )}
-                          suppressHydrationWarning
-                        >
-                          {getRoleDisplayName(currentRole)}
+                      <div className="min-w-0 flex-1">
+                        <p className="text-xs font-bold text-white truncate drop-shadow-xs" suppressHydrationWarning>
+                          {isMounted ? displayedUserName : "Staff"}
                         </p>
-                        {userDepartment && (
+                        <div className="flex items-center gap-1 mt-1 flex-wrap">
                           <p
-                            className="text-[9px] font-extrabold uppercase tracking-wider truncate inline-block px-1.5 py-0.5 rounded-full border bg-blue-500/10 text-blue-500 border-blue-500/20 font-mono max-w-[120px]"
-                            title={`Assigned Department: ${userDepartment}`}
+                            className="text-[9px] font-extrabold uppercase tracking-wider truncate inline-block px-1.5 py-0.5 rounded-full border border-white/25 bg-white/15 text-white backdrop-blur-sm"
+                            suppressHydrationWarning
                           >
-                            {userDepartment}
+                            {getRoleDisplayName(currentRole)}
                           </p>
-                        )}
+                          {userDepartment && (
+                            <p
+                              className="text-[9px] font-extrabold uppercase tracking-wider truncate inline-block px-1.5 py-0.5 rounded-full border border-white/25 bg-white/15 text-white backdrop-blur-sm font-mono max-w-[120px]"
+                              title={`Assigned Department: ${userDepartment}`}
+                            >
+                              {userDepartment}
+                            </p>
+                          )}
+                        </div>
                       </div>
                     </div>
                   </div>
 
-                  {/* NOTIFICATION BELL BUTTON */}
+                  {/* PROFILE CARD ACTION BUTTONS */}
+                  <div className="pt-2.5 border-t border-white/20 flex items-center justify-evenly gap-2">
+                    {/* NOTIFICATION BELL BUTTON */}
+                    <button
+                      type="button"
+                      onClick={() => setIsNotifOpen(!isNotifOpen)}
+                      className="relative w-10 h-10 rounded-full flex items-center justify-center shrink-0 bg-white/15 hover:bg-white/25 text-white focus:outline-none transition-all border border-white/25 backdrop-blur-sm cursor-pointer"
+                      title="Live Notifications"
+                      aria-label="Live Notifications"
+                    >
+                      <Bell className="w-5 h-5 text-white" />
+                      {unreadCount > 0 && (
+                        <span className="absolute -top-0.5 -right-0.5 min-w-[16px] h-4 bg-red-500 rounded-full text-[9px] font-extrabold text-white flex items-center justify-center px-1 shadow-sm animate-pulse">
+                          {unreadCount}
+                        </span>
+                      )}
+                    </button>
+                    {currentRole === "admin" && (
+                      <>
+                        <Link href="/tenant/billing">
+                          <button
+                            type="button"
+                            title="Billing & Subscription"
+                            aria-label="Billing & Subscription"
+                            className={cn(
+                              "w-10 h-10 rounded-full flex items-center justify-center shrink-0 transition-all cursor-pointer border backdrop-blur-sm text-white",
+                              pathname.startsWith("/tenant/billing") || pathname.startsWith("/tenant/usage")
+                                ? "bg-white/30 border-white/60 ring-2 ring-white/40 shadow-sm"
+                                : "bg-white/15 hover:bg-white/25 border-white/25"
+                            )}
+                          >
+                            <CreditCard className="w-5 h-5 shrink-0 text-white" />
+                          </button>
+                        </Link>
+                        <Link href="/tenant/settings">
+                          <button
+                            type="button"
+                            title="Workspace Settings"
+                            aria-label="Workspace Settings"
+                            className={cn(
+                              "w-10 h-10 rounded-full flex items-center justify-center shrink-0 transition-all cursor-pointer border backdrop-blur-sm text-white",
+                              pathname === "/tenant/settings"
+                                ? "bg-white/30 border-white/60 ring-2 ring-white/40 shadow-sm"
+                                : "bg-white/15 hover:bg-white/25 border-white/25"
+                            )}
+                          >
+                            <Settings className="w-5 h-5 shrink-0 text-white" />
+                          </button>
+                        </Link>
+                      </>
+                    )}
+                    <button
+                      type="button"
+                      onClick={logout}
+                      title="Logout"
+                      aria-label="Logout"
+                      className="w-10 h-10 rounded-full flex items-center justify-center shrink-0 text-white bg-white/15 hover:bg-white/25 border border-white/25 backdrop-blur-sm transition-all cursor-pointer"
+                    >
+                      <LogOut className="w-5 h-5 shrink-0 text-white" />
+                    </button>
+                  </div>
+                </div>
+              </div>
+            ) : (
+              <div
+                className="relative overflow-hidden p-2 rounded-3xl shadow-lg border border-white/20 text-white"
+                style={{
+                  backgroundImage: "url('/abstract-blue-4.jpg')",
+                  backgroundSize: "cover",
+                  backgroundPosition: "center",
+                }}
+              >
+                <div className="absolute inset-0 bg-gradient-to-br from-slate-950/35 via-blue-950/25 to-slate-950/55 pointer-events-none" />
+                <div className="relative z-10 flex flex-col items-center gap-2">
+                  <div
+                    onClick={() => setIsAvatarModalOpen(true)}
+                    className="relative group cursor-pointer shrink-0 rounded-full ring-2 ring-white/40"
+                    title="Click to edit your avatar"
+                  >
+                    <NexaAvatar size="sm" isOnline src={userAvatar} name={displayedUserName} />
+                    <div className="absolute inset-0 rounded-full bg-black/45 opacity-0 group-hover:opacity-100 transition-opacity flex items-center justify-center text-white backdrop-blur-[1px]">
+                      <Camera className="w-3.5 h-3.5" />
+                    </div>
+                  </div>
                   <button
                     type="button"
                     onClick={() => setIsNotifOpen(!isNotifOpen)}
-                    className="relative p-1.5 hover:bg-nexa-bg-surface rounded-full cursor-pointer text-nexa-text-secondary focus:outline-none transition-colors border border-nexa-border shrink-0 ml-1.5"
+                    className="relative w-10 h-10 rounded-full flex items-center justify-center bg-white/15 hover:bg-white/25 cursor-pointer text-white focus:outline-none transition-colors border border-white/25 backdrop-blur-sm"
                     title="Live Notifications"
+                    aria-label="Live Notifications"
                   >
-                    <Bell className="w-4 h-4" />
+                    <Bell className="w-5 h-5 text-white" />
                     {unreadCount > 0 && (
-                      <span className="absolute -top-0.5 -right-0.5 min-w-[14px] h-3.5 bg-red-500 rounded-full text-[8px] font-extrabold text-white flex items-center justify-center px-0.5 shadow-sm animate-pulse">
+                      <span className="absolute -top-0.5 -right-0.5 min-w-[16px] h-4 bg-red-500 rounded-full text-[9px] font-extrabold text-white flex items-center justify-center px-1 shadow-sm animate-pulse">
                         {unreadCount}
                       </span>
                     )}
                   </button>
-                </div>
-
-                {/* PROFILE CARD ACTION BUTTONS */}
-                <div className="pt-2 border-t border-nexa-border/70 flex items-center gap-2">
                   {currentRole === "admin" && (
                     <>
-                      <Link href="/tenant/billing" className="flex-1 min-w-0">
+                      <Link href="/tenant/billing" title="Billing & Subscription" aria-label="Billing & Subscription">
                         <button
                           type="button"
-                          title="Billing & Subscription"
-                          aria-label="Billing & Subscription"
                           className={cn(
-                            "w-full h-10 flex items-center justify-center rounded-xl transition-all cursor-pointer",
+                            "w-10 h-10 rounded-full flex items-center justify-center transition-all cursor-pointer border backdrop-blur-sm text-white",
                             pathname.startsWith("/tenant/billing") || pathname.startsWith("/tenant/usage")
-                              ? "bg-[#0E9F6E] text-white shadow-sm"
-                              : "bg-nexa-bg-surface hover:bg-[#0E9F6E]/10 text-[#0E9F6E] border border-nexa-border"
+                              ? "bg-white/30 border-white/60 ring-2 ring-white/40"
+                              : "bg-white/15 hover:bg-white/25 border-white/25"
                           )}
                         >
-                          <CreditCard className="w-5 h-5 shrink-0" />
+                          <CreditCard className="w-5 h-5 text-white" />
                         </button>
                       </Link>
-                      <Link href="/tenant/settings" className="flex-1 min-w-0">
+                      <Link href="/tenant/settings" title="Workspace Settings" aria-label="Workspace Settings">
                         <button
                           type="button"
-                          title="Workspace Settings"
-                          aria-label="Workspace Settings"
                           className={cn(
-                            "w-full h-10 flex items-center justify-center rounded-xl transition-all cursor-pointer",
+                            "w-10 h-10 rounded-full flex items-center justify-center transition-all cursor-pointer border backdrop-blur-sm text-white",
                             pathname === "/tenant/settings"
-                              ? "bg-nexa-brand text-white shadow-sm"
-                              : "bg-nexa-bg-surface hover:bg-nexa-brand/10 text-nexa-text-secondary border border-nexa-border"
+                              ? "bg-white/30 border-white/60 ring-2 ring-white/40"
+                              : "bg-white/15 hover:bg-white/25 border-white/25"
                           )}
                         >
-                          <Settings className="w-5 h-5 shrink-0" />
+                          <Settings className="w-5 h-5 text-white" />
                         </button>
                       </Link>
                     </>
@@ -2068,76 +2151,11 @@ export function ErpAdminShell({
                     onClick={logout}
                     title="Logout"
                     aria-label="Logout"
-                    className="flex-1 min-w-0 h-10 flex items-center justify-center rounded-xl text-red-500 bg-red-500/5 hover:bg-red-500/15 border border-red-500/20 transition-all cursor-pointer"
+                    className="w-10 h-10 rounded-full flex items-center justify-center text-white bg-white/15 hover:bg-white/25 border border-white/25 backdrop-blur-sm transition-all cursor-pointer"
                   >
-                    <LogOut className="w-5 h-5 shrink-0" />
+                    <LogOut className="w-5 h-5 text-white" />
                   </button>
                 </div>
-              </div>
-            ) : (
-              <div className="p-1.5 rounded-2xl bg-nexa-bg-base/70 border border-nexa-border flex flex-col items-center gap-1.5">
-                <div
-                  onClick={() => setIsAvatarModalOpen(true)}
-                  className="relative group cursor-pointer shrink-0 rounded-full"
-                  title="Click to edit your avatar"
-                >
-                  <NexaAvatar size="sm" isOnline src={userAvatar} name={displayedUserName} />
-                  <div className="absolute inset-0 rounded-full bg-black/45 opacity-0 group-hover:opacity-100 transition-opacity flex items-center justify-center text-white backdrop-blur-[1px]">
-                    <Camera className="w-3.5 h-3.5" />
-                  </div>
-                </div>
-                <button
-                  type="button"
-                  onClick={() => setIsNotifOpen(!isNotifOpen)}
-                  className="relative p-2 hover:bg-nexa-bg-surface rounded-xl cursor-pointer text-nexa-text-secondary focus:outline-none transition-colors border border-nexa-border"
-                  title="Live Notifications"
-                >
-                  <Bell className="w-4 h-4" />
-                  {unreadCount > 0 && (
-                    <span className="absolute -top-0.5 -right-0.5 min-w-[14px] h-3.5 bg-red-500 rounded-full text-[8px] font-extrabold text-white flex items-center justify-center px-0.5 shadow-sm animate-pulse">
-                      {unreadCount}
-                    </span>
-                  )}
-                </button>
-                {currentRole === "admin" && (
-                  <>
-                    <Link href="/tenant/billing" title="Billing & Subscription" aria-label="Billing & Subscription">
-                      <button
-                        type="button"
-                        className={cn(
-                          "p-2.5 rounded-xl transition-all cursor-pointer",
-                          pathname.startsWith("/tenant/billing") || pathname.startsWith("/tenant/usage")
-                            ? "bg-[#0E9F6E] text-white"
-                            : "text-[#0E9F6E] hover:bg-[#0E9F6E]/10"
-                        )}
-                      >
-                        <CreditCard className="w-5 h-5" />
-                      </button>
-                    </Link>
-                    <Link href="/tenant/settings" title="Workspace Settings" aria-label="Workspace Settings">
-                      <button
-                        type="button"
-                        className={cn(
-                          "p-2.5 rounded-xl transition-all cursor-pointer",
-                          pathname === "/tenant/settings"
-                            ? "bg-nexa-brand text-white"
-                            : "text-nexa-text-muted hover:bg-nexa-bg-surface"
-                        )}
-                      >
-                        <Settings className="w-5 h-5" />
-                      </button>
-                    </Link>
-                  </>
-                )}
-                <button
-                  type="button"
-                  onClick={logout}
-                  title="Logout"
-                  aria-label="Logout"
-                  className="p-2.5 rounded-xl text-red-500 hover:bg-red-500/10 transition-all cursor-pointer"
-                >
-                  <LogOut className="w-5 h-5" />
-                </button>
               </div>
             )}
 

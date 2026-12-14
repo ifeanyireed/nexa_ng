@@ -390,6 +390,15 @@ export function ErpAdminShell({
           badgeColor: "bg-purple-500/20 text-purple-300 border-purple-400/30",
           iconBg: "from-purple-600 to-indigo-600",
         };
+      } else if (pathname.startsWith("/erp/strategy")) {
+        origin = {
+          path: "/erp/strategy",
+          label: "Strategy",
+          title: "General Manager",
+          roleKey: "general_manager",
+          badgeColor: "bg-indigo-500/20 text-indigo-300 border-indigo-400/30",
+          iconBg: "from-indigo-600 to-blue-600",
+        };
       } else if (
         pathname.startsWith("/erp/hr") &&
         !pathname.includes("employee") &&
@@ -582,6 +591,8 @@ export function ErpAdminShell({
           resolvedRole = "manager";
         } else if (pathname.startsWith("/erp/md")) {
           resolvedRole = "md";
+        } else if (pathname.startsWith("/erp/strategy")) {
+          resolvedRole = "general_manager";
         } else if (pathname.startsWith("/erp/hr")) {
           resolvedRole = "hr";
         } else if (pathname.startsWith("/erp/accountant")) {
@@ -951,6 +962,7 @@ export function ErpAdminShell({
         else if (pathname.startsWith("/erp/accountant")) pageHeading = "Finance & Accounting";
         else if (pathname.startsWith("/erp/hr")) pageHeading = "HR & Appraisals";
         else if (pathname.startsWith("/erp/md")) pageHeading = "Managing Director Command";
+        else if (pathname.startsWith("/erp/strategy")) pageHeading = "Strategy & Operations";
         else if (pathname.startsWith("/erp/manager")) pageHeading = "Line Manager Portal";
         else if (pathname.startsWith("/erp/employee")) pageHeading = "Employee Workspace";
         else if (pathname.startsWith("/tenant/settings")) pageHeading = "Workspace Settings";
@@ -1514,6 +1526,7 @@ export function ErpAdminShell({
         (activeModKey === "ai" && userAssignedPages.includes("ai")) ||
         (activeModKey === "hr" && userAssignedPages.includes("hr")) ||
         (activeModKey === "workforce" && (userAssignedPages.includes("workforce") || userAssignedPages.includes("hr"))) ||
+        (activeModKey === "strategy" && userAssignedPages.includes("strategy")) ||
         (activeModKey === "overview" && (userAssignedPages.includes("overview") || userAssignedPages.includes("admin")))
       ) {
         return roleScopedTabs;
@@ -1574,7 +1587,7 @@ export function ErpAdminShell({
         if (isAdminDisabled || isTpDisabled) return false;
         const isAdminAllowed = permissionMatrix.admin?.strategy === true;
         const isTpAllowed = (permissionMatrix as any).tenant_provision?.strategy === true;
-        return isAdminAllowed || isTpAllowed || permissionMatrix.admin?.strategy !== false;
+        return isAdminAllowed || isTpAllowed;
       }
       if (key === "sales_closer") {
         const isCrmDisabled = permissionMatrix.admin?.crm === false || (permissionMatrix as any).tenant_provision?.crm === false;
@@ -1595,6 +1608,10 @@ export function ErpAdminShell({
 
     // 1. If admin, full access
     if (currentRole === "admin") return true;
+
+    if (currentRole === "general_manager" && item.key === "strategy") {
+      return isProvisioned("strategy");
+    }
 
     // 2. Direct Assigned Pages Check (Configured in User Management):
     // If a page is assigned, the user automatically has the right to navigate!

@@ -357,11 +357,9 @@ function TenantManagementContent() {
             } else {
               resolvedErpModules.workforce = true;
             }
-            if (rawErp && typeof rawErp === "object" && rawErp.strategy !== undefined) {
-              resolvedErpModules.strategy = Boolean(rawErp.strategy);
-            } else {
-              resolvedErpModules.strategy = true;
-            }
+            resolvedErpModules.strategy = Boolean(
+              rawErp && typeof rawErp === "object" && rawErp.strategy === true
+            );
 
             return {
               id: org.id || org.ID || `org-${idx + 1}`,
@@ -534,6 +532,7 @@ function TenantManagementContent() {
         "tenant_provision",
         "admin",
         "md",
+        "general_manager",
         "manager",
         "employee",
         "hr",
@@ -545,11 +544,13 @@ function TenantManagementContent() {
       const matrixPayload: Record<string, Record<string, boolean>> = {};
       const isCrmActive = updatedModules.crm ?? (moduleKey === "crm" ? newStatus : false);
       const isUsersActive = updatedModules.users ?? (moduleKey === "users" ? newStatus : false);
+      const isStrategyActive = Boolean(updatedModules.strategy ?? (moduleKey === "strategy" ? newStatus : false));
 
       defaultRoleKeys.forEach((role) => {
         if (role === "employee") {
           matrixPayload[role] = {
             employee: isUsersActive,
+            strategy: isStrategyActive,
             quests: updatedModules.quests ?? true,
             mission: false,
             ai: false,
@@ -671,6 +672,7 @@ function TenantManagementContent() {
         "tenant_provision",
         "admin",
         "md",
+        "general_manager",
         "manager",
         "employee",
         "hr",
@@ -684,6 +686,7 @@ function TenantManagementContent() {
         if (role === "employee") {
           matrixPayload[role] = {
             employee: true,
+            strategy: enableAll,
             quests: enableAll,
             mission: false,
             ai: false,
@@ -2753,7 +2756,7 @@ function TenantManagementContent() {
 
                     <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3.5">
                       {SUPER_ADMIN_ERP_MODULES.map((mod) => {
-                        const isEnabled = focusedTenant.erpModules?.[mod.key] ?? true;
+                        const isEnabled = mod.key === "strategy" ? Boolean(focusedTenant.erpModules?.strategy) : (focusedTenant.erpModules?.[mod.key] ?? true);
                         const isSaving = savingModuleKeys[mod.key];
 
                         if (mod.key === "shop") {
@@ -3572,7 +3575,7 @@ function TenantManagementContent() {
                         {/* ERP MODULE CHIPS SUMMARY */}
                         <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-2">
                           {SUPER_ADMIN_ERP_MODULES.map((mod) => {
-                            const isEnabled = tenant.erpModules?.[mod.key] ?? true;
+                            const isEnabled = mod.key === "strategy" ? Boolean(tenant.erpModules?.strategy) : (tenant.erpModules?.[mod.key] ?? true);
                             const isShop = mod.key === "shop";
                             const isMobility = mod.key === "mobility";
                             const vertKey = tenant.vertical || "retail";

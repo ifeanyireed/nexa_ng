@@ -110,8 +110,14 @@ export async function GET(
             if (key === "strategy") {
               if (!matrix.general_manager) matrix.general_manager = {};
               if (!matrix.md) matrix.md = {};
+              if (!matrix.manager) matrix.manager = {};
+              if (!matrix.hr) matrix.hr = {};
+              if (!matrix.employee) matrix.employee = {};
               matrix.general_manager.strategy = true;
               matrix.md.strategy = true;
+              matrix.manager.strategy = true;
+              matrix.hr.strategy = true;
+              matrix.employee.strategy = true;
             }
           }
         }

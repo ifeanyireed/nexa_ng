@@ -475,6 +475,7 @@ export function RoleGuard({
       else if (pathname.startsWith("/erp/admin/mobility")) requiredMod = "mobility";
       else if (pathname.startsWith("/erp/admin/dispatch") || pathname.startsWith("/erp/ops/dispatch")) requiredMod = "dispatch";
       else if (pathname.startsWith("/erp/admin/workforce")) requiredMod = "workforce";
+      else if (pathname.startsWith("/erp/strategy")) requiredMod = "strategy";
       else if (pathname.startsWith("/erp/admin/users") || pathname.startsWith("/erp/admin/departments")) requiredMod = "users";
       else if (pathname.startsWith("/erp/employee")) requiredMod = "users";
       else if (pathname.startsWith("/erp/manager")) requiredMod = "users";

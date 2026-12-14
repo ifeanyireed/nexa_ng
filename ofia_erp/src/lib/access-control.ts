@@ -875,6 +875,21 @@ export async function fetchTenantPermissionMatrix(tenantId: string): Promise<Per
         if (merged.md) merged.md.workforce = true;
       }
 
+      // Explicitly tie Strategy & Operations access to GM, MD, Manager, HR, and Employee roles when provisioned
+      if (merged.admin.strategy === true) {
+        if (merged.general_manager) merged.general_manager.strategy = true;
+        if (merged.md) merged.md.strategy = true;
+        if (merged.manager) merged.manager.strategy = true;
+        if (merged.hr) merged.hr.strategy = true;
+        if (merged.employee) merged.employee.strategy = true;
+      } else {
+        for (const role of ERP_ROLES) {
+          if (merged[role.key]) {
+            merged[role.key].strategy = false;
+          }
+        }
+      }
+
       // Explicitly synchronize role permissions for Sales Closer & Marketer with CRM provisioning
       if (merged.sales_closer) {
         merged.sales_closer.sales_closer = isCrmProvisioned;
@@ -1152,7 +1167,7 @@ export const ROLE_CAPABILITIES: Record<RoleKey, RoleCapability> = {
   admin: {
     key: "admin",
     label: "Tenant Administrator",
-    controlPanels: ["overview", "ai", "crm", "marketplace", "shop", "mobility", "dispatch", "dispatch_ops", "accounting", "hr", "workforce", "users", "departments"],
+    controlPanels: ["overview", "ai", "crm", "marketplace", "shop", "mobility", "dispatch", "dispatch_ops", "accounting", "hr", "workforce", "strategy", "users", "departments"],
     portals: ["employee", "manager", "md"],
     homeRoute: "/erp/admin",
   },
@@ -1334,13 +1349,13 @@ export function isNavItemVisibleForRole(
     const hasUsers = isModuleProvisioned("users");
     if (!hasUsers) {
       // MD cannot see employee/manager/md portals without users module
-      const mdExecutivePanels = ["accounting", "hr", "crm", "shop", "mobility", "workforce"];
+      const mdExecutivePanels = ["strategy", "accounting", "hr", "crm", "shop", "mobility", "workforce"];
       return mdExecutivePanels.includes(itemKey);
     }
     if (itemKey === "md" || itemKey === "employee") return true;
     if (itemKey === "manager") return isLineManager;
     // MD also has executive control panel visibility into provisioned modules
-    const mdExecutivePanels = ["accounting", "hr", "crm", "shop", "mobility", "workforce"];
+    const mdExecutivePanels = ["strategy", "accounting", "hr", "crm", "shop", "mobility", "workforce"];
     return mdExecutivePanels.includes(itemKey);
   }
 

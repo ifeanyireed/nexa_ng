@@ -121,7 +121,9 @@ export const USER_API = {
 
   getTenantRBAC: async (orgId: string) => {
     if (!orgId) throw new Error("orgId is required");
-    return fetchJSON<{ tenant_id: string; matrix: any }>(`/api/organizations/${encodeURIComponent(orgId)}/rbac`);
+    return fetchJSON<{ tenant_id: string; matrix: any }>(`/api/organizations/${encodeURIComponent(orgId)}/rbac`, {
+      cache: "no-store",
+    });
   },
 
   saveTenantRBAC: async (orgId: string, matrix: any) => {

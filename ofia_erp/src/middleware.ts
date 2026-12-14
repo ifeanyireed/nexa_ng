@@ -22,7 +22,7 @@ function getRoleHomeRoute(role?: string, assignedPages: string[] = []): string {
 
   // If specific pages are assigned, determine primary dashboard from assigned pages
   if (assignedPages && assignedPages.length > 0 && !assignedPages.includes("employee")) {
-    if (assignedPages.includes("sales_closer")) return "/erp/ops/crm";
+    if (assignedPages.includes("sales_closer")) return "/erp/admin/crm/sales_closer";
     if (assignedPages.includes("strategy")) return "/erp/strategy";
     if (assignedPages.includes("crm")) return "/erp/admin/crm";
     if (assignedPages.includes("shop")) return "/erp/admin/shop";
@@ -56,7 +56,7 @@ function getRoleHomeRoute(role?: string, assignedPages: string[] = []): string {
     case "marketer":
       return "/erp/marketer";
     case "sales_closer":
-      return "/erp/ops/crm";
+      return "/erp/admin/crm/sales_closer";
     case "dispatcher":
       return "/erp/admin/dispatch";
     case "cashier":
@@ -247,12 +247,24 @@ function isRouteAllowedForRole(role: string, pathname: string, assignedPages: st
   }
 
   if (normalized === "sales_closer") {
+    if (
+      pathname.startsWith("/erp/admin/crm/lists") ||
+      pathname.startsWith("/erp/admin/crm/marketing")
+    ) {
+      return false;
+    }
     return (
+      pathname.startsWith("/erp/admin/crm/sales_closer") ||
+      pathname.startsWith("/erp/admin/crm/quotations") ||
+      pathname.startsWith("/erp/admin/crm/pipeline") ||
+      pathname.startsWith("/erp/admin/crm/contacts") ||
+      pathname.startsWith("/erp/admin/crm/calls") ||
+      pathname.startsWith("/erp/admin/crm/leads") ||
+      pathname.startsWith("/erp/admin/crm/activities") ||
       pathname.startsWith("/erp/ops/crm") ||
       pathname.startsWith("/erp/ops/calls") ||
       pathname.startsWith("/ops/crm") ||
       pathname.startsWith("/ops/calls") ||
-      pathname.startsWith("/erp/admin/crm") ||
       pathname.startsWith("/erp/employee")
     );
   }

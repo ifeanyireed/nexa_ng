@@ -195,7 +195,7 @@ export function RoleGuard({
     else if (role === "accounts_payable") home = "/erp/accountant/expense/ap-payments";
     else if (role === "accounts_receivable") home = "/erp/accountant/billing/invoices";
     else if (role === "marketer") home = "/erp/marketer";
-    else if (role === "sales_closer") home = "/erp/ops/crm";
+    else if (role === "sales_closer") home = "/erp/admin/crm/sales_closer";
     else if (role === "manager") home = "/erp/manager";
     else if (role === "employee") home = "/erp/employee";
     else if (role === "cashier") home = "/erp/admin/shop/pos";
@@ -204,7 +204,7 @@ export function RoleGuard({
 
     if (assignedPages.length > 0 && !assignedPages.includes("employee")) {
       if (assignedPages.includes("sales_closer")) {
-        home = "/erp/ops/crm";
+        home = "/erp/admin/crm/sales_closer";
       } else if (assignedPages.includes("strategy")) {
         home = "/erp/strategy";
       } else if (assignedPages.includes("crm")) {
@@ -323,15 +323,28 @@ export function RoleGuard({
 
     // STRICT SALES CLOSER ROLE ISOLATION:
     if (role === "sales_closer") {
+      const isMarketingOnly =
+        pathname.startsWith("/erp/admin/crm/lists") ||
+        pathname.startsWith("/erp/admin/crm/marketing") ||
+        pathname === "/erp/admin/crm";
       const isSalesAllowed =
-        pathname.startsWith("/erp/employee") ||
-        pathname.startsWith("/erp/ops/crm") ||
-        pathname.startsWith("/erp/ops/calls") ||
-        pathname.startsWith("/ops/calls") ||
-        pathname.startsWith("/ops/crm");
+        !isMarketingOnly && (
+          pathname.startsWith("/erp/employee") ||
+          pathname.startsWith("/erp/admin/crm/sales_closer") ||
+          pathname.startsWith("/erp/admin/crm/quotations") ||
+          pathname.startsWith("/erp/admin/crm/pipeline") ||
+          pathname.startsWith("/erp/admin/crm/contacts") ||
+          pathname.startsWith("/erp/admin/crm/calls") ||
+          pathname.startsWith("/erp/admin/crm/leads") ||
+          pathname.startsWith("/erp/admin/crm/activities") ||
+          pathname.startsWith("/erp/ops/crm") ||
+          pathname.startsWith("/erp/ops/calls") ||
+          pathname.startsWith("/ops/calls") ||
+          pathname.startsWith("/ops/crm")
+        );
       if (!isSalesAllowed && !isDepartmentAllowed) {
         setIsAuthorized(false);
-        router.replace("/erp/ops/crm");
+        router.replace("/erp/admin/crm/sales_closer");
         return;
       }
       if (
@@ -384,8 +397,10 @@ export function RoleGuard({
         effectiveAllowedRoles = ["admin", "md", "hr"];
       } else if (pathname === "/erp/admin") {
         effectiveAllowedRoles = ["admin"];
-      } else if (pathname.startsWith("/erp/marketer") || pathname.startsWith("/erp/admin/crm")) {
+      } else if (pathname.startsWith("/erp/marketer")) {
         effectiveAllowedRoles = ["admin", "md", "marketer"];
+      } else if (pathname.startsWith("/erp/admin/crm")) {
+        effectiveAllowedRoles = ["admin", "md", "marketer", "sales_closer"];
       } else if (
         pathname.startsWith("/erp/ops/crm") ||
         pathname.startsWith("/erp/ops/calls") ||

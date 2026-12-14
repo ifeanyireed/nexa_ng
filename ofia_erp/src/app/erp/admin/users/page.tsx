@@ -911,7 +911,7 @@ function UserManagementContent() {
                 <option value="accounts_receivable">Accounts Receivable (AR)</option>
                 <option value="marketer">Marketer</option>
                 {isCrmProvisioned && (
-                  <option value="sales_closer">Sales Closer (CRM + Employee)</option>
+                  <option value="sales_closer">Sales Closer (CRM Closing Screens)</option>
                 )}
                 <option value="employee">Employee</option>
                 <option value="cashier">POS Cashier</option>
@@ -1166,7 +1166,7 @@ function UserManagementContent() {
                   >
                     <option value="employee">Employee</option>
                     {isCrmProvisioned && (
-                      <option value="sales_closer">Sales Closer (Employee Portal + CRM)</option>
+                      <option value="sales_closer">Sales Closer (CRM Closing Screens)</option>
                     )}
                     <option value="manager">Manager</option>
                     <option value="marketer">Growth Marketer</option>
@@ -1291,7 +1291,7 @@ function UserManagementContent() {
                           {isCrmProvisioned && (
                             <button
                               type="button"
-                              onClick={() => setFormAssignedPages(["sales_closer", "employee", "crm"])}
+                              onClick={() => setFormAssignedPages(["crm", "employee"])}
                               className="px-2 py-0.5 text-[10px] font-bold rounded-md bg-emerald-500/10 text-emerald-600 hover:bg-emerald-500/20 border border-emerald-500/20 cursor-pointer transition-colors"
                             >
                               Sales Closer (Portal + CRM + Emp)

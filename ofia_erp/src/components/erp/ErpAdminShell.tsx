@@ -82,7 +82,6 @@ import { NexaButton } from "@/components/nexa/NexaButton";
 import { NexaBadge } from "@/components/nexa/NexaBadge";
 import { NexaAvatar } from "@/components/nexa/NexaAvatar";
 import { resolveAvatarUrl } from "@/lib/avatar";
-import { NexaThemeToggle } from "@/components/nexa/NexaThemeToggle";
 import { useAuth } from "@/components/nexa/AuthContext";
 import {
   getTenantPermissionMatrix,
@@ -293,7 +292,7 @@ export function ErpAdminShell({
         if (isCrmDisabled) {
           return { path: "/erp/employee", label: "Employee", roleKey: "employee" };
         }
-        return { path: "/erp/ops/crm", label: "Sales Closer", roleKey: "sales_closer" };
+        return { path: "/erp/admin/crm/sales_closer", label: "Sales Closer", roleKey: "sales_closer" };
       }
       case "employee":
         return { path: "/erp/employee", label: "Employee", roleKey: "employee" };
@@ -634,9 +633,9 @@ export function ErpAdminShell({
       if (parsedUser && Array.isArray(parsedUser.assignedPages)) {
         resolvedAssignedPages = parsedUser.assignedPages;
       } else if (parsedUser && (parsedUser.designation?.toLowerCase().includes("sales closer") || resolvedRole === "sales_closer")) {
-        resolvedAssignedPages = ["sales_closer", "employee"];
+        resolvedAssignedPages = ["crm", "employee"];
       } else if (resolvedRole === "sales_closer") {
-        resolvedAssignedPages = ["sales_closer", "employee"];
+        resolvedAssignedPages = ["crm", "employee"];
       }
       setUserAssignedPages(resolvedAssignedPages);
 
@@ -771,7 +770,7 @@ export function ErpAdminShell({
         // Access granted!
       } else if (resolvedAssignedPages.length > 0) {
         const fallback = (resolvedAssignedPages.includes("sales_closer") && isCrmProvisioned)
-          ? "/erp/ops/crm"
+          ? "/erp/admin/crm/sales_closer"
           : (resolvedAssignedPages.includes("crm") && isCrmProvisioned)
           ? "/erp/admin/crm"
           : (resolvedAssignedPages.includes("shop"))
@@ -1010,7 +1009,6 @@ export function ErpAdminShell({
     { label: "User Management", icon: <UserCheck className="w-6 h-6" />, href: "/erp/admin/users", badge: "Staff", key: "users", section: "Ofia Enterprise Suite" },
 
     // 3. PORTALS & WORKSPACES
-    { label: "Sales Closer Portal", icon: <Target className="w-6 h-6" />, href: "/erp/ops/crm", badge: "Closer", key: "sales_closer", section: "Portals & Team" },
     { label: "Employee Portal", icon: <UserCheck className="w-6 h-6" />, href: "/erp/employee", key: "employee", section: "Portals & Team" },
     { label: "Manager Portal", icon: <Sliders className="w-6 h-6" />, href: "/erp/manager", key: "manager", section: "Portals & Team" },
     { label: "Executive Portal", icon: <TrendingUp className="w-6 h-6" />, href: "/erp/md", key: "md", section: "Portals & Team" },
@@ -1149,8 +1147,18 @@ export function ErpAdminShell({
     }
 
     if (pathname.startsWith("/erp/admin/crm") || pathname.startsWith("/erp/marketer")) {
+      if (currentRole === "sales_closer") {
+        return [
+          { label: "My Assigned Leads", href: "/erp/admin/crm/sales_closer", icon: <Target className="w-3.5 h-3.5" />, badge: "Closer" },
+          { label: "Call Logger", href: "/erp/admin/crm/sales_closer/calls", icon: <PhoneCall className="w-3.5 h-3.5" />, badge: "Calls" },
+          { label: "Quotations", href: "/erp/admin/crm/quotations", icon: <FileText className="w-3.5 h-3.5" />, badge: "Quotes" },
+          { label: "Deals Pipeline", href: "/erp/admin/crm/pipeline", icon: <TrendingUp className="w-3.5 h-3.5" /> },
+          { label: "Contacts & Accounts", href: "/erp/admin/crm/contacts", icon: <Building2 className="w-3.5 h-3.5" /> },
+        ];
+      }
       return [
         { label: "Command Center", href: "/erp/admin/crm", icon: <BarChart3 className="w-3.5 h-3.5" /> },
+        { label: "Sales Closer Desk", href: "/erp/admin/crm/sales_closer", icon: <Target className="w-3.5 h-3.5" />, badge: "Closer" },
         { label: "Audience Lists", href: "/erp/admin/crm/lists", icon: <Users className="w-3.5 h-3.5" /> },
         { label: "Email Blasts", href: "/erp/admin/crm/marketing", icon: <Send className="w-3.5 h-3.5" />, badge: "Email" },
         { label: "Call Logger", href: "/erp/admin/crm/calls", icon: <PhoneCall className="w-3.5 h-3.5" />, badge: "Calls" },
@@ -1480,6 +1488,17 @@ export function ErpAdminShell({
       }
     }
 
+    if (activeModKey === "crm" && currentRole === "sales_closer") {
+      const closerAllowed = new Set([
+        "/erp/admin/crm/sales_closer",
+        "/erp/admin/crm/sales_closer/calls",
+        "/erp/admin/crm/quotations",
+        "/erp/admin/crm/pipeline",
+        "/erp/admin/crm/contacts",
+      ]);
+      roleScopedTabs = rawSubTabs.filter((t: SubNavItem) => closerAllowed.has(t.href));
+    }
+
     // Direct assigned page override: if a staff member was explicitly assigned this page, grant access to its navigation sub tabs
     if (userAssignedPages && userAssignedPages.length > 0) {
       if (
@@ -1609,7 +1628,7 @@ export function ErpAdminShell({
     }
 
     if (currentRole === "sales_closer") {
-      return item.key === "employee" || (item.key === "sales_closer" && isProvisioned("sales_closer"));
+      return item.key === "employee" || (item.key === "crm" && isProvisioned("crm"));
     }
 
     // 2. Dynamic Department Access Evaluation:
@@ -1688,7 +1707,6 @@ export function ErpAdminShell({
           </div>
         </Link>
         <div className="flex items-center gap-3 shrink-0">
-          <NexaThemeToggle />
           <button
             onClick={() => setIsNotifOpen(!isNotifOpen)}
             className="relative p-1.5 rounded-full text-nexa-text-secondary hover:bg-nexa-bg-base"
@@ -1954,61 +1972,110 @@ export function ErpAdminShell({
                 )}
               </div>
             ) : isSidebarOpen ? (
-              <div className="flex items-center justify-between p-2 rounded-2xl bg-nexa-bg-base/70 border border-nexa-border">
-                <div className="flex items-center gap-2.5 min-w-0">
-                  <div
-                    onClick={() => setIsAvatarModalOpen(true)}
-                    className="relative group cursor-pointer shrink-0 rounded-full"
-                    title="Click to edit your avatar"
-                  >
-                    <NexaAvatar size="sm" isOnline src={userAvatar} name={isMounted ? displayedUserName : "Staff"} />
-                    <div className="absolute inset-0 rounded-full bg-black/45 opacity-0 group-hover:opacity-100 transition-opacity flex items-center justify-center text-white backdrop-blur-[1px]">
-                      <Camera className="w-3.5 h-3.5" />
+              <div className="p-2.5 rounded-2xl bg-nexa-bg-base/70 border border-nexa-border space-y-2.5">
+                <div className="flex items-center justify-between">
+                  <div className="flex items-center gap-2.5 min-w-0">
+                    <div
+                      onClick={() => setIsAvatarModalOpen(true)}
+                      className="relative group cursor-pointer shrink-0 rounded-full"
+                      title="Click to edit your avatar"
+                    >
+                      <NexaAvatar size="sm" isOnline src={userAvatar} name={isMounted ? displayedUserName : "Staff"} />
+                      <div className="absolute inset-0 rounded-full bg-black/45 opacity-0 group-hover:opacity-100 transition-opacity flex items-center justify-center text-white backdrop-blur-[1px]">
+                        <Camera className="w-3.5 h-3.5" />
+                      </div>
                     </div>
-                  </div>
-                  <div className="min-w-0 flex-1">
-                    <p className="text-xs font-bold text-nexa-text-primary truncate" suppressHydrationWarning>
-                      {isMounted ? displayedUserName : "Staff"}
-                    </p>
-                    <div className="flex items-center gap-1 mt-0.5 flex-wrap">
-                      <p
-                        className={cn(
-                          "text-[9px] font-extrabold uppercase tracking-wider truncate inline-block px-1.5 py-0.5 rounded-full border",
-                          getRoleBadgeColor(currentRole)
-                        )}
-                        suppressHydrationWarning
-                      >
-                        {getRoleDisplayName(currentRole)}
+                    <div className="min-w-0 flex-1">
+                      <p className="text-xs font-bold text-nexa-text-primary truncate" suppressHydrationWarning>
+                        {isMounted ? displayedUserName : "Staff"}
                       </p>
-                      {userDepartment && (
+                      <div className="flex items-center gap-1 mt-0.5 flex-wrap">
                         <p
-                          className="text-[9px] font-extrabold uppercase tracking-wider truncate inline-block px-1.5 py-0.5 rounded-full border bg-blue-500/10 text-blue-500 border-blue-500/20 font-mono max-w-[120px]"
-                          title={`Assigned Department: ${userDepartment}`}
+                          className={cn(
+                            "text-[9px] font-extrabold uppercase tracking-wider truncate inline-block px-1.5 py-0.5 rounded-full border",
+                            getRoleBadgeColor(currentRole)
+                          )}
+                          suppressHydrationWarning
                         >
-                          {userDepartment}
+                          {getRoleDisplayName(currentRole)}
                         </p>
-                      )}
+                        {userDepartment && (
+                          <p
+                            className="text-[9px] font-extrabold uppercase tracking-wider truncate inline-block px-1.5 py-0.5 rounded-full border bg-blue-500/10 text-blue-500 border-blue-500/20 font-mono max-w-[120px]"
+                            title={`Assigned Department: ${userDepartment}`}
+                          >
+                            {userDepartment}
+                          </p>
+                        )}
+                      </div>
                     </div>
                   </div>
+
+                  {/* NOTIFICATION BELL BUTTON */}
+                  <button
+                    type="button"
+                    onClick={() => setIsNotifOpen(!isNotifOpen)}
+                    className="relative p-1.5 hover:bg-nexa-bg-surface rounded-full cursor-pointer text-nexa-text-secondary focus:outline-none transition-colors border border-nexa-border shrink-0 ml-1.5"
+                    title="Live Notifications"
+                  >
+                    <Bell className="w-4 h-4" />
+                    {unreadCount > 0 && (
+                      <span className="absolute -top-0.5 -right-0.5 min-w-[14px] h-3.5 bg-red-500 rounded-full text-[8px] font-extrabold text-white flex items-center justify-center px-0.5 shadow-sm animate-pulse">
+                        {unreadCount}
+                      </span>
+                    )}
+                  </button>
                 </div>
 
-                {/* NOTIFICATION BELL BUTTON */}
-                <button
-                  type="button"
-                  onClick={() => setIsNotifOpen(!isNotifOpen)}
-                  className="relative p-1.5 hover:bg-nexa-bg-surface rounded-full cursor-pointer text-nexa-text-secondary focus:outline-none transition-colors border border-nexa-border shrink-0 ml-1.5"
-                  title="Live Notifications"
-                >
-                  <Bell className="w-4 h-4" />
-                  {unreadCount > 0 && (
-                    <span className="absolute -top-0.5 -right-0.5 min-w-[14px] h-3.5 bg-red-500 rounded-full text-[8px] font-extrabold text-white flex items-center justify-center px-0.5 shadow-sm animate-pulse">
-                      {unreadCount}
-                    </span>
+                {/* PROFILE CARD ACTION BUTTONS */}
+                <div className="pt-2 border-t border-nexa-border/70 flex items-center gap-2">
+                  {currentRole === "admin" && (
+                    <>
+                      <Link href="/tenant/billing" className="flex-1 min-w-0">
+                        <button
+                          type="button"
+                          title="Billing & Subscription"
+                          aria-label="Billing & Subscription"
+                          className={cn(
+                            "w-full h-10 flex items-center justify-center rounded-xl transition-all cursor-pointer",
+                            pathname.startsWith("/tenant/billing") || pathname.startsWith("/tenant/usage")
+                              ? "bg-[#0E9F6E] text-white shadow-sm"
+                              : "bg-nexa-bg-surface hover:bg-[#0E9F6E]/10 text-[#0E9F6E] border border-nexa-border"
+                          )}
+                        >
+                          <CreditCard className="w-5 h-5 shrink-0" />
+                        </button>
+                      </Link>
+                      <Link href="/tenant/settings" className="flex-1 min-w-0">
+                        <button
+                          type="button"
+                          title="Workspace Settings"
+                          aria-label="Workspace Settings"
+                          className={cn(
+                            "w-full h-10 flex items-center justify-center rounded-xl transition-all cursor-pointer",
+                            pathname === "/tenant/settings"
+                              ? "bg-nexa-brand text-white shadow-sm"
+                              : "bg-nexa-bg-surface hover:bg-nexa-brand/10 text-nexa-text-secondary border border-nexa-border"
+                          )}
+                        >
+                          <Settings className="w-5 h-5 shrink-0" />
+                        </button>
+                      </Link>
+                    </>
                   )}
-                </button>
+                  <button
+                    type="button"
+                    onClick={logout}
+                    title="Logout"
+                    aria-label="Logout"
+                    className="flex-1 min-w-0 h-10 flex items-center justify-center rounded-xl text-red-500 bg-red-500/5 hover:bg-red-500/15 border border-red-500/20 transition-all cursor-pointer"
+                  >
+                    <LogOut className="w-5 h-5 shrink-0" />
+                  </button>
+                </div>
               </div>
             ) : (
-              <div className="flex flex-col items-center gap-2">
+              <div className="p-1.5 rounded-2xl bg-nexa-bg-base/70 border border-nexa-border flex flex-col items-center gap-1.5">
                 <div
                   onClick={() => setIsAvatarModalOpen(true)}
                   className="relative group cursor-pointer shrink-0 rounded-full"
@@ -2022,7 +2089,7 @@ export function ErpAdminShell({
                 <button
                   type="button"
                   onClick={() => setIsNotifOpen(!isNotifOpen)}
-                  className="relative p-2 hover:bg-nexa-bg-base rounded-full cursor-pointer text-nexa-text-secondary focus:outline-none transition-colors border border-nexa-border"
+                  className="relative p-2 hover:bg-nexa-bg-surface rounded-xl cursor-pointer text-nexa-text-secondary focus:outline-none transition-colors border border-nexa-border"
                   title="Live Notifications"
                 >
                   <Bell className="w-4 h-4" />
@@ -2031,6 +2098,45 @@ export function ErpAdminShell({
                       {unreadCount}
                     </span>
                   )}
+                </button>
+                {currentRole === "admin" && (
+                  <>
+                    <Link href="/tenant/billing" title="Billing & Subscription" aria-label="Billing & Subscription">
+                      <button
+                        type="button"
+                        className={cn(
+                          "p-2.5 rounded-xl transition-all cursor-pointer",
+                          pathname.startsWith("/tenant/billing") || pathname.startsWith("/tenant/usage")
+                            ? "bg-[#0E9F6E] text-white"
+                            : "text-[#0E9F6E] hover:bg-[#0E9F6E]/10"
+                        )}
+                      >
+                        <CreditCard className="w-5 h-5" />
+                      </button>
+                    </Link>
+                    <Link href="/tenant/settings" title="Workspace Settings" aria-label="Workspace Settings">
+                      <button
+                        type="button"
+                        className={cn(
+                          "p-2.5 rounded-xl transition-all cursor-pointer",
+                          pathname === "/tenant/settings"
+                            ? "bg-nexa-brand text-white"
+                            : "text-nexa-text-muted hover:bg-nexa-bg-surface"
+                        )}
+                      >
+                        <Settings className="w-5 h-5" />
+                      </button>
+                    </Link>
+                  </>
+                )}
+                <button
+                  type="button"
+                  onClick={logout}
+                  title="Logout"
+                  aria-label="Logout"
+                  className="p-2.5 rounded-xl text-red-500 hover:bg-red-500/10 transition-all cursor-pointer"
+                >
+                  <LogOut className="w-5 h-5" />
                 </button>
               </div>
             )}
@@ -2072,93 +2178,6 @@ export function ErpAdminShell({
               </div>
             )}
           </div>
-
-          {currentRole === "admin" && (
-            <div className="space-y-1">
-              <Link href="/tenant/billing">
-                <button
-                  type="button"
-                  className={cn(
-                    "w-full flex items-center p-3 rounded-full transition-all group cursor-pointer",
-                    isSidebarOpen ? "gap-3.5 justify-start" : "justify-center",
-                    pathname.startsWith("/tenant/billing") || pathname.startsWith("/tenant/usage")
-                      ? "bg-[#0E9F6E] text-white shadow-md shadow-[#0E9F6E]/20 font-bold"
-                      : "text-nexa-text-secondary hover:bg-nexa-bg-base hover:text-nexa-text-primary font-semibold"
-                  )}
-                  title={!isSidebarOpen ? "Billing & Subscription" : undefined}
-                >
-                  <div
-                    className={cn(
-                      "transition-transform group-hover:scale-110",
-                      pathname.startsWith("/tenant/billing") || pathname.startsWith("/tenant/usage")
-                        ? "text-white"
-                        : "text-[#0E9F6E] group-hover:text-[#0E9F6E] transition-colors"
-                    )}
-                  >
-                    <CreditCard className="w-5 h-5" />
-                  </div>
-                  {isSidebarOpen && (
-                    <div className="flex-1 flex items-center justify-between text-left">
-                      <span className="font-bold text-xs">Billing & Subscription</span>
-                      <span className="text-[9px] font-extrabold px-1.5 py-0.5 rounded-full bg-[#0E9F6E]/15 text-[#0E9F6E]">
-                        Plan
-                      </span>
-                    </div>
-                  )}
-                </button>
-              </Link>
-              <Link href="/tenant/settings">
-                <button
-                  type="button"
-                  className={cn(
-                    "w-full flex items-center p-3 rounded-full transition-all group cursor-pointer",
-                    isSidebarOpen ? "gap-3.5 justify-start" : "justify-center",
-                    pathname === "/tenant/settings"
-                      ? "bg-nexa-brand text-white shadow-md shadow-nexa-brand/20 font-bold"
-                      : "text-nexa-text-secondary hover:bg-nexa-bg-base hover:text-nexa-text-primary font-semibold"
-                  )}
-                  title={!isSidebarOpen ? "Workspace Settings" : undefined}
-                >
-                  <div
-                    className={cn(
-                      "transition-transform group-hover:scale-110",
-                      pathname === "/tenant/settings"
-                        ? "text-white"
-                        : "text-nexa-text-muted group-hover:text-nexa-brand transition-colors"
-                    )}
-                  >
-                    <Settings className="w-6 h-6" />
-                  </div>
-                  {isSidebarOpen && <span className="font-bold text-xs">Workspace Settings</span>}
-                </button>
-              </Link>
-            </div>
-          )}
-          <div className="flex items-center gap-1.5 justify-between">
-            <button
-              type="button"
-              onClick={logout}
-              className={cn(
-                "flex items-center p-3 rounded-full text-red-500 hover:bg-red-500/10 transition-all cursor-pointer",
-                isSidebarOpen ? "gap-3.5 flex-1 justify-start text-left" : "w-full justify-center"
-              )}
-              title={!isSidebarOpen ? "Logout" : undefined}
-            >
-              <LogOut className="w-6 h-6 shrink-0" />
-              {isSidebarOpen && <span className="font-bold text-xs">Logout</span>}
-            </button>
-
-            {isSidebarOpen ? (
-              <div className="shrink-0">
-                <NexaThemeToggle />
-              </div>
-            ) : null}
-          </div>
-          {!isSidebarOpen && (
-            <div className="flex justify-center pt-1">
-              <NexaThemeToggle />
-            </div>
-          )}
         </div>
       </aside>
 

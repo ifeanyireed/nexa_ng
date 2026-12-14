@@ -5,12 +5,36 @@ const nextConfig: NextConfig = {
     "192.168.100.174",
     "*.192.168.100.174.nip.io",
     "*.192.168.100.174.sslip.io",
+    "192.168.100.49",
+    "*.192.168.100.49.nip.io",
+    "*.192.168.100.49.sslip.io",
+    "102.88.168.82",
   ],
   images: {
     unoptimized: true,
   },
   async redirects() {
     return [
+      {
+        source: '/erp/ops/crm',
+        destination: '/erp/admin/crm/sales_closer',
+        permanent: false,
+      },
+      {
+        source: '/erp/ops/calls',
+        destination: '/erp/admin/crm/sales_closer/calls',
+        permanent: false,
+      },
+      {
+        source: '/ops/crm',
+        destination: '/erp/admin/crm/sales_closer',
+        permanent: false,
+      },
+      {
+        source: '/ops/calls',
+        destination: '/erp/admin/crm/sales_closer/calls',
+        permanent: false,
+      },
       {
         source: '/erp/ops/mobility',
         destination: '/erp/admin/mobility',

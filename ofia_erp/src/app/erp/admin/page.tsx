@@ -391,7 +391,7 @@ export default function AdminCommandCenterPage() {
         else if (currentRole === "accountant") router.replace("/erp/accountant");
         else if (currentRole === "manager") router.replace("/erp/manager");
         else if (currentRole === "marketer") router.replace("/erp/marketer");
-        else if (currentRole === "sales_closer") router.replace("/erp/ops/crm");
+        else if (currentRole === "sales_closer") router.replace("/erp/admin/crm/sales_closer");
         else if (currentRole === "dispatcher") router.replace("/erp/admin/dispatch");
         else if (currentRole === "cashier") router.replace("/erp/admin/shop/pos");
         else if (currentRole === "inventory_officer") router.replace("/erp/admin/shop/inventory");

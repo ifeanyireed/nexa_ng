@@ -152,19 +152,6 @@ export const ERP_PAGE_CATALOG: ErpPageDef[] = [
     ],
   },
   {
-    key: "sales_closer",
-    label: "Sales Closer Portal",
-    category: "Portals & Team",
-    description: "Dedicated pipeline for assigned leads directory, sales outreach, calls, demos, and closing activities.",
-    href: "/erp/ops/crm",
-    iconName: "Target",
-    badge: "Closer",
-    tabs: [
-      { id: "leads", label: "My Assigned Leads", path: "/erp/ops/crm" },
-      { id: "activities", label: "My Sales Activities", path: "/erp/ops/crm" },
-    ],
-  },
-  {
     key: "accounting",
     label: "Accounting & Ledgers",
     category: "Enterprise Suite",

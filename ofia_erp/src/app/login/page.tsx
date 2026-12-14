@@ -414,7 +414,7 @@ export default function LoginPage({ initialTenantSlug, searchParams }: LoginPage
     } else if (activeRole === "dispatcher") {
       route = "/erp/admin/dispatch";
     } else if (activeRole === "sales_closer") {
-      route = "/erp/ops/crm";
+      route = "/erp/admin/crm/sales_closer";
     } else if (activeRole === "client") {
       route = "/erp/client";
     } else {
@@ -427,7 +427,7 @@ export default function LoginPage({ initialTenantSlug, searchParams }: LoginPage
       } else if (assignedPages.includes("strategy")) {
         route = "/erp/strategy";
       } else if (assignedPages.includes("sales_closer")) {
-        route = "/erp/ops/crm";
+        route = "/erp/admin/crm/sales_closer";
       } else if (assignedPages.includes("crm")) {
         route = "/erp/admin/crm";
       } else if (assignedPages.includes("shop")) {

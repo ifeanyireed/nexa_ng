@@ -105,7 +105,7 @@ export const ERP_ROLES: RoleInfo[] = [
     key: "sales_closer",
     label: "Sales Closer",
     badge: "Sales Closer",
-    description: "Assigned to the Employee Portal and CRM (Sales Closer Portal) for high-ticket client closing.",
+    description: "Scoped CRM & Marketing closing workspace (Leads, Call Logger, Quotations, Deals Pipeline, Contacts).",
     color: "#059669",
     avatarBg: "bg-emerald-600",
   },
@@ -281,14 +281,6 @@ export const ERP_MODULES: ErpModuleDef[] = [
     description: "Enterprise-wide departmental rankings, averages, and executive audit.",
     href: "/erp/md",
   },
-  {
-    key: "sales_closer",
-    label: "Sales Closer Portal",
-    category: "Portals & Team",
-    description: "Dedicated pipeline for assigned leads, sales outreach, calls, demos, and closing activities.",
-    href: "/erp/ops/crm",
-    badge: "Closer",
-  },
 ];
 
 export interface AssignablePage {
@@ -308,14 +300,6 @@ export const ASSIGNABLE_PAGES: AssignablePage[] = [
     route: "/erp/client",
     category: "Portals & Team",
     badge: "Client",
-  },
-  {
-    key: "sales_closer",
-    label: "Sales Closer Portal",
-    description: "Dedicated pipeline for assigned leads directory, sales outreach, calls, demos, and closing activities.",
-    route: "/erp/ops/crm",
-    category: "Portals & Team",
-    badge: "Closer",
   },
   {
     key: "employee",
@@ -446,7 +430,7 @@ export function getDefaultPagesForRole(role: RoleKey | string, designation?: str
     desig.includes("sales closer") ||
     desig.includes("closer")
   ) {
-    return ["sales_closer", "employee"];
+    return ["employee", "crm"];
   }
 
   switch (normalizedRole) {
@@ -1239,8 +1223,8 @@ export const ROLE_CAPABILITIES: Record<RoleKey, RoleCapability> = {
     key: "sales_closer",
     label: "Sales Closer",
     controlPanels: ["crm"],
-    portals: ["employee", "sales_closer" as any],
-    homeRoute: "/erp/ops/crm",
+    portals: ["employee"],
+    homeRoute: "/erp/admin/crm/sales_closer",
   },
   dispatcher: {
     key: "dispatcher",

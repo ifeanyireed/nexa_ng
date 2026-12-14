@@ -190,30 +190,64 @@ export async function PATCH(request: Request) {
   }
 
   try {
+    const kind = String(body.kind || "claim");
     const id = String(body.id || "");
+
+    if (kind === "activation") {
+      await sql`
+        UPDATE strategy_field_activations
+        SET activation_verified = ${body.activationVerified !== undefined ? Boolean(body.activationVerified) : true},
+            payment_verified = ${body.paymentVerified !== undefined ? Boolean(body.paymentVerified) : true},
+            accounting_receipt_ref = COALESCE(NULLIF(${String(body.accountingReceiptRef || "")}, ''), accounting_receipt_ref),
+            updated_at = NOW()
+        WHERE LOWER(tenant_slug) = ${tenantSlug} AND id = ${id};
+      `;
+
+      await recordStrategyAudit(sql, tenantSlug, {
+        actorId: actor.id,
+        actorRole: actor.role,
+        entityType: "field_activation",
+        entityId: id,
+        action: "verify",
+        afterState: body,
+      });
+
+      return NextResponse.json({ success: true });
+    }
+
     const status = String(body.status || "supervisor_approved");
     let accountingBillId = "";
 
     if (status === "gm_approved" || status === "accounting_queued") {
       const claimRows = await sql`
-        SELECT * FROM strategy_commission_claims WHERE LOWER(tenant_slug) = ${tenantSlug} AND id = ${id} LIMIT 1;
+        SELECT c.*, a.full_name AS agent_name
+        FROM strategy_commission_claims c
+        LEFT JOIN strategy_field_agents a
+          ON a.id = c.agent_id AND LOWER(a.tenant_slug) = ${tenantSlug}
+        WHERE LOWER(c.tenant_slug) = ${tenantSlug} AND c.id = ${id}
+        LIMIT 1;
       `;
       if (claimRows.length > 0) {
         const claim = claimRows[0];
-        const billId = `strategy-claim-${id}`.slice(0, 180);
+        const expId = `strategy-claim-${id}`.slice(0, 180);
+        const agentDisplay = claim.agent_name || claim.agent_id;
         try {
           await sql`
-            INSERT INTO accounting_documents (
-              id, tenant_slug, doc_type, doc_number, counterparty_name, issue_date,
-              total_amount, paid_amount, status, notes
+            INSERT INTO accounting_expenses (
+              id, tenant_slug, title, category, amount, status, requested_by, approved_by, description
             ) VALUES (
-              ${billId}, ${tenantSlug}, 'Bill', ${billId}, ${`Field Agent ${claim.agent_id}`},
-              ${new Date().toISOString().slice(0, 10)}, ${Number(claim.claim_amount || 0)}, 0,
-              'Approved', ${`Field Agent commission claim ${id}`}
+              ${expId}, ${tenantSlug},
+              ${`Field Agent Commission — ${agentDisplay}`},
+              'Field Agent Commission',
+              ${Number(claim.claim_amount || 0)},
+              'Approved',
+              ${actor.name},
+              ${actor.name},
+              ${`Field Agent commission claim ${id} (Activation ${claim.activation_id})`}
             )
             ON CONFLICT (id) DO NOTHING;
           `;
-          accountingBillId = billId;
+          accountingBillId = expId;
         } catch {
           // Accounting tables may not be initialized yet on fresh tenant
         }
@@ -244,5 +278,35 @@ export async function PATCH(request: Request) {
       { success: false, error: err?.message || "Failed to update commission claim" },
       { status: 500 }
     );
+  }
+}
+
+export async function DELETE(request: Request) {
+  const ctx = await resolveStrategyTenant(request);
+  if (!ctx.ok) return ctx.response;
+  const { tenantSlug, sql } = ctx;
+  const actor = await resolveStrategyActor(request, sql, tenantSlug);
+
+  if (!isExecutive(actor)) {
+    return NextResponse.json({ success: false, error: "Forbidden" }, { status: 403 });
+  }
+
+  try {
+    const url = new URL(request.url);
+    const kind = url.searchParams.get("kind") || "";
+    const id = url.searchParams.get("id") || "";
+    if (!id) return NextResponse.json({ success: false, error: "id is required" }, { status: 400 });
+
+    if (kind === "rule") {
+      await sql`DELETE FROM strategy_commission_rules WHERE LOWER(tenant_slug) = ${tenantSlug} AND id = ${id};`;
+    } else if (kind === "territory") {
+      await sql`DELETE FROM strategy_territories WHERE LOWER(tenant_slug) = ${tenantSlug} AND id = ${id};`;
+    } else {
+      return NextResponse.json({ success: false, error: "Unsupported delete kind" }, { status: 400 });
+    }
+
+    return NextResponse.json({ success: true });
+  } catch (err: any) {
+    return NextResponse.json({ success: false, error: err?.message || "Delete failed" }, { status: 500 });
   }
 }

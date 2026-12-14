@@ -128,12 +128,24 @@ export async function resolveStrategyActor(
   const headerRole = (request.headers.get("x-actor-role") || body?.actorRole || "employee").toLowerCase().trim();
   const headerDept = request.headers.get("x-actor-department") || body?.actorDepartment || "";
 
-  // Verify against tenant users table when possible
+  // Verify against tenant "User" table when possible
   if (headerId || headerEmail) {
     try {
       const rows = headerEmail
-        ? await sql`SELECT id, name, email, role, department, "assignedPages" FROM users WHERE LOWER(tenant_slug) = ${tenantSlug} AND LOWER(email) = ${headerEmail} LIMIT 1;`
-        : await sql`SELECT id, name, email, role, department, "assignedPages" FROM users WHERE LOWER(tenant_slug) = ${tenantSlug} AND id = ${headerId} LIMIT 1;`;
+        ? await sql`
+            SELECT id, name, email, role, COALESCE(department, '') AS department, COALESCE("assignedPages", '[]'::jsonb) AS "assignedPages"
+            FROM "User"
+            WHERE (LOWER("tenantSlug") = ${tenantSlug} OR "tenantSlug" = '' OR "tenantSlug" IS NULL)
+              AND LOWER(email) = ${headerEmail}
+            LIMIT 1;
+          `
+        : await sql`
+            SELECT id, name, email, role, COALESCE(department, '') AS department, COALESCE("assignedPages", '[]'::jsonb) AS "assignedPages"
+            FROM "User"
+            WHERE (LOWER("tenantSlug") = ${tenantSlug} OR "tenantSlug" = '' OR "tenantSlug" IS NULL)
+              AND id = ${headerId}
+            LIMIT 1;
+          `;
       if (rows && rows.length > 0) {
         const u = rows[0];
         return {
@@ -146,7 +158,7 @@ export async function resolveStrategyActor(
         };
       }
     } catch {
-      // users table may reside in service_erp/users; fall through to header-verified context
+      // "User" table may reside in service_users; fall through to header-verified context
     }
   }
 
@@ -636,6 +648,56 @@ export async function ensureStrategyTables(sql: any, tenantSlug: string) {
       created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
     );
     CREATE INDEX IF NOT EXISTS idx_strategy_audit_tenant_created ON strategy_audit_log(LOWER(tenant_slug), created_at DESC);
+
+    CREATE TABLE IF NOT EXISTS strategy_quarterly_hr_reviews (
+      id VARCHAR(191) PRIMARY KEY,
+      tenant_slug VARCHAR(191) NOT NULL,
+      tenant_id VARCHAR(191) DEFAULT '',
+      employee_id VARCHAR(191) NOT NULL,
+      employee_name VARCHAR(255) NOT NULL,
+      department_code VARCHAR(64) DEFAULT '',
+      fiscal_year INT NOT NULL,
+      quarter INT NOT NULL,
+      operational_delivery_score NUMERIC(5, 2) NOT NULL DEFAULT 0,
+      quality_score NUMERIC(5, 2) NOT NULL DEFAULT 0,
+      reliability_score NUMERIC(5, 2) NOT NULL DEFAULT 0,
+      teamwork_score NUMERIC(5, 2) NOT NULL DEFAULT 0,
+      development_score NUMERIC(5, 2) NOT NULL DEFAULT 0,
+      final_quarterly_score NUMERIC(5, 2) NOT NULL DEFAULT 0,
+      linked_checkpoint_ids JSONB NOT NULL DEFAULT '[]'::jsonb,
+      self_assessment TEXT DEFAULT '',
+      manager_feedback TEXT DEFAULT '',
+      md_notes TEXT DEFAULT '',
+      development_plan TEXT DEFAULT '',
+      pip_required BOOLEAN NOT NULL DEFAULT FALSE,
+      status VARCHAR(32) NOT NULL DEFAULT 'draft',
+      reviewed_by_manager VARCHAR(191) DEFAULT '',
+      approved_by_md VARCHAR(191) DEFAULT '',
+      finalized_by_hr VARCHAR(191) DEFAULT '',
+      created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+      updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+      UNIQUE(tenant_slug, employee_id, fiscal_year, quarter)
+    );
+    CREATE INDEX IF NOT EXISTS idx_strategy_qhr_tenant_period ON strategy_quarterly_hr_reviews(LOWER(tenant_slug), fiscal_year, quarter);
+    CREATE INDEX IF NOT EXISTS idx_strategy_qhr_tenant_status ON strategy_quarterly_hr_reviews(LOWER(tenant_slug), status);
+
+    CREATE TABLE IF NOT EXISTS strategy_notification_dispatches (
+      id VARCHAR(191) PRIMARY KEY,
+      tenant_slug VARCHAR(191) NOT NULL,
+      tenant_id VARCHAR(191) DEFAULT '',
+      rule_id VARCHAR(191) DEFAULT '',
+      event_key VARCHAR(128) NOT NULL,
+      entity_type VARCHAR(64) DEFAULT '',
+      entity_id VARCHAR(191) DEFAULT '',
+      recipient_id VARCHAR(191) DEFAULT '',
+      recipient_role VARCHAR(64) DEFAULT '',
+      title VARCHAR(255) NOT NULL,
+      message TEXT DEFAULT '',
+      channel VARCHAR(32) NOT NULL DEFAULT 'in_app',
+      status VARCHAR(32) NOT NULL DEFAULT 'sent',
+      created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+    );
+    CREATE INDEX IF NOT EXISTS idx_strategy_notif_disp_tenant_created ON strategy_notification_dispatches(LOWER(tenant_slug), created_at DESC);
   `;
 
   initializedStrategyTenants.add(key);
@@ -695,29 +757,99 @@ export async function recalculateMissionProgress(sql: any, tenantSlug: string, m
   }
 }
 
-export async function fetchAccountingRevenueSummary(sql: any, tenantSlug: string): Promise<{
+export interface AccountingRevenueSummary {
   collectedRevenue: number;
   receivablesBalance: number;
-}> {
+  paidCount: number;
+  unpaidCount: number;
+  byBusinessLine: Record<string, { collected: number; receivables: number }>;
+  byMonth: Record<string, number>;
+}
+
+export async function fetchAccountingRevenueSummary(
+  sql: any,
+  tenantSlug: string,
+  businessLines: any[] = []
+): Promise<AccountingRevenueSummary> {
   try {
-    const docs = await sql`
-      SELECT doc_type, status, total_amount, paid_amount
-      FROM accounting_documents
-      WHERE LOWER(tenant_slug) = ${tenantSlug}
-        AND doc_type IN ('Receipt', 'Invoice');
+    const invoices = await sql`
+      SELECT id, invoice_number, customer_name, amount, status, description, metadata, due_date, created_at
+      FROM accounting_invoices
+      WHERE LOWER(tenant_slug) = ${tenantSlug};
     `;
     let collected = 0;
     let receivables = 0;
-    for (const d of docs) {
-      if (d.doc_type === "Receipt" && d.status !== "Void") {
-        collected += Number(d.total_amount || 0);
-      } else if (d.doc_type === "Invoice" && !["Draft", "Void", "Paid"].includes(String(d.status))) {
-        receivables += Math.max(0, Number(d.total_amount || 0) - Number(d.paid_amount || 0));
+    let paidCount = 0;
+    let unpaidCount = 0;
+    const byBusinessLine: Record<string, { collected: number; receivables: number }> = {};
+    const byMonth: Record<string, number> = {};
+
+    const matchBusinessLine = (inv: any): string | null => {
+      if (!Array.isArray(businessLines) || businessLines.length === 0) return null;
+      const meta = inv.metadata && typeof inv.metadata === "object" ? inv.metadata : {};
+      const metaTag = String(
+        meta.business_line || meta.businessLine || meta.dimension || meta.product_line || ""
+      ).toLowerCase().trim();
+      const desc = String(inv.description || "").toLowerCase();
+
+      for (const bl of businessLines) {
+        const tag = String(bl.accounting_dimension_tag || "").toLowerCase().trim();
+        const code = String(bl.code || "").toLowerCase().trim();
+        const name = String(bl.name || "").toLowerCase().trim();
+        if (
+          (metaTag && (metaTag === tag || metaTag === code || metaTag === name)) ||
+          (tag && desc.includes(tag)) ||
+          (code && desc.includes(code)) ||
+          (name && desc.includes(name))
+        ) {
+          return String(bl.id);
+        }
+      }
+      return null;
+    };
+
+    for (const inv of invoices) {
+      const status = String(inv.status || "").toLowerCase().trim();
+      const amt = Number(inv.amount || 0);
+      const blId = matchBusinessLine(inv);
+      const dateStr = String(inv.due_date || inv.created_at || "").slice(0, 7);
+
+      if (status === "paid") {
+        collected += amt;
+        paidCount += 1;
+        if (/^\d{4}-\d{2}$/.test(dateStr)) {
+          byMonth[dateStr] = (byMonth[dateStr] || 0) + amt;
+        }
+        if (blId) {
+          if (!byBusinessLine[blId]) byBusinessLine[blId] = { collected: 0, receivables: 0 };
+          byBusinessLine[blId].collected += amt;
+        }
+      } else if (!["draft", "void", "cancelled"].includes(status)) {
+        receivables += amt;
+        unpaidCount += 1;
+        if (blId) {
+          if (!byBusinessLine[blId]) byBusinessLine[blId] = { collected: 0, receivables: 0 };
+          byBusinessLine[blId].receivables += amt;
+        }
       }
     }
-    return { collectedRevenue: collected, receivablesBalance: receivables };
+    return {
+      collectedRevenue: collected,
+      receivablesBalance: receivables,
+      paidCount,
+      unpaidCount,
+      byBusinessLine,
+      byMonth,
+    };
   } catch {
-    return { collectedRevenue: 0, receivablesBalance: 0 };
+    return {
+      collectedRevenue: 0,
+      receivablesBalance: 0,
+      paidCount: 0,
+      unpaidCount: 0,
+      byBusinessLine: {},
+      byMonth: {},
+    };
   }
 }
 

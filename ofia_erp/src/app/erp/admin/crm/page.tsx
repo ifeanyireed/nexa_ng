@@ -44,6 +44,7 @@ import {
   CrmQuotation,
 } from "@/lib/crm-service";
 import { crmFetch } from "@/lib/crm-client";
+import { CrmMissionTargetsPanel } from "@/components/strategy/CrmMissionTargetsPanel";
 
 export default function CrmDashboardPage() {
   const [deals, setDeals] = useState<CrmDeal[]>([]);
@@ -237,6 +238,8 @@ export default function CrmDashboardPage() {
             },
           ]}
         />
+
+        <CrmMissionTargetsPanel />
 
         {/* QUICK NAVIGATION MODULE TILES */}
         <div className="grid grid-cols-1 md:grid-cols-4 gap-4">

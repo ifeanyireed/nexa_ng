@@ -199,6 +199,22 @@ export async function POST(request: Request) {
       return NextResponse.json({ success: true, id }, { status: 201 });
     }
 
+    if (kind === "contributor") {
+      const delivId = String(body.deliverableId || "");
+      const userId = String(body.userId || "").trim();
+      const userName = String(body.userName || userId);
+      if (!delivId || !userId) {
+        return NextResponse.json({ success: false, error: "deliverableId and userId are required." }, { status: 400 });
+      }
+      const id = `ctr-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
+      await sql`
+        INSERT INTO strategy_deliverable_contributors (id, tenant_slug, deliverable_id, user_id, user_name, role_note)
+        VALUES (${id}, ${tenantSlug}, ${delivId}, ${userId}, ${userName}, ${String(body.roleNote || "Contributor")})
+        ON CONFLICT (tenant_slug, deliverable_id, user_id) DO NOTHING;
+      `;
+      return NextResponse.json({ success: true, id }, { status: 201 });
+    }
+
     return NextResponse.json({ success: false, error: "Unsupported kind" }, { status: 400 });
   } catch (err: any) {
     return NextResponse.json(
@@ -244,7 +260,17 @@ export async function PATCH(request: Request) {
 
     await sql`
       UPDATE strategy_deliverables
-      SET status = ${nextStatus},
+      SET title = ${body.title !== undefined ? String(body.title).trim() : d.title},
+          description = ${body.description !== undefined ? String(body.description) : d.description},
+          priority = ${body.priority !== undefined ? String(body.priority) : d.priority},
+          weight = ${body.weight !== undefined ? Number(body.weight) : d.weight},
+          accountable_owner_id = ${body.accountableOwnerId !== undefined ? String(body.accountableOwnerId) : d.accountable_owner_id},
+          accountable_owner_name = ${body.accountableOwnerName !== undefined ? String(body.accountableOwnerName) : d.accountable_owner_name},
+          crm_campaign_id = ${body.crmCampaignId !== undefined ? String(body.crmCampaignId) : d.crm_campaign_id},
+          milestone_id = ${body.milestoneId !== undefined ? String(body.milestoneId) : d.milestone_id},
+          expected_outputs = ${body.expectedOutputs !== undefined ? String(body.expectedOutputs) : d.expected_outputs},
+          acceptance_criteria = ${body.acceptanceCriteria !== undefined ? String(body.acceptanceCriteria) : d.acceptance_criteria},
+          status = ${nextStatus},
           submitted_result_value = ${body.submittedResultValue !== undefined ? Number(body.submittedResultValue) : d.submitted_result_value},
           submitted_result_notes = ${body.submittedResultNotes !== undefined ? String(body.submittedResultNotes) : d.submitted_result_notes},
           approved_result_value = ${nextStatus === "approved" && body.approvedResultValue !== undefined ? Number(body.approvedResultValue) : d.approved_result_value},
@@ -288,5 +314,33 @@ export async function PATCH(request: Request) {
       { success: false, error: err?.message || "Failed to update deliverable" },
       { status: 500 }
     );
+  }
+}
+
+export async function DELETE(request: Request) {
+  const ctx = await resolveStrategyTenant(request);
+  if (!ctx.ok) return ctx.response;
+  const { tenantSlug, sql } = ctx;
+  const actor = await resolveStrategyActor(request, sql, tenantSlug);
+
+  try {
+    const url = new URL(request.url);
+    const kind = url.searchParams.get("kind") || "";
+    const id = url.searchParams.get("id") || "";
+    if (!id) return NextResponse.json({ success: false, error: "id is required" }, { status: 400 });
+
+    if (kind === "dependency") {
+      await sql`DELETE FROM strategy_deliverable_dependencies WHERE LOWER(tenant_slug) = ${tenantSlug} AND id = ${id};`;
+    } else if (kind === "contributor") {
+      await sql`DELETE FROM strategy_deliverable_contributors WHERE LOWER(tenant_slug) = ${tenantSlug} AND id = ${id};`;
+    } else if (kind === "deliverable" && isExecutive(actor)) {
+      await sql`DELETE FROM strategy_deliverables WHERE LOWER(tenant_slug) = ${tenantSlug} AND id = ${id};`;
+    } else {
+      return NextResponse.json({ success: false, error: "Forbidden or unsupported delete kind" }, { status: 400 });
+    }
+
+    return NextResponse.json({ success: true });
+  } catch (err: any) {
+    return NextResponse.json({ success: false, error: err?.message || "Failed to delete" }, { status: 500 });
   }
 }

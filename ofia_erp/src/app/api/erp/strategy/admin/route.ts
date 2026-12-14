@@ -20,6 +20,7 @@ export async function GET(request: Request) {
       scoringPolicies,
       approvalWorkflows,
       notificationRules,
+      notificationDispatches,
       auditLogs,
     ] = await Promise.all([
       sql`SELECT * FROM strategy_mission_templates WHERE LOWER(tenant_slug) = ${tenantSlug} ORDER BY created_at DESC;`,
@@ -27,6 +28,7 @@ export async function GET(request: Request) {
       sql`SELECT * FROM strategy_scoring_policies WHERE LOWER(tenant_slug) = ${tenantSlug} ORDER BY is_default DESC, created_at DESC;`,
       sql`SELECT * FROM strategy_approval_workflows WHERE LOWER(tenant_slug) = ${tenantSlug} ORDER BY created_at DESC;`,
       sql`SELECT * FROM strategy_notification_rules WHERE LOWER(tenant_slug) = ${tenantSlug} ORDER BY created_at DESC;`,
+      sql`SELECT * FROM strategy_notification_dispatches WHERE LOWER(tenant_slug) = ${tenantSlug} ORDER BY created_at DESC LIMIT 50;`,
       sql`SELECT * FROM strategy_audit_log WHERE LOWER(tenant_slug) = ${tenantSlug} ORDER BY created_at DESC LIMIT 100;`,
     ]);
 
@@ -37,6 +39,7 @@ export async function GET(request: Request) {
       scoringPolicies,
       approvalWorkflows,
       notificationRules,
+      notificationDispatches,
       auditLogs,
     });
   } catch (err: any) {
@@ -119,5 +122,41 @@ export async function POST(request: Request) {
       { success: false, error: err?.message || "Failed to save administration record" },
       { status: 500 }
     );
+  }
+}
+
+export async function DELETE(request: Request) {
+  const ctx = await resolveStrategyTenant(request);
+  if (!ctx.ok) return ctx.response;
+  const { tenantSlug, sql } = ctx;
+  const actor = await resolveStrategyActor(request, sql, tenantSlug);
+
+  if (!isExecutive(actor)) {
+    return NextResponse.json({ success: false, error: "Forbidden" }, { status: 403 });
+  }
+
+  try {
+    const url = new URL(request.url);
+    const kind = url.searchParams.get("kind") || "";
+    const id = url.searchParams.get("id") || "";
+    if (!id) return NextResponse.json({ success: false, error: "id is required" }, { status: 400 });
+
+    if (kind === "mission_template") {
+      await sql`DELETE FROM strategy_mission_templates WHERE LOWER(tenant_slug) = ${tenantSlug} AND id = ${id};`;
+    } else if (kind === "deliverable_template") {
+      await sql`DELETE FROM strategy_deliverable_templates WHERE LOWER(tenant_slug) = ${tenantSlug} AND id = ${id};`;
+    } else if (kind === "scoring_policy") {
+      await sql`DELETE FROM strategy_scoring_policies WHERE LOWER(tenant_slug) = ${tenantSlug} AND id = ${id};`;
+    } else if (kind === "approval_workflow") {
+      await sql`DELETE FROM strategy_approval_workflows WHERE LOWER(tenant_slug) = ${tenantSlug} AND id = ${id};`;
+    } else if (kind === "notification_rule") {
+      await sql`DELETE FROM strategy_notification_rules WHERE LOWER(tenant_slug) = ${tenantSlug} AND id = ${id};`;
+    } else {
+      return NextResponse.json({ success: false, error: "Unsupported delete kind" }, { status: 400 });
+    }
+
+    return NextResponse.json({ success: true });
+  } catch (err: any) {
+    return NextResponse.json({ success: false, error: err?.message || "Delete failed" }, { status: 500 });
   }
 }

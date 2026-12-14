@@ -16,13 +16,13 @@ export async function GET(request: Request) {
   const { tenantSlug, sql } = ctx;
 
   try {
-    const [missions, businessLines, objectives, monthlyTargets, accounting] = await Promise.all([
+    const [missions, businessLines, objectives, monthlyTargets] = await Promise.all([
       sql`SELECT * FROM strategy_annual_missions WHERE LOWER(tenant_slug) = ${tenantSlug} ORDER BY fiscal_year DESC, created_at DESC;`,
       sql`SELECT * FROM strategy_business_lines WHERE LOWER(tenant_slug) = ${tenantSlug} ORDER BY annual_target DESC, name ASC;`,
       sql`SELECT * FROM strategy_objectives WHERE LOWER(tenant_slug) = ${tenantSlug} ORDER BY quarter ASC NULLS FIRST, created_at DESC;`,
       sql`SELECT * FROM strategy_monthly_targets WHERE LOWER(tenant_slug) = ${tenantSlug} ORDER BY fiscal_year DESC, month ASC;`,
-      fetchAccountingRevenueSummary(sql, tenantSlug),
     ]);
+    const accounting = await fetchAccountingRevenueSummary(sql, tenantSlug, businessLines);
 
     return NextResponse.json({
       success: true,
@@ -205,5 +205,37 @@ export async function PATCH(request: Request) {
       { success: false, error: err?.message || "Failed to update strategic roadmap" },
       { status: 500 }
     );
+  }
+}
+
+export async function DELETE(request: Request) {
+  const ctx = await resolveStrategyTenant(request);
+  if (!ctx.ok) return ctx.response;
+  const { tenantSlug, sql } = ctx;
+  const actor = await resolveStrategyActor(request, sql, tenantSlug);
+
+  if (!isExecutive(actor)) {
+    return NextResponse.json({ success: false, error: "Forbidden" }, { status: 403 });
+  }
+
+  try {
+    const url = new URL(request.url);
+    const kind = url.searchParams.get("kind") || "";
+    const id = url.searchParams.get("id") || "";
+    if (!id) return NextResponse.json({ success: false, error: "id is required" }, { status: 400 });
+
+    if (kind === "business_line") {
+      await sql`DELETE FROM strategy_business_lines WHERE LOWER(tenant_slug) = ${tenantSlug} AND id = ${id};`;
+    } else if (kind === "objective") {
+      await sql`DELETE FROM strategy_objectives WHERE LOWER(tenant_slug) = ${tenantSlug} AND id = ${id};`;
+    } else if (kind === "monthly_target") {
+      await sql`DELETE FROM strategy_monthly_targets WHERE LOWER(tenant_slug) = ${tenantSlug} AND id = ${id};`;
+    } else {
+      return NextResponse.json({ success: false, error: "Unsupported delete kind" }, { status: 400 });
+    }
+
+    return NextResponse.json({ success: true });
+  } catch (err: any) {
+    return NextResponse.json({ success: false, error: err?.message || "Delete failed" }, { status: 500 });
   }
 }

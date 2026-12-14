@@ -40,3 +40,83 @@ export async function strategyFetch(
     cache: "no-store",
   });
 }
+
+export interface StrategyStaffMember {
+  id: string;
+  name: string;
+  email: string;
+  role: string;
+  department: string;
+}
+
+export interface StrategyDepartmentOption {
+  departmentCode: string;
+  departmentName: string;
+}
+
+export interface StrategyCrmCampaignOption {
+  id: string;
+  name: string;
+  status: string;
+  pipelineValue: number;
+}
+
+export function formatStrategyCurrency(amount: number, currency = "NGN"): string {
+  return new Intl.NumberFormat("en-NG", {
+    style: "currency",
+    currency: currency || "NGN",
+    maximumFractionDigits: 0,
+  }).format(Number(amount || 0));
+}
+
+export async function fetchStrategyDirectory(): Promise<{
+  staff: StrategyStaffMember[];
+  departments: StrategyDepartmentOption[];
+  campaigns: StrategyCrmCampaignOption[];
+}> {
+  const [usersRes, deptRes, campRes] = await Promise.allSettled([
+    strategyFetch("/api/erp/users"),
+    strategyFetch("/api/erp/department-access"),
+    strategyFetch("/api/erp/crm/campaigns"),
+  ]);
+
+  let staff: StrategyStaffMember[] = [];
+  if (usersRes.status === "fulfilled" && usersRes.value.ok) {
+    const j = await usersRes.value.json().catch(() => ({}));
+    if (Array.isArray(j.users)) {
+      staff = j.users.map((u: any) => ({
+        id: String(u.id || u.email || ""),
+        name: String(u.name || u.email || "Staff"),
+        email: String(u.email || ""),
+        role: String(u.role || "employee"),
+        department: String(u.department || ""),
+      }));
+    }
+  }
+
+  let departments: StrategyDepartmentOption[] = [];
+  if (deptRes.status === "fulfilled" && deptRes.value.ok) {
+    const j = await deptRes.value.json().catch(() => ({}));
+    if (Array.isArray(j.departments)) {
+      departments = j.departments.map((d: any) => ({
+        departmentCode: String(d.departmentCode || d.code || d.departmentName || ""),
+        departmentName: String(d.departmentName || d.name || d.departmentCode || ""),
+      }));
+    }
+  }
+
+  let campaigns: StrategyCrmCampaignOption[] = [];
+  if (campRes.status === "fulfilled" && campRes.value.ok) {
+    const j = await campRes.value.json().catch(() => ({}));
+    if (Array.isArray(j.campaigns)) {
+      campaigns = j.campaigns.map((c: any) => ({
+        id: String(c.id || ""),
+        name: String(c.name || "Campaign"),
+        status: String(c.status || "ACTIVE"),
+        pipelineValue: Number(c.pipelineValue || c.pipeline_value || 0),
+      }));
+    }
+  }
+
+  return { staff, departments, campaigns };
+}

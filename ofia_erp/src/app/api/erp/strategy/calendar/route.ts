@@ -176,3 +176,31 @@ export async function PATCH(request: Request) {
     );
   }
 }
+
+export async function DELETE(request: Request) {
+  const ctx = await resolveStrategyTenant(request);
+  if (!ctx.ok) return ctx.response;
+  const { tenantSlug, sql } = ctx;
+  const actor = await resolveStrategyActor(request, sql, tenantSlug);
+
+  try {
+    const url = new URL(request.url);
+    const id = url.searchParams.get("id") || "";
+    if (!id) return NextResponse.json({ success: false, error: "id is required" }, { status: 400 });
+
+    const existing = await sql`
+      SELECT * FROM strategy_milestones WHERE LOWER(tenant_slug) = ${tenantSlug} AND id = ${id} LIMIT 1;
+    `;
+    if (existing.length === 0) {
+      return NextResponse.json({ success: false, error: "Milestone not found" }, { status: 404 });
+    }
+    if (!isExecutive(actor) && !canManageDepartment(actor, existing[0].department_code)) {
+      return NextResponse.json({ success: false, error: "Forbidden" }, { status: 403 });
+    }
+
+    await sql`DELETE FROM strategy_milestones WHERE LOWER(tenant_slug) = ${tenantSlug} AND id = ${id};`;
+    return NextResponse.json({ success: true });
+  } catch (err: any) {
+    return NextResponse.json({ success: false, error: err?.message || "Failed to delete milestone" }, { status: 500 });
+  }
+}

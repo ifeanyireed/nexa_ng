@@ -19,7 +19,7 @@ export async function GET(request: Request) {
   try {
     const [missions, deliverables, checkpoints] = await Promise.all([
       sql`SELECT * FROM strategy_department_missions WHERE LOWER(tenant_slug) = ${tenantSlug} ORDER BY created_at DESC;`,
-      sql`SELECT department_code, status, weight FROM strategy_deliverables WHERE LOWER(tenant_slug) = ${tenantSlug} AND status <> 'cancelled';`,
+      sql`SELECT id, department_mission_id, department_code, title, status, weight, accountable_owner_id, accountable_owner_name, due_date, priority FROM strategy_deliverables WHERE LOWER(tenant_slug) = ${tenantSlug} AND status <> 'cancelled' ORDER BY due_date ASC;`,
       sql`SELECT department_code, AVG(final_execution_score) AS avg_score FROM strategy_monthly_checkpoints WHERE LOWER(tenant_slug) = ${tenantSlug} GROUP BY department_code;`,
     ]);
 
@@ -66,6 +66,7 @@ export async function GET(request: Request) {
       success: true,
       departmentMissions: missions,
       directory: Array.from(directoryMap.values()),
+      deliverables,
     });
   } catch (err: any) {
     return NextResponse.json(
@@ -158,6 +159,23 @@ export async function PATCH(request: Request) {
       await sql`
         UPDATE strategy_department_missions
         SET proposal_status = 'approved', approved_by = ${actor.id}, approved_at = NOW(), updated_at = NOW()
+        WHERE LOWER(tenant_slug) = ${tenantSlug} AND id = ${id};
+      `;
+    } else if (action === "update") {
+      const existing = await sql`
+        SELECT department_code FROM strategy_department_missions WHERE LOWER(tenant_slug) = ${tenantSlug} AND id = ${id} LIMIT 1;
+      `;
+      if (existing.length === 0) {
+        return NextResponse.json({ success: false, error: "Department mission not found." }, { status: 404 });
+      }
+      if (!isExecutive(actor) && !canManageDepartment(actor, existing[0].department_code)) {
+        return NextResponse.json({ success: false, error: "Forbidden for this department." }, { status: 403 });
+      }
+      await sql`
+        UPDATE strategy_department_missions
+        SET mission_statement = COALESCE(NULLIF(${String(body.missionStatement || "")}, ''), mission_statement),
+            quarterly_targets = COALESCE(${body.quarterlyTargets ? JSON.stringify(body.quarterlyTargets) : null}::jsonb, quarterly_targets),
+            updated_at = NOW()
         WHERE LOWER(tenant_slug) = ${tenantSlug} AND id = ${id};
       `;
     } else {

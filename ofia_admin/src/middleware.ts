@@ -17,6 +17,7 @@ export async function middleware(request: NextRequest) {
   // 2. Allow public auth, onboarding, live chat, and public ingestion API routes
   if (
     pathname === "/api/auth/login" ||
+    (process.env.NODE_ENV === "development" && pathname === "/api/auth/dev-quick-login") ||
     pathname === "/api/auth/forgot-password" ||
     pathname === "/api/auth/reset-password" ||
     pathname.startsWith("/api/onboarding") ||

@@ -1986,10 +1986,10 @@ export function ErpAdminShell({
                     <div className="flex items-center gap-2.5 min-w-0">
                       <div
                         onClick={() => setIsAvatarModalOpen(true)}
-                        className="relative group cursor-pointer shrink-0 rounded-full ring-2 ring-white/40"
+                        className="relative group cursor-pointer shrink-0 rounded-full"
                         title="Click to edit your avatar"
                       >
-                        <NexaAvatar size="sm" isOnline src={userAvatar} name={isMounted ? displayedUserName : "Staff"} />
+                        <NexaAvatar size="sm" isOnline src={userAvatar} name={isMounted ? displayedUserName : "Staff"} className="[&>div]:border-0" />
                         <div className="absolute inset-0 rounded-full bg-black/45 opacity-0 group-hover:opacity-100 transition-opacity flex items-center justify-center text-white backdrop-blur-[1px]">
                           <Camera className="w-3.5 h-3.5" />
                         </div>
@@ -2094,10 +2094,10 @@ export function ErpAdminShell({
                 <div className="relative z-10 flex flex-col items-center gap-2">
                   <div
                     onClick={() => setIsAvatarModalOpen(true)}
-                    className="relative group cursor-pointer shrink-0 rounded-full ring-2 ring-white/40"
+                    className="relative group cursor-pointer shrink-0 rounded-full"
                     title="Click to edit your avatar"
                   >
-                    <NexaAvatar size="sm" isOnline src={userAvatar} name={displayedUserName} />
+                    <NexaAvatar size="sm" isOnline src={userAvatar} name={displayedUserName} className="[&>div]:border-0" />
                     <div className="absolute inset-0 rounded-full bg-black/45 opacity-0 group-hover:opacity-100 transition-opacity flex items-center justify-center text-white backdrop-blur-[1px]">
                       <Camera className="w-3.5 h-3.5" />
                     </div>

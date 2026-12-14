@@ -27,6 +27,15 @@ import {
   IconBrandWindows,
 } from "@tabler/icons-react";
 
+const isDev = process.env.NODE_ENV === "development";
+
+const DEV_QUICK_LOGIN_PROFILES = [
+  { label: "Super Admin", subtitle: "Grace Jude", role: "SUPER_ADMIN" as const },
+  { label: "Security Admin", subtitle: "Ibrahim Musa", role: "SECURITY_ADMIN" as const },
+  { label: "Auditor (Viewer)", subtitle: "Chioma Okonkwo", role: "VIEWER" as const },
+  { label: "Support & Editorial", subtitle: "Support Lead", role: "EDITOR_SUPPORT" as const },
+];
+
 function LoginContent() {
   const router = useRouter();
   const searchParams = useSearchParams();
@@ -36,8 +45,30 @@ function LoginContent() {
   const [password, setPassword] = useState("");
   const [showPassword, setShowPassword] = useState(false);
   const [isLoading, setIsLoading] = useState(false);
+  const [quickLoginRole, setQuickLoginRole] = useState<string | null>(null);
   const [error, setError] = useState("");
   const [rememberMe, setRememberMe] = useState(true);
+
+  const completeLogin = (data: { user?: { role?: string }; token?: string }) => {
+    if (typeof window !== "undefined") {
+      sessionStorage.setItem("ofia_superadmin_user", JSON.stringify(data.user));
+      if (data.token) {
+        localStorage.setItem("nexa_auth_token", data.token);
+        localStorage.setItem("resultspro_admin_token", data.token);
+      }
+      let target = decodeURIComponent(returnUrl);
+      if (data.user?.role === "EDITOR_SUPPORT" && (target === "/" || !target)) {
+        target = "/support";
+      }
+      window.location.href = target;
+    } else {
+      let target = decodeURIComponent(returnUrl);
+      if (data.user?.role === "EDITOR_SUPPORT" && (target === "/" || !target)) {
+        target = "/support";
+      }
+      router.push(target);
+    }
+  };
 
   const handleLogin = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -62,29 +93,42 @@ function LoginContent() {
         throw new Error(data.error || "Authentication failed");
       }
 
-      // Store in memory / session storage for UI convenience
-      if (typeof window !== "undefined") {
-        sessionStorage.setItem("ofia_superadmin_user", JSON.stringify(data.user));
-        if (data.token) {
-          localStorage.setItem("nexa_auth_token", data.token);
-          localStorage.setItem("resultspro_admin_token", data.token);
-        }
-        let target = decodeURIComponent(returnUrl);
-        if (data.user?.role === "EDITOR_SUPPORT" && (target === "/" || !target)) {
-          target = "/support";
-        }
-        window.location.href = target;
-      } else {
-        let target = decodeURIComponent(returnUrl);
-        if (data.user?.role === "EDITOR_SUPPORT" && (target === "/" || !target)) {
-          target = "/support";
-        }
-        router.push(target);
-      }
+      completeLogin(data);
     } catch (err: any) {
       setError(err.message || "Invalid operator credentials");
     } finally {
       setIsLoading(false);
+    }
+  };
+
+  const handleDevQuickLogin = async (
+    role: "SUPER_ADMIN" | "SECURITY_ADMIN" | "VIEWER" | "EDITOR_SUPPORT"
+  ) => {
+    if (!isDev) return;
+
+    setIsLoading(true);
+    setQuickLoginRole(role);
+    setError("");
+
+    try {
+      const res = await fetch("/api/auth/dev-quick-login", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ role }),
+      });
+
+      const data = await res.json();
+
+      if (!res.ok) {
+        throw new Error(data.error || "Quick login failed");
+      }
+
+      completeLogin(data);
+    } catch (err: any) {
+      setError(err.message || "Quick login failed");
+    } finally {
+      setIsLoading(false);
+      setQuickLoginRole(null);
     }
   };
 
@@ -243,6 +287,46 @@ function LoginContent() {
                 Microsoft Entra
               </button>
             </div>
+
+            {isDev && (
+              <div className="pt-2 border-t border-[var(--nexa-border)] space-y-2.5">
+                <div className="flex items-center justify-between px-1">
+                  <span className="inline-flex items-center gap-1.5 text-[11px] font-semibold text-[var(--nexa-text-secondary)]">
+                    <Zap className="w-3.5 h-3.5 text-amber-500" />
+                    Dev Quick Login
+                  </span>
+                  <span className="text-[10px] font-mono font-semibold uppercase px-2 py-0.5 rounded-full bg-amber-500/10 text-amber-600 dark:text-amber-400 border border-amber-500/20">
+                    DEV ONLY
+                  </span>
+                </div>
+                <div className="grid grid-cols-2 gap-2">
+                  {DEV_QUICK_LOGIN_PROFILES.map((item) => {
+                    const isBusy = quickLoginRole === item.role;
+                    return (
+                      <button
+                        key={item.role}
+                        type="button"
+                        disabled={isLoading}
+                        onClick={() => handleDevQuickLogin(item.role)}
+                        className="px-3 py-2 rounded-2xl bg-[var(--nexa-bg-base)] border border-[var(--nexa-border)] hover:border-[#1A56DB] text-left transition-all cursor-pointer disabled:opacity-50 flex items-center justify-between gap-2"
+                      >
+                        <div className="min-w-0">
+                          <div className="text-xs font-semibold text-[var(--nexa-text-primary)] truncate">
+                            {item.label}
+                          </div>
+                          <div className="text-[10px] text-[var(--nexa-text-muted)] truncate">
+                            {item.subtitle}
+                          </div>
+                        </div>
+                        {isBusy && (
+                          <span className="inline-block w-3.5 h-3.5 border-2 border-[#1A56DB]/30 border-t-[#1A56DB] rounded-full animate-spin shrink-0" />
+                        )}
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+            )}
           </NexaCard>
         </div>
       </main>

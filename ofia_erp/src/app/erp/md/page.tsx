@@ -10,6 +10,7 @@ import { NexaButton } from "@/components/nexa/NexaButton";
 import { ErpStatGrid } from "@/components/erp/ErpStatCard";
 import { Building2, Award, TrendingUp, Users, ArrowRight, UserCheck, Sliders } from "lucide-react";
 import { useTenantProvisioning, isUserLineManager } from "@/lib/access-control";
+import Link from "next/link";
 
 export default function MDDashboard() {
   const router = useRouter();
@@ -21,6 +22,7 @@ export default function MDDashboard() {
 
   const hasHrModule = isModuleProvisioned("hr");
   const hasAccountingModule = isModuleProvisioned("accounting");
+  const hasStrategyModule = isModuleProvisioned("strategy");
   const isLineMgr = isUserLineManager(currentUser, users);
 
   useEffect(() => {
@@ -167,6 +169,22 @@ export default function MDDashboard() {
                 <p className="text-[10px] text-slate-400 font-semibold mt-1">Enterprise services synchronized</p>
               </div>
             </>
+          )}
+          {hasStrategyModule && (
+            <div className="col-span-full bg-indigo-50 border border-indigo-200 rounded-2xl p-4 flex flex-wrap items-center justify-between gap-3">
+              <div>
+                <p className="text-xs font-black uppercase text-indigo-700 tracking-wider">Strategy & Operations</p>
+                <p className="text-xs text-slate-600 mt-0.5">Review annual financial mission progress, strategic approvals, and GM intelligence.</p>
+              </div>
+              <div className="flex gap-2">
+                <Link href="/erp/md/strategy" className="px-3.5 py-2 bg-indigo-600 text-white text-xs font-bold rounded-xl no-underline">
+                  Executive Strategy View →
+                </Link>
+                <Link href="/erp/strategy" className="px-3.5 py-2 bg-white border border-indigo-200 text-indigo-700 text-xs font-bold rounded-xl no-underline">
+                  GM Command Center
+                </Link>
+              </div>
+            </div>
           )}
           <div className="bg-white rounded-2xl p-5 shadow-sm border border-gray-100 flex flex-col gap-1">
             <span className="text-[10px] font-bold text-slate-450 uppercase tracking-wide">Total Corporate Headcount</span>

@@ -90,6 +90,11 @@ export async function GET(
                 matrix[rKey].md = false;
               }
             }
+            if (key === "strategy") {
+              for (const rKey of Object.keys(matrix)) {
+                matrix[rKey].strategy = false;
+              }
+            }
           } else if (isEnabled === true) {
             if (!matrix.admin) matrix.admin = {};
             if (!matrix.tenant_provision) matrix.tenant_provision = {};
@@ -101,6 +106,12 @@ export async function GET(
               if (!matrix.md) matrix.md = {};
               matrix.hr.workforce = true;
               matrix.md.workforce = true;
+            }
+            if (key === "strategy") {
+              if (!matrix.general_manager) matrix.general_manager = {};
+              if (!matrix.md) matrix.md = {};
+              matrix.general_manager.strategy = true;
+              matrix.md.strategy = true;
             }
           }
         }

@@ -23,6 +23,7 @@ function getRoleHomeRoute(role?: string, assignedPages: string[] = []): string {
   // If specific pages are assigned, determine primary dashboard from assigned pages
   if (assignedPages && assignedPages.length > 0 && !assignedPages.includes("employee")) {
     if (assignedPages.includes("sales_closer")) return "/erp/ops/crm";
+    if (assignedPages.includes("strategy")) return "/erp/strategy";
     if (assignedPages.includes("crm")) return "/erp/admin/crm";
     if (assignedPages.includes("shop")) return "/erp/admin/shop";
     if (assignedPages.includes("dispatch") || assignedPages.includes("dispatch_ops") || assignedPages.includes("dispatcher")) return "/erp/admin/dispatch";
@@ -40,6 +41,8 @@ function getRoleHomeRoute(role?: string, assignedPages: string[] = []): string {
       return "/erp/admin";
     case "md":
       return "/erp/md";
+    case "general_manager":
+      return "/erp/strategy";
     case "manager":
       return "/erp/manager";
     case "hr":
@@ -151,6 +154,9 @@ function isRouteAllowedByAssignedPages(assignedPages: string[], pathname: string
       pathname.startsWith("/md")
     )) return true;
 
+    // Strategy & Operations
+    if (p === "strategy" && pathname.startsWith("/erp/strategy")) return true;
+
     // Employee Portal
     if (p === "employee" && (
       pathname.startsWith("/erp/employee") ||
@@ -188,12 +194,25 @@ function isRouteAllowedForRole(role: string, pathname: string, assignedPages: st
   if (normalized === "md") {
     return (
       pathname.startsWith("/erp/md") ||
+      pathname.startsWith("/erp/strategy") ||
       pathname.startsWith("/erp/employee") ||
       pathname.startsWith("/erp/manager") ||
       pathname.startsWith("/erp/accountant") ||
       pathname.startsWith("/erp/hr") ||
       pathname.startsWith("/erp/admin/crm") ||
       pathname.startsWith("/erp/admin/shop")
+    );
+  }
+
+  if (normalized === "general_manager") {
+    return (
+      pathname.startsWith("/erp/strategy") ||
+      pathname.startsWith("/erp/employee") ||
+      pathname.startsWith("/erp/manager") ||
+      pathname.startsWith("/erp/md") ||
+      pathname.startsWith("/erp/hr") ||
+      pathname.startsWith("/erp/accountant") ||
+      pathname.startsWith("/erp/admin/crm")
     );
   }
 

@@ -70,10 +70,16 @@ export const Footer = () => {
               The unified multi-tenant business operating system for African trade. Run industry storefronts, enterprise ERP, white-label mobility, multi-carrier dispatch, and an autonomous AI swarm from a single login.
             </p>
 
-            <div className="flex items-center gap-3 mb-6">
+            <div className="flex flex-wrap items-center gap-3 mb-6">
               <NexaBadge variant="verified" size="sm">
                 Verified Commercial Infrastructure
               </NexaBadge>
+              <a
+                href="tel:+2348067028859"
+                className="text-xs font-bold text-nexa-text-secondary hover:text-nexa-brand transition-colors"
+              >
+                +2348067028859
+              </a>
             </div>
 
             <div className="flex gap-3">

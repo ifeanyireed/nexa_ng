@@ -361,7 +361,7 @@ function UserManagementContent() {
 
       const mapped: ERPStaffUser[] = rawList.map((u: any, idx: number) => {
         const rawRole = (u.role || u.Role || "employee").toLowerCase();
-        const validRole = (["admin", "md", "hr", "manager", "accountant", "accounts_payable", "accounts_receivable", "marketer", "sales_closer", "employee", "cashier", "inventory_officer", "dispatcher"].includes(rawRole)
+        const validRole = (["admin", "md", "general_manager", "hr", "manager", "accountant", "accounts_payable", "accounts_receivable", "marketer", "sales_closer", "employee", "cashier", "inventory_officer", "dispatcher"].includes(rawRole)
           ? rawRole
           : (u.designation?.toLowerCase().includes("sales closer") ? "sales_closer" : "employee")) as RoleKey;
 
@@ -903,6 +903,7 @@ function UserManagementContent() {
                 <option value="ALL">All Roles</option>
                 <option value="admin">Admin</option>
                 <option value="md">MD (Executive)</option>
+                <option value="general_manager">General Manager (Strategy & Operations)</option>
                 <option value="hr">HR</option>
                 <option value="manager">Manager</option>
                 <option value="accountant">Chief Accountant</option>
@@ -1177,6 +1178,7 @@ function UserManagementContent() {
                     <option value="inventory_officer">Inventory Officer</option>
                     <option value="dispatcher">Dispatcher</option>
                     <option value="md">Managing Director (MD)</option>
+                    <option value="general_manager">General Manager (Strategy & Operations)</option>
                     <option value="admin">Administrator</option>
                   </select>
                 </div>

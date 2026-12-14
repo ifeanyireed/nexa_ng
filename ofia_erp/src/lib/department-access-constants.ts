@@ -256,6 +256,27 @@ export const ERP_PAGE_CATALOG: ErpPageDef[] = [
     ],
   },
   {
+    key: "strategy",
+    label: "Strategy & Operations",
+    category: "Enterprise Suite",
+    description: "General Manager operational command module: annual missions, departmental execution, monthly checkpoints, field agents, and management intelligence.",
+    href: "/erp/strategy",
+    iconName: "Target",
+    badge: "GM",
+    tabs: [
+      { id: "overview", label: "Mission Control", path: "/erp/strategy" },
+      { id: "inbox", label: "My Operations Inbox", path: "/erp/strategy/inbox" },
+      { id: "roadmap", label: "Strategic Roadmap", path: "/erp/strategy/roadmap" },
+      { id: "calendar", label: "Mission Calendar", path: "/erp/strategy/calendar" },
+      { id: "departments", label: "Department Missions", path: "/erp/strategy/departments" },
+      { id: "deliverables", label: "Deliverables & Assignments", path: "/erp/strategy/deliverables" },
+      { id: "checkpoints", label: "Monthly Checkpoints", path: "/erp/strategy/checkpoints" },
+      { id: "field-ops", label: "Field Operations", path: "/erp/strategy/field-ops" },
+      { id: "intelligence", label: "Management Intelligence", path: "/erp/strategy/intelligence" },
+      { id: "admin", label: "Administration", path: "/erp/strategy/admin" },
+    ],
+  },
+  {
     key: "users",
     label: "User & Staff Governance",
     category: "Enterprise Suite",
@@ -339,7 +360,7 @@ export const DEFAULT_DEPARTMENT_ACCESS: DepartmentAccessItem[] = [
     departmentName: "Systems & IT / ERP",
     accessiblePages: [
       "overview", "ai", "marketplace", "shop", "mobility",
-      "dispatch", "crm", "accounting", "hr", "workforce", "users",
+      "dispatch", "crm", "accounting", "hr", "workforce", "strategy", "users",
       "employee", "manager", "md"
     ],
     accessibleTabs: {},
@@ -374,7 +395,7 @@ export const DEFAULT_DEPARTMENT_ACCESS: DepartmentAccessItem[] = [
   {
     departmentCode: "DEPT-EXE",
     departmentName: "Executive Directorate",
-    accessiblePages: ["overview", "md", "accounting", "hr", "workforce", "mobility", "crm", "shop", "manager", "employee"],
+    accessiblePages: ["overview", "md", "strategy", "accounting", "hr", "workforce", "mobility", "crm", "shop", "manager", "employee"],
     accessibleTabs: {
       overview: ["dashboard"],
       md: ["cockpit", "department"],

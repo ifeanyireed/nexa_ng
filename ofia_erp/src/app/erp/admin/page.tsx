@@ -386,6 +386,7 @@ export default function AdminCommandCenterPage() {
       if (currentRole && currentRole !== "admin" && !isOverviewAssigned) {
         if (currentRole === "employee") router.replace("/erp/employee");
         else if (currentRole === "md") router.replace("/erp/md");
+        else if (currentRole === "general_manager") router.replace("/erp/strategy");
         else if (currentRole === "hr") router.replace("/erp/hr");
         else if (currentRole === "accountant") router.replace("/erp/accountant");
         else if (currentRole === "manager") router.replace("/erp/manager");

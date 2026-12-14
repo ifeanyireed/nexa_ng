@@ -31,6 +31,7 @@ function getPageKeyFromPath(path: string): string | null {
   if (path.startsWith("/erp/accountant") || path.startsWith("/accountant")) return "accounting";
   if (path.startsWith("/erp/hr") || path.startsWith("/hr")) return "hr";
   if (path.startsWith("/erp/ops/crm") || path.startsWith("/erp/ops/calls") || path.startsWith("/ops/calls") || path.startsWith("/ops/crm")) return "sales_closer";
+  if (path.startsWith("/erp/strategy")) return "strategy";
   if (path.startsWith("/erp/admin/crm") || path.startsWith("/erp/marketer")) return "crm";
   if (path.startsWith("/erp/admin/shop")) return "shop";
   if (path.startsWith("/erp/admin/mobility")) return "mobility";
@@ -188,6 +189,7 @@ export function RoleGuard({
     let home = "/erp/employee";
     if (role === "admin") home = "/erp/admin";
     else if (role === "md") home = "/erp/md";
+    else if (role === "general_manager") home = "/erp/strategy";
     else if (role === "hr") home = "/erp/hr";
     else if (role === "accountant") home = "/erp/accountant";
     else if (role === "accounts_payable") home = "/erp/accountant/expense/ap-payments";
@@ -203,6 +205,8 @@ export function RoleGuard({
     if (assignedPages.length > 0 && !assignedPages.includes("employee")) {
       if (assignedPages.includes("sales_closer")) {
         home = "/erp/ops/crm";
+      } else if (assignedPages.includes("strategy")) {
+        home = "/erp/strategy";
       } else if (assignedPages.includes("crm")) {
         home = "/erp/admin/crm";
       } else if (assignedPages.includes("dispatcher") || assignedPages.includes("dispatch") || assignedPages.includes("dispatch_ops")) {
@@ -247,6 +251,18 @@ export function RoleGuard({
           const tenantSlug = extractSubdomainOrParam() || localStorage.getItem("nexa_tenant_slug") || "";
           const isCrmProvisioned = isModuleEnabledForRole(tenantSlug, "admin", "crm");
           if (!isCrmProvisioned) {
+            setIsAuthorized(false);
+            const fallback = assignedPages.includes("employee") ? "/erp/employee" : (role === "admin" ? "/erp/admin" : "/login");
+            if (pathname !== fallback) {
+              router.replace(fallback);
+            }
+            return;
+          }
+        }
+        if (pathname.startsWith("/erp/strategy") || requiredModule === "strategy") {
+          const tenantSlug = extractSubdomainOrParam() || localStorage.getItem("nexa_tenant_slug") || "";
+          const isStrategyProvisioned = isModuleEnabledForRole(tenantSlug, "admin", "strategy");
+          if (!isStrategyProvisioned) {
             setIsAuthorized(false);
             const fallback = assignedPages.includes("employee") ? "/erp/employee" : (role === "admin" ? "/erp/admin" : "/login");
             if (pathname !== fallback) {
@@ -377,6 +393,8 @@ export function RoleGuard({
         pathname.startsWith("/ops/crm")
       ) {
         effectiveAllowedRoles = ["admin", "md", "sales_closer"];
+      } else if (pathname.startsWith("/erp/strategy")) {
+        effectiveAllowedRoles = ["admin", "md", "general_manager"];
       } else if (pathname.startsWith("/erp/md")) {
         effectiveAllowedRoles = ["admin", "md"];
       } else if (pathname.startsWith("/erp/hr")) {
@@ -386,11 +404,12 @@ export function RoleGuard({
       } else if (pathname.startsWith("/erp/accountant")) {
         effectiveAllowedRoles = ["admin", "md", "accountant", "accounts_payable", "accounts_receivable"];
       } else if (pathname.startsWith("/erp/manager")) {
-        effectiveAllowedRoles = ["admin", "md", "hr", "accountant", "marketer", "sales_closer", "manager"];
+        effectiveAllowedRoles = ["admin", "md", "general_manager", "hr", "accountant", "marketer", "sales_closer", "manager"];
       } else if (pathname.startsWith("/erp/employee")) {
         effectiveAllowedRoles = [
           "admin",
           "md",
+          "general_manager",
           "hr",
           "accountant",
           "accounts_payable",

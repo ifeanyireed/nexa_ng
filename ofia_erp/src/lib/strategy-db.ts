@@ -1,0 +1,747 @@
+import { NextResponse } from "next/server";
+import { neon } from "@neondatabase/serverless";
+import { getTenantSql } from "@/lib/tenant-db-resolver";
+import { getValidatedTenantSlug } from "@/lib/crm-tenant";
+
+const initializedStrategyTenants = new Set<string>();
+
+export interface StrategyActor {
+  id: string;
+  name: string;
+  email: string;
+  role: string;
+  department: string;
+  assignedPages: string[];
+}
+
+export function isMDOrAdmin(actor: StrategyActor): boolean {
+  const r = actor.role.toLowerCase().trim();
+  return r === "md" || r === "admin";
+}
+
+export function isGM(actor: StrategyActor): boolean {
+  const r = actor.role.toLowerCase().trim();
+  return r === "general_manager" || r === "gm";
+}
+
+export function isExecutive(actor: StrategyActor): boolean {
+  return isMDOrAdmin(actor) || isGM(actor);
+}
+
+export function canManageDepartment(actor: StrategyActor, departmentCode: string): boolean {
+  if (isExecutive(actor)) return true;
+  const r = actor.role.toLowerCase().trim();
+  if (r !== "manager") return false;
+  const actorDept = (actor.department || "").toLowerCase().trim();
+  const targetDept = (departmentCode || "").toLowerCase().trim();
+  if (!actorDept || !targetDept) return false;
+  return actorDept === targetDept || actorDept.includes(targetDept) || targetDept.includes(actorDept);
+}
+
+function parseAssignedPages(val: any): string[] {
+  if (!val) return [];
+  if (Array.isArray(val)) return val.map((x) => String(x || "").toLowerCase().trim()).filter(Boolean);
+  if (typeof val === "string") {
+    try {
+      const parsed = JSON.parse(val);
+      if (Array.isArray(parsed)) return parsed.map((x) => String(x || "").toLowerCase().trim()).filter(Boolean);
+    } catch {
+      return val.split(",").map((x) => x.toLowerCase().trim()).filter(Boolean);
+    }
+  }
+  return [];
+}
+
+export async function resolveStrategyTenant(
+  request: Request,
+  body?: any
+): Promise<
+  | { ok: true; tenantSlug: string; sql: any }
+  | { ok: false; response: NextResponse }
+> {
+  const url = new URL(request.url);
+  const rawTenant =
+    request.headers.get("x-tenant-slug") ||
+    url.searchParams.get("tenant") ||
+    url.searchParams.get("slug") ||
+    body?.tenantSlug ||
+    body?.tenant_slug ||
+    getValidatedTenantSlug(request, body);
+
+  if (!rawTenant || rawTenant.toLowerCase().trim() === "default") {
+    return {
+      ok: false,
+      response: NextResponse.json(
+        {
+          success: false,
+          error: "tenant parameter is required for multi-tenant isolation",
+        },
+        { status: 400 }
+      ),
+    };
+  }
+
+  const tenantSlug = rawTenant.toLowerCase().trim();
+
+  // Master provisioning gate: check platform_tenants.erp_modules.strategy
+  const masterUrl = process.env.DATABASE_URL || process.env.POSTGRES_URL || "";
+  if (masterUrl) {
+    try {
+      const masterSql = neon(masterUrl);
+      const rows = await masterSql`
+        SELECT erp_modules
+        FROM platform_tenants
+        WHERE LOWER(slug) = ${tenantSlug}
+        LIMIT 1;
+      `;
+      if (rows.length > 0 && rows[0].erp_modules && rows[0].erp_modules.strategy === false) {
+        return {
+          ok: false,
+          response: NextResponse.json(
+            {
+              success: false,
+              error: "Strategy & Operations module is not provisioned for this tenant.",
+            },
+            { status: 403 }
+          ),
+        };
+      }
+    } catch {
+      // Master check non-fatal if registry table not reachable in local test
+    }
+  }
+
+  const sql = await getTenantSql(tenantSlug);
+  await ensureStrategyTables(sql, tenantSlug);
+  return { ok: true, tenantSlug, sql };
+}
+
+export async function resolveStrategyActor(
+  request: Request,
+  sql: any,
+  tenantSlug: string,
+  body?: any
+): Promise<StrategyActor> {
+  const headerId = request.headers.get("x-actor-id") || body?.actorId || "";
+  const headerEmail = (request.headers.get("x-actor-email") || body?.actorEmail || "").toLowerCase().trim();
+  const headerName = request.headers.get("x-actor-name") || body?.actorName || "";
+  const headerRole = (request.headers.get("x-actor-role") || body?.actorRole || "employee").toLowerCase().trim();
+  const headerDept = request.headers.get("x-actor-department") || body?.actorDepartment || "";
+
+  // Verify against tenant users table when possible
+  if (headerId || headerEmail) {
+    try {
+      const rows = headerEmail
+        ? await sql`SELECT id, name, email, role, department, "assignedPages" FROM users WHERE LOWER(tenant_slug) = ${tenantSlug} AND LOWER(email) = ${headerEmail} LIMIT 1;`
+        : await sql`SELECT id, name, email, role, department, "assignedPages" FROM users WHERE LOWER(tenant_slug) = ${tenantSlug} AND id = ${headerId} LIMIT 1;`;
+      if (rows && rows.length > 0) {
+        const u = rows[0];
+        return {
+          id: String(u.id),
+          name: String(u.name || headerName || "Staff"),
+          email: String(u.email || headerEmail),
+          role: String(u.role || headerRole).toLowerCase().trim(),
+          department: String(u.department || headerDept),
+          assignedPages: parseAssignedPages(u.assignedPages),
+        };
+      }
+    } catch {
+      // users table may reside in service_erp/users; fall through to header-verified context
+    }
+  }
+
+  return {
+    id: String(headerId || "system"),
+    name: String(headerName || "Staff"),
+    email: headerEmail,
+    role: headerRole || "employee",
+    department: String(headerDept || ""),
+    assignedPages: [],
+  };
+}
+
+export async function ensureStrategyTables(sql: any, tenantSlug: string) {
+  const key = tenantSlug.toLowerCase().trim();
+  if (initializedStrategyTenants.has(key)) return;
+
+  await sql`
+    CREATE TABLE IF NOT EXISTS strategy_annual_missions (
+      id VARCHAR(191) PRIMARY KEY,
+      tenant_slug VARCHAR(191) NOT NULL,
+      tenant_id VARCHAR(191) DEFAULT '',
+      fiscal_year INT NOT NULL,
+      title VARCHAR(255) NOT NULL,
+      description TEXT DEFAULT '',
+      currency VARCHAR(16) NOT NULL DEFAULT 'NGN',
+      financial_target NUMERIC(18, 2) NOT NULL DEFAULT 0,
+      computed_progress_pct NUMERIC(5, 2) NOT NULL DEFAULT 0,
+      executive_sponsor_id VARCHAR(191) DEFAULT '',
+      executive_sponsor_name VARCHAR(255) DEFAULT '',
+      coordinated_by_gm_id VARCHAR(191) DEFAULT '',
+      approved_by_md_id VARCHAR(191) DEFAULT '',
+      approved_at TIMESTAMPTZ DEFAULT NULL,
+      status VARCHAR(32) NOT NULL DEFAULT 'draft',
+      created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+      updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+      UNIQUE(tenant_slug, fiscal_year, title)
+    );
+    CREATE INDEX IF NOT EXISTS idx_strategy_missions_tenant_status ON strategy_annual_missions(LOWER(tenant_slug), status);
+    CREATE INDEX IF NOT EXISTS idx_strategy_missions_tenant_created ON strategy_annual_missions(LOWER(tenant_slug), created_at DESC);
+
+    CREATE TABLE IF NOT EXISTS strategy_business_lines (
+      id VARCHAR(191) PRIMARY KEY,
+      tenant_slug VARCHAR(191) NOT NULL,
+      tenant_id VARCHAR(191) DEFAULT '',
+      mission_id VARCHAR(191) NOT NULL,
+      code VARCHAR(64) NOT NULL,
+      name VARCHAR(255) NOT NULL,
+      annual_target NUMERIC(18, 2) NOT NULL DEFAULT 0,
+      owner_id VARCHAR(191) DEFAULT '',
+      owner_name VARCHAR(255) DEFAULT '',
+      accounting_dimension_tag VARCHAR(191) DEFAULT '',
+      status VARCHAR(32) NOT NULL DEFAULT 'active',
+      created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+      updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+    );
+    CREATE INDEX IF NOT EXISTS idx_strategy_bl_tenant_mission ON strategy_business_lines(LOWER(tenant_slug), mission_id);
+
+    CREATE TABLE IF NOT EXISTS strategy_objectives (
+      id VARCHAR(191) PRIMARY KEY,
+      tenant_slug VARCHAR(191) NOT NULL,
+      tenant_id VARCHAR(191) DEFAULT '',
+      mission_id VARCHAR(191) NOT NULL,
+      business_line_id VARCHAR(191) DEFAULT '',
+      quarter INT DEFAULT NULL,
+      objective_type VARCHAR(32) NOT NULL DEFAULT 'financial',
+      title VARCHAR(255) NOT NULL,
+      success_indicators JSONB NOT NULL DEFAULT '[]'::jsonb,
+      target_value NUMERIC(18, 2) NOT NULL DEFAULT 0,
+      unit VARCHAR(64) DEFAULT '',
+      weight NUMERIC(5, 2) NOT NULL DEFAULT 0,
+      sponsor_id VARCHAR(191) DEFAULT '',
+      status VARCHAR(32) NOT NULL DEFAULT 'active',
+      created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+      updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+    );
+    CREATE INDEX IF NOT EXISTS idx_strategy_obj_tenant_mission ON strategy_objectives(LOWER(tenant_slug), mission_id);
+
+    CREATE TABLE IF NOT EXISTS strategy_monthly_targets (
+      id VARCHAR(191) PRIMARY KEY,
+      tenant_slug VARCHAR(191) NOT NULL,
+      tenant_id VARCHAR(191) DEFAULT '',
+      mission_id VARCHAR(191) NOT NULL,
+      business_line_id VARCHAR(191) DEFAULT '',
+      objective_id VARCHAR(191) DEFAULT '',
+      fiscal_year INT NOT NULL,
+      quarter INT NOT NULL,
+      month INT NOT NULL,
+      revenue_target NUMERIC(18, 2) NOT NULL DEFAULT 0,
+      operational_target_label VARCHAR(255) DEFAULT '',
+      operational_target_value NUMERIC(18, 2) NOT NULL DEFAULT 0,
+      created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+      updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+    );
+    CREATE INDEX IF NOT EXISTS idx_strategy_mt_tenant_year ON strategy_monthly_targets(LOWER(tenant_slug), fiscal_year, month);
+
+    CREATE TABLE IF NOT EXISTS strategy_milestones (
+      id VARCHAR(191) PRIMARY KEY,
+      tenant_slug VARCHAR(191) NOT NULL,
+      tenant_id VARCHAR(191) DEFAULT '',
+      mission_id VARCHAR(191) DEFAULT '',
+      business_line_id VARCHAR(191) DEFAULT '',
+      department_code VARCHAR(64) DEFAULT '',
+      category VARCHAR(64) NOT NULL DEFAULT 'quarterly_milestone',
+      title VARCHAR(255) NOT NULL,
+      description TEXT DEFAULT '',
+      start_date DATE NOT NULL,
+      due_date DATE NOT NULL,
+      predecessor_milestone_id VARCHAR(191) DEFAULT '',
+      owner_id VARCHAR(191) DEFAULT '',
+      status VARCHAR(32) NOT NULL DEFAULT 'planned',
+      created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+      updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+    );
+    CREATE INDEX IF NOT EXISTS idx_strategy_ms_tenant_due ON strategy_milestones(LOWER(tenant_slug), due_date);
+
+    CREATE TABLE IF NOT EXISTS strategy_department_missions (
+      id VARCHAR(191) PRIMARY KEY,
+      tenant_slug VARCHAR(191) NOT NULL,
+      tenant_id VARCHAR(191) DEFAULT '',
+      mission_id VARCHAR(191) DEFAULT '',
+      business_line_id VARCHAR(191) DEFAULT '',
+      objective_id VARCHAR(191) DEFAULT '',
+      milestone_id VARCHAR(191) DEFAULT '',
+      department_code VARCHAR(64) NOT NULL,
+      department_name VARCHAR(255) NOT NULL,
+      mission_statement TEXT NOT NULL,
+      department_head_id VARCHAR(191) NOT NULL,
+      department_head_name VARCHAR(255) DEFAULT '',
+      proposal_status VARCHAR(32) NOT NULL DEFAULT 'draft',
+      gm_reviewed_by VARCHAR(191) DEFAULT '',
+      gm_reviewed_at TIMESTAMPTZ DEFAULT NULL,
+      gm_review_notes TEXT DEFAULT '',
+      approved_by VARCHAR(191) DEFAULT '',
+      approved_at TIMESTAMPTZ DEFAULT NULL,
+      quarterly_targets JSONB NOT NULL DEFAULT '{}'::jsonb,
+      created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+      updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+    );
+    CREATE INDEX IF NOT EXISTS idx_strategy_dm_tenant_dept ON strategy_department_missions(LOWER(tenant_slug), department_code);
+
+    CREATE TABLE IF NOT EXISTS strategy_deliverables (
+      id VARCHAR(191) PRIMARY KEY,
+      tenant_slug VARCHAR(191) NOT NULL,
+      tenant_id VARCHAR(191) DEFAULT '',
+      department_mission_id VARCHAR(191) NOT NULL,
+      department_code VARCHAR(64) NOT NULL,
+      milestone_id VARCHAR(191) DEFAULT '',
+      crm_campaign_id VARCHAR(191) DEFAULT '',
+      title VARCHAR(255) NOT NULL,
+      description TEXT DEFAULT '',
+      expected_outputs TEXT DEFAULT '',
+      acceptance_criteria TEXT DEFAULT '',
+      deliverable_type VARCHAR(32) NOT NULL DEFAULT 'quantitative',
+      planned_target_value NUMERIC(18, 2) NOT NULL DEFAULT 0,
+      planned_target_unit VARCHAR(64) DEFAULT '',
+      submitted_result_value NUMERIC(18, 2) DEFAULT NULL,
+      submitted_result_notes TEXT DEFAULT '',
+      approved_result_value NUMERIC(18, 2) DEFAULT NULL,
+      quality_rating NUMERIC(4, 2) DEFAULT NULL,
+      weight NUMERIC(5, 2) NOT NULL DEFAULT 10,
+      accountable_owner_id VARCHAR(191) NOT NULL,
+      accountable_owner_name VARCHAR(255) DEFAULT '',
+      reviewer_id VARCHAR(191) NOT NULL DEFAULT '',
+      created_by_id VARCHAR(191) NOT NULL DEFAULT '',
+      priority VARCHAR(16) NOT NULL DEFAULT 'medium',
+      status VARCHAR(32) NOT NULL DEFAULT 'not_started',
+      blocker_reason TEXT DEFAULT '',
+      escalated_to_gm BOOLEAN NOT NULL DEFAULT FALSE,
+      escalation_notes TEXT DEFAULT '',
+      is_approved_exception BOOLEAN NOT NULL DEFAULT FALSE,
+      exception_reason TEXT DEFAULT '',
+      leave_excluded BOOLEAN NOT NULL DEFAULT FALSE,
+      start_date DATE DEFAULT NULL,
+      due_date DATE NOT NULL,
+      submitted_at TIMESTAMPTZ DEFAULT NULL,
+      approved_at TIMESTAMPTZ DEFAULT NULL,
+      approved_by VARCHAR(191) DEFAULT '',
+      created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+      updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+    );
+    CREATE INDEX IF NOT EXISTS idx_strategy_deliv_tenant_status ON strategy_deliverables(LOWER(tenant_slug), status);
+    CREATE INDEX IF NOT EXISTS idx_strategy_deliv_tenant_owner ON strategy_deliverables(LOWER(tenant_slug), accountable_owner_id);
+    CREATE INDEX IF NOT EXISTS idx_strategy_deliv_tenant_dept ON strategy_deliverables(LOWER(tenant_slug), department_code);
+
+    CREATE TABLE IF NOT EXISTS strategy_deliverable_dependencies (
+      id VARCHAR(191) PRIMARY KEY,
+      tenant_slug VARCHAR(191) NOT NULL,
+      tenant_id VARCHAR(191) DEFAULT '',
+      deliverable_id VARCHAR(191) NOT NULL,
+      depends_on_deliverable_id VARCHAR(191) NOT NULL,
+      created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+      UNIQUE(tenant_slug, deliverable_id, depends_on_deliverable_id)
+    );
+
+    CREATE TABLE IF NOT EXISTS strategy_deliverable_contributors (
+      id VARCHAR(191) PRIMARY KEY,
+      tenant_slug VARCHAR(191) NOT NULL,
+      tenant_id VARCHAR(191) DEFAULT '',
+      deliverable_id VARCHAR(191) NOT NULL,
+      user_id VARCHAR(191) NOT NULL,
+      user_name VARCHAR(255) DEFAULT '',
+      contribution_role VARCHAR(128) DEFAULT 'Contributor',
+      created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+      UNIQUE(tenant_slug, deliverable_id, user_id)
+    );
+
+    CREATE TABLE IF NOT EXISTS strategy_deliverable_evidence (
+      id VARCHAR(191) PRIMARY KEY,
+      tenant_slug VARCHAR(191) NOT NULL,
+      tenant_id VARCHAR(191) DEFAULT '',
+      deliverable_id VARCHAR(191) NOT NULL,
+      uploaded_by_id VARCHAR(191) NOT NULL,
+      file_url TEXT DEFAULT '',
+      link_url TEXT DEFAULT '',
+      crm_record_ref VARCHAR(191) DEFAULT '',
+      accounting_record_ref VARCHAR(191) DEFAULT '',
+      file_name VARCHAR(255) DEFAULT '',
+      evidence_type VARCHAR(64) DEFAULT 'file',
+      notes TEXT DEFAULT '',
+      created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+    );
+
+    CREATE TABLE IF NOT EXISTS strategy_deliverable_comments (
+      id VARCHAR(191) PRIMARY KEY,
+      tenant_slug VARCHAR(191) NOT NULL,
+      tenant_id VARCHAR(191) DEFAULT '',
+      deliverable_id VARCHAR(191) NOT NULL,
+      author_id VARCHAR(191) NOT NULL,
+      author_name VARCHAR(255) DEFAULT '',
+      event_type VARCHAR(64) NOT NULL DEFAULT 'comment',
+      body TEXT NOT NULL,
+      created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+    );
+
+    CREATE TABLE IF NOT EXISTS strategy_monthly_checkpoints (
+      id VARCHAR(191) PRIMARY KEY,
+      tenant_slug VARCHAR(191) NOT NULL,
+      tenant_id VARCHAR(191) DEFAULT '',
+      employee_id VARCHAR(191) NOT NULL,
+      employee_name VARCHAR(255) DEFAULT '',
+      department_code VARCHAR(64) NOT NULL,
+      period_year INT NOT NULL,
+      period_month INT NOT NULL,
+      assigned_count INT NOT NULL DEFAULT 0,
+      approved_count INT NOT NULL DEFAULT 0,
+      incomplete_count INT NOT NULL DEFAULT 0,
+      approved_leave_days INT NOT NULL DEFAULT 0,
+      deliverables_points NUMERIC(5, 2) NOT NULL DEFAULT 0,
+      quality_points NUMERIC(5, 2) NOT NULL DEFAULT 0,
+      timeliness_points NUMERIC(5, 2) NOT NULL DEFAULT 0,
+      reporting_points NUMERIC(5, 2) NOT NULL DEFAULT 0,
+      collaboration_points NUMERIC(5, 2) NOT NULL DEFAULT 0,
+      final_execution_score NUMERIC(5, 2) NOT NULL DEFAULT 0,
+      scoring_policy_id VARCHAR(191) DEFAULT '',
+      exceptions_summary TEXT DEFAULT '',
+      manager_notes TEXT DEFAULT '',
+      dispute_status VARCHAR(32) NOT NULL DEFAULT 'none',
+      dispute_reason TEXT DEFAULT '',
+      dispute_resolution TEXT DEFAULT '',
+      status VARCHAR(32) NOT NULL DEFAULT 'draft',
+      approved_by_dept_head VARCHAR(191) DEFAULT '',
+      gm_reviewed_by VARCHAR(191) DEFAULT '',
+      locked_by VARCHAR(191) DEFAULT '',
+      locked_at TIMESTAMPTZ DEFAULT NULL,
+      hr_appraisal_cycle_id VARCHAR(191) DEFAULT '',
+      created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+      updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+      UNIQUE(tenant_slug, employee_id, period_year, period_month)
+    );
+    CREATE INDEX IF NOT EXISTS idx_strategy_chk_tenant_period ON strategy_monthly_checkpoints(LOWER(tenant_slug), period_year, period_month);
+
+    CREATE TABLE IF NOT EXISTS strategy_checkpoint_items (
+      id VARCHAR(191) PRIMARY KEY,
+      tenant_slug VARCHAR(191) NOT NULL,
+      tenant_id VARCHAR(191) DEFAULT '',
+      checkpoint_id VARCHAR(191) NOT NULL,
+      deliverable_id VARCHAR(191) NOT NULL,
+      deliverable_title VARCHAR(255) DEFAULT '',
+      weight_at_checkpoint NUMERIC(5, 2) NOT NULL DEFAULT 0,
+      status_at_checkpoint VARCHAR(32) NOT NULL DEFAULT '',
+      on_time BOOLEAN NOT NULL DEFAULT TRUE,
+      quality_score NUMERIC(5, 2) NOT NULL DEFAULT 0,
+      exception_approved BOOLEAN NOT NULL DEFAULT FALSE,
+      leave_excluded BOOLEAN NOT NULL DEFAULT FALSE,
+      evidence_urls JSONB NOT NULL DEFAULT '[]'::jsonb,
+      created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+    );
+
+    CREATE TABLE IF NOT EXISTS strategy_payment_eligibility (
+      id VARCHAR(191) PRIMARY KEY,
+      tenant_slug VARCHAR(191) NOT NULL,
+      tenant_id VARCHAR(191) DEFAULT '',
+      checkpoint_id VARCHAR(191) NOT NULL,
+      employee_id VARCHAR(191) NOT NULL,
+      employee_name VARCHAR(255) DEFAULT '',
+      period_year INT NOT NULL,
+      period_month INT NOT NULL,
+      execution_score NUMERIC(5, 2) NOT NULL DEFAULT 0,
+      assessment_band VARCHAR(64) NOT NULL DEFAULT 'Pending',
+      eligibility_pct NUMERIC(5, 2) NOT NULL DEFAULT 0,
+      eligibility_status VARCHAR(32) NOT NULL DEFAULT 'pending',
+      payroll_run_ref VARCHAR(191) DEFAULT '',
+      authorized_by VARCHAR(191) DEFAULT '',
+      authorized_at TIMESTAMPTZ DEFAULT NULL,
+      created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+      updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+      UNIQUE(tenant_slug, checkpoint_id)
+    );
+
+    CREATE TABLE IF NOT EXISTS strategy_territories (
+      id VARCHAR(191) PRIMARY KEY,
+      tenant_slug VARCHAR(191) NOT NULL,
+      tenant_id VARCHAR(191) DEFAULT '',
+      code VARCHAR(64) NOT NULL,
+      name VARCHAR(255) NOT NULL,
+      region_state VARCHAR(128) DEFAULT '',
+      lga VARCHAR(128) DEFAULT '',
+      target_vertical VARCHAR(64) NOT NULL DEFAULT 'both',
+      assigned_supervisor_id VARCHAR(191) DEFAULT '',
+      created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+      updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+    );
+
+    CREATE TABLE IF NOT EXISTS strategy_field_agents (
+      id VARCHAR(191) PRIMARY KEY,
+      tenant_slug VARCHAR(191) NOT NULL,
+      tenant_id VARCHAR(191) DEFAULT '',
+      agent_code VARCHAR(64) NOT NULL,
+      full_name VARCHAR(255) NOT NULL,
+      email VARCHAR(255) DEFAULT '',
+      phone VARCHAR(64) DEFAULT '',
+      agent_type VARCHAR(64) NOT NULL DEFAULT 'nysc_school',
+      territory_id VARCHAR(191) DEFAULT '',
+      supervisor_id VARCHAR(191) DEFAULT '',
+      onboarding_status VARCHAR(32) NOT NULL DEFAULT 'pending',
+      payout_bank_details JSONB NOT NULL DEFAULT '{}'::jsonb,
+      created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+      updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+    );
+    CREATE INDEX IF NOT EXISTS idx_strategy_agents_tenant_type ON strategy_field_agents(LOWER(tenant_slug), agent_type);
+
+    CREATE TABLE IF NOT EXISTS strategy_field_visits (
+      id VARCHAR(191) PRIMARY KEY,
+      tenant_slug VARCHAR(191) NOT NULL,
+      tenant_id VARCHAR(191) DEFAULT '',
+      agent_id VARCHAR(191) NOT NULL,
+      territory_id VARCHAR(191) DEFAULT '',
+      prospect_name VARCHAR(255) NOT NULL,
+      prospect_type VARCHAR(32) NOT NULL DEFAULT 'school',
+      location VARCHAR(255) DEFAULT '',
+      visit_date DATE NOT NULL,
+      contact_person VARCHAR(255) DEFAULT '',
+      contact_phone VARCHAR(64) DEFAULT '',
+      crm_lead_id VARCHAR(191) DEFAULT '',
+      outcome VARCHAR(128) DEFAULT '',
+      evidence_url TEXT DEFAULT '',
+      created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+    );
+
+    CREATE TABLE IF NOT EXISTS strategy_field_activations (
+      id VARCHAR(191) PRIMARY KEY,
+      tenant_slug VARCHAR(191) NOT NULL,
+      tenant_id VARCHAR(191) DEFAULT '',
+      agent_id VARCHAR(191) NOT NULL,
+      visit_id VARCHAR(191) DEFAULT '',
+      attributed_account_id VARCHAR(191) NOT NULL,
+      attributed_account_name VARCHAR(255) DEFAULT '',
+      product_line VARCHAR(64) NOT NULL DEFAULT 'ofia',
+      subscription_amount NUMERIC(18, 2) NOT NULL DEFAULT 0,
+      activation_verified BOOLEAN NOT NULL DEFAULT FALSE,
+      payment_verified BOOLEAN NOT NULL DEFAULT FALSE,
+      verified_by VARCHAR(191) DEFAULT '',
+      verified_at TIMESTAMPTZ DEFAULT NULL,
+      accounting_receipt_ref VARCHAR(191) DEFAULT '',
+      created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+      UNIQUE(tenant_slug, attributed_account_id, product_line)
+    );
+
+    CREATE TABLE IF NOT EXISTS strategy_commission_rules (
+      id VARCHAR(191) PRIMARY KEY,
+      tenant_slug VARCHAR(191) NOT NULL,
+      tenant_id VARCHAR(191) DEFAULT '',
+      name VARCHAR(255) NOT NULL,
+      agent_type VARCHAR(64) NOT NULL DEFAULT 'nysc_school',
+      product_line VARCHAR(64) NOT NULL DEFAULT 'results_pro',
+      trigger_event VARCHAR(64) NOT NULL DEFAULT 'qualified_activation',
+      calc_mode VARCHAR(32) NOT NULL DEFAULT 'flat',
+      rate_value NUMERIC(18, 4) NOT NULL DEFAULT 0,
+      requires_verified_activation BOOLEAN NOT NULL DEFAULT TRUE,
+      requires_verified_payment BOOLEAN NOT NULL DEFAULT TRUE,
+      is_active BOOLEAN NOT NULL DEFAULT TRUE,
+      created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+      updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+    );
+
+    CREATE TABLE IF NOT EXISTS strategy_commission_claims (
+      id VARCHAR(191) PRIMARY KEY,
+      tenant_slug VARCHAR(191) NOT NULL,
+      tenant_id VARCHAR(191) DEFAULT '',
+      agent_id VARCHAR(191) NOT NULL,
+      activation_id VARCHAR(191) NOT NULL,
+      rule_id VARCHAR(191) DEFAULT '',
+      claim_amount NUMERIC(18, 2) NOT NULL DEFAULT 0,
+      status VARCHAR(32) NOT NULL DEFAULT 'submitted',
+      approved_by VARCHAR(191) DEFAULT '',
+      accounting_bill_id VARCHAR(191) DEFAULT '',
+      paid_at TIMESTAMPTZ DEFAULT NULL,
+      created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+      updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+    );
+
+    CREATE TABLE IF NOT EXISTS strategy_mission_templates (
+      id VARCHAR(191) PRIMARY KEY,
+      tenant_slug VARCHAR(191) NOT NULL,
+      tenant_id VARCHAR(191) DEFAULT '',
+      title VARCHAR(255) NOT NULL,
+      category VARCHAR(64) DEFAULT 'annual',
+      template_payload JSONB NOT NULL DEFAULT '{}'::jsonb,
+      is_active BOOLEAN NOT NULL DEFAULT TRUE,
+      created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+      updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+    );
+
+    CREATE TABLE IF NOT EXISTS strategy_deliverable_templates (
+      id VARCHAR(191) PRIMARY KEY,
+      tenant_slug VARCHAR(191) NOT NULL,
+      tenant_id VARCHAR(191) DEFAULT '',
+      title VARCHAR(255) NOT NULL,
+      department_code VARCHAR(64) DEFAULT '',
+      template_payload JSONB NOT NULL DEFAULT '{}'::jsonb,
+      is_active BOOLEAN NOT NULL DEFAULT TRUE,
+      created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+      updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+    );
+
+    CREATE TABLE IF NOT EXISTS strategy_scoring_policies (
+      id VARCHAR(191) PRIMARY KEY,
+      tenant_slug VARCHAR(191) NOT NULL,
+      tenant_id VARCHAR(191) DEFAULT '',
+      name VARCHAR(255) NOT NULL,
+      dimension_weights JSONB NOT NULL DEFAULT '{}'::jsonb,
+      eligibility_bands JSONB NOT NULL DEFAULT '[]'::jsonb,
+      quarterly_hr_weights JSONB NOT NULL DEFAULT '{}'::jsonb,
+      is_default BOOLEAN NOT NULL DEFAULT FALSE,
+      created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+      updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+    );
+
+    CREATE TABLE IF NOT EXISTS strategy_approval_workflows (
+      id VARCHAR(191) PRIMARY KEY,
+      tenant_slug VARCHAR(191) NOT NULL,
+      tenant_id VARCHAR(191) DEFAULT '',
+      entity_type VARCHAR(64) NOT NULL,
+      steps JSONB NOT NULL DEFAULT '[]'::jsonb,
+      escalation_hours INT NOT NULL DEFAULT 48,
+      is_active BOOLEAN NOT NULL DEFAULT TRUE,
+      created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+      updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+    );
+
+    CREATE TABLE IF NOT EXISTS strategy_notification_rules (
+      id VARCHAR(191) PRIMARY KEY,
+      tenant_slug VARCHAR(191) NOT NULL,
+      tenant_id VARCHAR(191) DEFAULT '',
+      event_key VARCHAR(128) NOT NULL,
+      lead_time_hours INT NOT NULL DEFAULT 24,
+      channels JSONB NOT NULL DEFAULT '["in_app","email"]'::jsonb,
+      recipient_roles JSONB NOT NULL DEFAULT '[]'::jsonb,
+      is_active BOOLEAN NOT NULL DEFAULT TRUE,
+      created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+      updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+    );
+
+    CREATE TABLE IF NOT EXISTS strategy_audit_log (
+      id VARCHAR(191) PRIMARY KEY,
+      tenant_slug VARCHAR(191) NOT NULL,
+      tenant_id VARCHAR(191) DEFAULT '',
+      actor_id VARCHAR(191) NOT NULL,
+      actor_role VARCHAR(64) NOT NULL,
+      entity_type VARCHAR(64) NOT NULL,
+      entity_id VARCHAR(191) NOT NULL,
+      action VARCHAR(64) NOT NULL,
+      before_state JSONB DEFAULT NULL,
+      after_state JSONB DEFAULT NULL,
+      reason TEXT DEFAULT '',
+      created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+    );
+    CREATE INDEX IF NOT EXISTS idx_strategy_audit_tenant_created ON strategy_audit_log(LOWER(tenant_slug), created_at DESC);
+  `;
+
+  initializedStrategyTenants.add(key);
+}
+
+export async function recordStrategyAudit(
+  sql: any,
+  tenantSlug: string,
+  entry: {
+    actorId: string;
+    actorRole: string;
+    entityType: string;
+    entityId: string;
+    action: string;
+    beforeState?: any;
+    afterState?: any;
+    reason?: string;
+  }
+) {
+  const id = `saud-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
+  await sql`
+    INSERT INTO strategy_audit_log (
+      id, tenant_slug, actor_id, actor_role, entity_type, entity_id, action, before_state, after_state, reason
+    ) VALUES (
+      ${id}, ${tenantSlug}, ${entry.actorId}, ${entry.actorRole}, ${entry.entityType}, ${entry.entityId},
+      ${entry.action}, ${entry.beforeState ? JSON.stringify(entry.beforeState) : null},
+      ${entry.afterState ? JSON.stringify(entry.afterState) : null}, ${entry.reason || ""}
+    );
+  `;
+}
+
+export async function recalculateMissionProgress(sql: any, tenantSlug: string, missionId: string) {
+  if (!missionId) return;
+  try {
+    const rows = await sql`
+      SELECT d.status, d.weight
+      FROM strategy_deliverables d
+      JOIN strategy_department_missions dm ON dm.id = d.department_mission_id
+      WHERE LOWER(d.tenant_slug) = ${tenantSlug}
+        AND LOWER(dm.tenant_slug) = ${tenantSlug}
+        AND dm.mission_id = ${missionId}
+        AND d.status <> 'cancelled';
+    `;
+    const totalWeight = rows.reduce((s: number, r: any) => s + Number(r.weight || 0), 0);
+    const approvedWeight = rows
+      .filter((r: any) => r.status === "approved")
+      .reduce((s: number, r: any) => s + Number(r.weight || 0), 0);
+    const pct = totalWeight > 0 ? Math.min(100, Math.round((approvedWeight / totalWeight) * 10000) / 100) : 0;
+
+    await sql`
+      UPDATE strategy_annual_missions
+      SET computed_progress_pct = ${pct}, updated_at = NOW()
+      WHERE LOWER(tenant_slug) = ${tenantSlug} AND id = ${missionId};
+    `;
+  } catch {
+    // Non-fatal rollup
+  }
+}
+
+export async function fetchAccountingRevenueSummary(sql: any, tenantSlug: string): Promise<{
+  collectedRevenue: number;
+  receivablesBalance: number;
+}> {
+  try {
+    const docs = await sql`
+      SELECT doc_type, status, total_amount, paid_amount
+      FROM accounting_documents
+      WHERE LOWER(tenant_slug) = ${tenantSlug}
+        AND doc_type IN ('Receipt', 'Invoice');
+    `;
+    let collected = 0;
+    let receivables = 0;
+    for (const d of docs) {
+      if (d.doc_type === "Receipt" && d.status !== "Void") {
+        collected += Number(d.total_amount || 0);
+      } else if (d.doc_type === "Invoice" && !["Draft", "Void", "Paid"].includes(String(d.status))) {
+        receivables += Math.max(0, Number(d.total_amount || 0) - Number(d.paid_amount || 0));
+      }
+    }
+    return { collectedRevenue: collected, receivablesBalance: receivables };
+  } catch {
+    return { collectedRevenue: 0, receivablesBalance: 0 };
+  }
+}
+
+export async function fetchApprovedLeaveDays(
+  sql: any,
+  tenantSlug: string,
+  employeeId: string,
+  year: number,
+  month: number
+): Promise<number> {
+  try {
+    const start = `${year}-${String(month).padStart(2, "0")}-01`;
+    const end = `${year}-${String(month).padStart(2, "0")}-31`;
+    const rows = await sql`
+      SELECT COALESCE(SUM(days_requested), 0) AS total_days
+      FROM hr_leave_requests
+      WHERE LOWER(tenant_slug) = ${tenantSlug}
+        AND employee_id = ${employeeId}
+        AND LOWER(status) = 'approved'
+        AND start_date <= ${end}
+        AND end_date >= ${start};
+    `;
+    return Number(rows[0]?.total_days || 0);
+  } catch {
+    return 0;
+  }
+}

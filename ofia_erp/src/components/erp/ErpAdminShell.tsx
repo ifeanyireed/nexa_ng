@@ -125,7 +125,7 @@ export interface ErpAdminShellProps {
   title?: string;
   subtitle?: string;
   action?: React.ReactNode;
-  activeModule?: "mission" | "ai" | "crm" | "marketplace" | "shop" | "inventory" | "pos" | "referrals" | "quests" | "finance" | "hr" | "md" | "employee" | "users" | "departments" | "mobility" | "dispatch" | "workforce";
+  activeModule?: "mission" | "ai" | "crm" | "marketplace" | "shop" | "inventory" | "pos" | "referrals" | "quests" | "finance" | "hr" | "md" | "employee" | "users" | "departments" | "mobility" | "dispatch" | "workforce" | "strategy";
   subTabs?: SubNavItem[];
   isLoading?: boolean;
 }
@@ -233,6 +233,7 @@ export function ErpAdminShell({
     switch (role) {
       case "admin": return "Admin";
       case "md": return "Executive";
+      case "general_manager": return "General Manager";
       case "hr": return "HR Director";
       case "accountant": return "Chief Accountant";
       case "accounts_payable": return "Accounts Payable (AP)";
@@ -252,6 +253,7 @@ export function ErpAdminShell({
     switch (role) {
       case "admin": return "text-[#1A56DB] bg-[#1A56DB]/10 border-[#1A56DB]/20";
       case "md": return "text-purple-600 bg-purple-500/10 border-purple-500/20";
+      case "general_manager": return "text-indigo-600 bg-indigo-500/10 border-indigo-500/20";
       case "hr": return "text-rose-600 bg-rose-500/10 border-rose-500/20";
       case "accountant": return "text-emerald-600 bg-emerald-500/10 border-emerald-500/20";
       case "accounts_payable": return "text-sky-600 bg-sky-500/10 border-sky-500/20";
@@ -274,6 +276,8 @@ export function ErpAdminShell({
         return { path: "/erp/manager", label: "Manager", roleKey: "manager" };
       case "md":
         return { path: "/erp/md", label: "MD", roleKey: "md" };
+      case "general_manager":
+        return { path: "/erp/strategy", label: "General Manager", roleKey: "general_manager" };
       case "accountant":
         return { path: "/erp/accountant", label: "Accountant", roleKey: "accountant" };
       case "accounts_payable":
@@ -739,6 +743,7 @@ export function ErpAdminShell({
               (allowedPage === "accounting" && pathname.startsWith("/erp/accountant")) ||
               (allowedPage === "hr" && pathname.startsWith("/erp/hr")) ||
               (allowedPage === "workforce" && pathname.startsWith("/erp/admin/workforce")) ||
+              (allowedPage === "strategy" && pathname.startsWith("/erp/strategy")) ||
               (allowedPage === "sales_closer" && (pathname.startsWith("/erp/ops/crm") || pathname.startsWith("/erp/ops/calls") || pathname.startsWith("/ops/calls") || pathname.startsWith("/ops/crm"))) ||
               (allowedPage === "crm" && (pathname.startsWith("/erp/admin/crm") || pathname.startsWith("/erp/marketer"))) ||
               (allowedPage === "shop" && pathname.startsWith("/erp/admin/shop")) ||
@@ -779,6 +784,8 @@ export function ErpAdminShell({
           ? "/erp/hr"
           : (resolvedAssignedPages.includes("workforce"))
           ? "/erp/admin/workforce"
+          : (resolvedAssignedPages.includes("strategy"))
+          ? "/erp/strategy"
           : (resolvedAssignedPages.includes("employee") ? "/erp/employee" : "/erp/employee");
         if (pathname !== fallback) {
           window.location.href = fallback;
@@ -999,6 +1006,7 @@ export function ErpAdminShell({
     { label: "Accounting & Ledgers", icon: <Layers className="w-6 h-6" />, href: "/erp/accountant", badge: "GL", key: "accounting", section: "Ofia Enterprise Suite" },
     { label: "HR & Appraisals", icon: <Users className="w-6 h-6" />, href: "/erp/hr", key: "hr", section: "Ofia Enterprise Suite" },
     { label: "Workforce Manager", icon: <Network className="w-6 h-6" />, href: "/erp/admin/workforce", badge: "OS", key: "workforce", section: "Ofia Enterprise Suite" },
+    { label: "Strategy & Operations", icon: <Target className="w-6 h-6" />, href: "/erp/strategy", badge: "GM", key: "strategy", section: "Ofia Enterprise Suite" },
     { label: "User Management", icon: <UserCheck className="w-6 h-6" />, href: "/erp/admin/users", badge: "Staff", key: "users", section: "Ofia Enterprise Suite" },
 
     // 3. PORTALS & WORKSPACES
@@ -1083,6 +1091,21 @@ export function ErpAdminShell({
       ];
     }
 
+
+    if (pathname.startsWith("/erp/strategy")) {
+      return [
+        { label: "Mission Control", href: "/erp/strategy", icon: <Target className="w-3.5 h-3.5" /> },
+        { label: "Operations Inbox", href: "/erp/strategy/inbox", icon: <Activity className="w-3.5 h-3.5" /> },
+        { label: "Strategic Roadmap", href: "/erp/strategy/roadmap", icon: <TrendingUp className="w-3.5 h-3.5" /> },
+        { label: "Mission Calendar", href: "/erp/strategy/calendar", icon: <Calendar className="w-3.5 h-3.5" /> },
+        { label: "Departments", href: "/erp/strategy/departments", icon: <Building2 className="w-3.5 h-3.5" /> },
+        { label: "Deliverables", href: "/erp/strategy/deliverables", icon: <CheckSquare className="w-3.5 h-3.5" /> },
+        { label: "Checkpoints", href: "/erp/strategy/checkpoints", icon: <FileCheck2 className="w-3.5 h-3.5" /> },
+        { label: "Field Operations", href: "/erp/strategy/field-ops", icon: <Briefcase className="w-3.5 h-3.5" /> },
+        { label: "Intelligence", href: "/erp/strategy/intelligence", icon: <BarChart3 className="w-3.5 h-3.5" /> },
+        { label: "Administration", href: "/erp/strategy/admin", icon: <Settings className="w-3.5 h-3.5" /> },
+      ];
+    }
 
     if (pathname.startsWith("/erp/admin/workforce")) {
       return [
@@ -1292,6 +1315,12 @@ export function ErpAdminShell({
           (permissionMatrix as any)?.tenant_provision?.workforce === true
         )
       );
+      const isStrategyActive = Boolean(
+        permissionMatrix && (
+          permissionMatrix.admin?.strategy === true ||
+          (permissionMatrix as any)?.tenant_provision?.strategy === true
+        )
+      );
 
       const tabs: SubNavItem[] = [
         { label: "My Overview", href: "/erp/employee", icon: <UserCheck className="w-3.5 h-3.5" /> },
@@ -1318,31 +1347,64 @@ export function ErpAdminShell({
         { label: "My Profile & Growth", href: "/erp/employee/profile", icon: <Users className="w-3.5 h-3.5" /> },
       );
 
+      if (isStrategyActive) {
+        tabs.push(
+          { label: "My Missions & Deliverables", href: "/erp/employee/strategy", icon: <Target className="w-3.5 h-3.5" />, badge: "Mission" },
+        );
+      }
+
       if (currentRole === "manager") {
         tabs.unshift({ label: "← Back to Manager Portal", href: "/erp/manager", icon: <Sliders className="w-3.5 h-3.5" /> });
       } else if (currentRole === "md") {
         tabs.unshift({ label: "← Back to MD Portal", href: "/erp/md", icon: <TrendingUp className="w-3.5 h-3.5" /> });
+      } else if (currentRole === "general_manager") {
+        tabs.unshift({ label: "← Back to Strategy Command", href: "/erp/strategy", icon: <Target className="w-3.5 h-3.5" /> });
       }
       return tabs;
     }
 
     if (pathname.startsWith("/erp/manager")) {
-      return [
+      const isStrategyActive = Boolean(
+        permissionMatrix && (
+          permissionMatrix.admin?.strategy === true ||
+          (permissionMatrix as any)?.tenant_provision?.strategy === true
+        )
+      );
+      const tabs: SubNavItem[] = [
         { label: "Manager Overview", href: "/erp/manager", icon: <Sliders className="w-3.5 h-3.5" /> },
         { label: "Expense Approvals", href: "/erp/manager/expenses", icon: <DollarSign className="w-3.5 h-3.5" /> },
         { label: "Department Budgets", href: "/erp/manager/budgets", icon: <Target className="w-3.5 h-3.5" /> },
         { label: "Team Reviews", href: "/erp/manager/reviews", icon: <Activity className="w-3.5 h-3.5" /> },
         { label: "Leave & Shift Approvals", href: "/erp/manager/leave", icon: <Calendar className="w-3.5 h-3.5" /> },
-        { label: "My Self-Service (Employee Portal)", href: "/erp/employee", icon: <UserCheck className="w-3.5 h-3.5" /> },
       ];
+      if (isStrategyActive) {
+        tabs.push(
+          { label: "Strategy & Deliverables", href: "/erp/manager/strategy", icon: <Target className="w-3.5 h-3.5" />, badge: "Ops" },
+          { label: "Monthly Checkpoints", href: "/erp/manager/strategy/checkpoints", icon: <FileCheck2 className="w-3.5 h-3.5" /> },
+        );
+      }
+      tabs.push({ label: "My Self-Service (Employee Portal)", href: "/erp/employee", icon: <UserCheck className="w-3.5 h-3.5" /> });
+      return tabs;
     }
 
     if (pathname.startsWith("/erp/md")) {
+      const isStrategyActive = Boolean(
+        permissionMatrix && (
+          permissionMatrix.admin?.strategy === true ||
+          (permissionMatrix as any)?.tenant_provision?.strategy === true
+        )
+      );
       const tabs: SubNavItem[] = [
         { label: "Executive Cockpit", href: "/erp/md", icon: <TrendingUp className="w-3.5 h-3.5" /> },
         { label: "Finance & Budget Approvals", href: "/erp/md/approvals", icon: <FileCheck2 className="w-3.5 h-3.5" /> },
         { label: "Leave Approvals", href: "/erp/md/leave", icon: <Calendar className="w-3.5 h-3.5" /> },
       ];
+      if (isStrategyActive) {
+        tabs.push(
+          { label: "Strategy & Approvals", href: "/erp/md/strategy", icon: <Target className="w-3.5 h-3.5" />, badge: "Mission" },
+          { label: "GM Command Center", href: "/erp/strategy", icon: <Activity className="w-3.5 h-3.5" /> },
+        );
+      }
       if (isLineManager) {
         tabs.push({ label: "Team Reviews (Manager Portal)", href: "/erp/manager", icon: <Sliders className="w-3.5 h-3.5" /> });
       }
@@ -1486,6 +1548,14 @@ export function ErpAdminShell({
         const isAdminAllowed = permissionMatrix.admin?.workforce === true;
         const isTpAllowed = (permissionMatrix as any).tenant_provision?.workforce === true;
         return isAdminAllowed || isTpAllowed || permissionMatrix.admin?.workforce !== false;
+      }
+      if (key === "strategy") {
+        const isAdminDisabled = permissionMatrix.admin?.strategy === false;
+        const isTpDisabled = (permissionMatrix as any).tenant_provision?.strategy === false;
+        if (isAdminDisabled || isTpDisabled) return false;
+        const isAdminAllowed = permissionMatrix.admin?.strategy === true;
+        const isTpAllowed = (permissionMatrix as any).tenant_provision?.strategy === true;
+        return isAdminAllowed || isTpAllowed || permissionMatrix.admin?.strategy !== false;
       }
       if (key === "sales_closer") {
         const isCrmDisabled = permissionMatrix.admin?.crm === false || (permissionMatrix as any).tenant_provision?.crm === false;

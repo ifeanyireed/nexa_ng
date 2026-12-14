@@ -216,6 +216,7 @@ function TenantManagementContent() {
     accounting: true,
     hr: true,
     workforce: true,
+    strategy: true,
     mobility: true,
     dispatch: true,
     users: true,
@@ -355,6 +356,11 @@ function TenantManagementContent() {
               resolvedErpModules.workforce = Boolean(rawErp.workforce);
             } else {
               resolvedErpModules.workforce = true;
+            }
+            if (rawErp && typeof rawErp === "object" && rawErp.strategy !== undefined) {
+              resolvedErpModules.strategy = Boolean(rawErp.strategy);
+            } else {
+              resolvedErpModules.strategy = true;
             }
 
             return {

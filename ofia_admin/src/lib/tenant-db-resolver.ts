@@ -993,9 +993,69 @@ export async function bootstrapDedicatedTenantSchema(connectionString: string): 
       CREATE UNIQUE INDEX IF NOT EXISTS idx_crm_quotes_tenant_number ON crm_quotations(LOWER(tenant_slug), quotation_number);
     `;
 
+    // Strategy & Operations core tables
+    await targetSql`
+      CREATE TABLE IF NOT EXISTS strategy_annual_missions (
+        id VARCHAR(191) PRIMARY KEY,
+        tenant_slug VARCHAR(191) NOT NULL,
+        tenant_id VARCHAR(191) DEFAULT '',
+        fiscal_year INT NOT NULL,
+        title VARCHAR(255) NOT NULL,
+        description TEXT DEFAULT '',
+        currency VARCHAR(16) NOT NULL DEFAULT 'NGN',
+        financial_target NUMERIC(18, 2) NOT NULL DEFAULT 0,
+        computed_progress_pct NUMERIC(5, 2) NOT NULL DEFAULT 0,
+        executive_sponsor_id VARCHAR(191) DEFAULT '',
+        executive_sponsor_name VARCHAR(255) DEFAULT '',
+        coordinated_by_gm_id VARCHAR(191) DEFAULT '',
+        approved_by_md_id VARCHAR(191) DEFAULT '',
+        approved_at TIMESTAMPTZ DEFAULT NULL,
+        status VARCHAR(32) NOT NULL DEFAULT 'draft',
+        created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+        updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+      );
+      CREATE INDEX IF NOT EXISTS idx_strategy_missions_tenant_status ON strategy_annual_missions(LOWER(tenant_slug), status);
+      CREATE INDEX IF NOT EXISTS idx_strategy_missions_tenant_created ON strategy_annual_missions(LOWER(tenant_slug), created_at DESC);
+
+      CREATE TABLE IF NOT EXISTS strategy_deliverables (
+        id VARCHAR(191) PRIMARY KEY,
+        tenant_slug VARCHAR(191) NOT NULL,
+        tenant_id VARCHAR(191) DEFAULT '',
+        department_mission_id VARCHAR(191) NOT NULL,
+        department_code VARCHAR(64) NOT NULL,
+        title VARCHAR(255) NOT NULL,
+        accountable_owner_id VARCHAR(191) NOT NULL,
+        accountable_owner_name VARCHAR(255) DEFAULT '',
+        reviewer_id VARCHAR(191) NOT NULL DEFAULT '',
+        status VARCHAR(32) NOT NULL DEFAULT 'not_started',
+        due_date DATE NOT NULL,
+        created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+        updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+      );
+      CREATE INDEX IF NOT EXISTS idx_strategy_deliv_tenant_status ON strategy_deliverables(LOWER(tenant_slug), status);
+      CREATE INDEX IF NOT EXISTS idx_strategy_deliv_tenant_created ON strategy_deliverables(LOWER(tenant_slug), created_at DESC);
+
+      CREATE TABLE IF NOT EXISTS strategy_monthly_checkpoints (
+        id VARCHAR(191) PRIMARY KEY,
+        tenant_slug VARCHAR(191) NOT NULL,
+        tenant_id VARCHAR(191) DEFAULT '',
+        employee_id VARCHAR(191) NOT NULL,
+        employee_name VARCHAR(255) DEFAULT '',
+        department_code VARCHAR(64) NOT NULL,
+        period_year INT NOT NULL,
+        period_month INT NOT NULL,
+        final_execution_score NUMERIC(5, 2) NOT NULL DEFAULT 0,
+        status VARCHAR(32) NOT NULL DEFAULT 'draft',
+        created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+        updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+        UNIQUE(tenant_slug, employee_id, period_year, period_month)
+      );
+      CREATE INDEX IF NOT EXISTS idx_strategy_chk_tenant_status ON strategy_monthly_checkpoints(LOWER(tenant_slug), status);
+    `;
+
     return {
       success: true,
-      message: "Dedicated database successfully provisioned with all commerce, inventory, bookings, fleet mobility, dispatch, workforce & CRM quotations schemas.",
+      message: "Dedicated database successfully provisioned with all commerce, inventory, bookings, fleet mobility, dispatch, workforce, strategy & CRM quotations schemas.",
     };
   } catch (err: any) {
     return {

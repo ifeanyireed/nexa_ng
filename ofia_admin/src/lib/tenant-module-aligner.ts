@@ -21,6 +21,7 @@ export const SUPER_ADMIN_MODULE_KEYS = [
   "accounting",
   "hr",
   "workforce",
+  "strategy",
   "mobility",
   "dispatch",
   "users",
@@ -57,6 +58,7 @@ export const ALL_ROLES = [
   "tenant_provision",
   "admin",
   "md",
+  "general_manager",
   "manager",
   "employee",
   "hr",
@@ -85,6 +87,7 @@ export function getDefaultModulesForVertical(vertical: string = "retail", planTi
         accounting: false,
         hr: false,
         workforce: false,
+        strategy: false,
         users: true,
         mobility: isMobility,
         dispatch: isMobility,
@@ -128,6 +131,7 @@ export function getDefaultModulesForVertical(vertical: string = "retail", planTi
         accounting: true,
         hr: true,
         workforce: false,
+        strategy: true,
         users: true,
         mobility: isMobility,
         dispatch: isMobility,
@@ -171,6 +175,7 @@ export function getDefaultModulesForVertical(vertical: string = "retail", planTi
         accounting: true,
         hr: true,
         workforce: true,
+        strategy: true,
         users: true,
         mobility: isMobility || normTier === "ENTERPRISE",
         dispatch: true,
@@ -223,6 +228,7 @@ export function getDefaultModulesForVertical(vertical: string = "retail", planTi
         accounting: true,
         hr: true,
         workforce: true,
+        strategy: true,
         users: true,
         mobility: false,
         dispatch: false,
@@ -266,6 +272,7 @@ export function getDefaultModulesForVertical(vertical: string = "retail", planTi
         accounting: true,
         hr: true,
         workforce: true,
+        strategy: true,
         users: true,
         mobility: true,
         dispatch: true,
@@ -381,6 +388,7 @@ function buildRoleMatrix(
   const isAccountingActive = Boolean(erpModules.accounting);
   const isHrActive = Boolean(erpModules.hr);
   const isWorkforceActive = Boolean(erpModules.workforce);
+  const isStrategyActive = Boolean(erpModules.strategy);
   const isAiActive = Boolean(erpModules.ai);
   const isMarketplaceActive = Boolean(erpModules.marketplace);
   const isUsersActive = Boolean(erpModules.users);
@@ -420,6 +428,8 @@ function buildRoleMatrix(
           isEnabled = isHrActive;
         } else if (key === "workforce") {
           isEnabled = isWorkforceActive;
+        } else if (key === "strategy") {
+          isEnabled = isStrategyActive;
         } else if (key === "ai") {
           isEnabled = isAiActive;
         } else if (key === "marketplace") {
@@ -451,6 +461,8 @@ function buildRoleMatrix(
           isEnabled = isHrActive;
         } else if (key === "workforce") {
           isEnabled = isWorkforceActive;
+        } else if (key === "strategy") {
+          isEnabled = isStrategyActive;
         } else if (key === "crm") {
           isEnabled = isCrmActive;
         } else if (key === "shop") {
@@ -458,10 +470,27 @@ function buildRoleMatrix(
         } else if (key === "mobility" || key === "mobility_ops") {
           isEnabled = isMobilityActive;
         }
+      } else if (role === "general_manager") {
+        // General Manager (Primary owner of Strategy & Operations)
+        if (key === "mission" || key === "overview") {
+          isEnabled = true;
+        } else if (key === "strategy") {
+          isEnabled = isStrategyActive;
+        } else if (key === "employee" || key === "manager") {
+          isEnabled = isUsersActive;
+        } else if (key === "accounting") {
+          isEnabled = isAccountingActive;
+        } else if (key === "hr") {
+          isEnabled = isHrActive;
+        } else if (key === "crm") {
+          isEnabled = isCrmActive;
+        }
       } else if (role === "manager") {
         // Line Manager
         if (key === "mission") {
           isEnabled = true;
+        } else if (key === "strategy") {
+          isEnabled = isStrategyActive;
         } else if (key === "manager" || key === "employee") {
           isEnabled = isUsersActive;
         } else if (key === "hr") {
@@ -473,6 +502,8 @@ function buildRoleMatrix(
         // Chief Accountant
         if (key === "mission") {
           isEnabled = true;
+        } else if (key === "strategy") {
+          isEnabled = isStrategyActive;
         } else if (key === "employee") {
           isEnabled = isUsersActive;
         } else if (key === "accounting") {
@@ -484,6 +515,8 @@ function buildRoleMatrix(
         // HR Director
         if (key === "mission" || key === "hr") {
           isEnabled = true;
+        } else if (key === "strategy") {
+          isEnabled = isStrategyActive;
         } else if (key === "workforce") {
           isEnabled = isWorkforceActive;
         } else if (key === "users" || key === "employee") {
@@ -526,6 +559,8 @@ function buildRoleMatrix(
         // General Employee
         if (key === "mission") {
           isEnabled = true;
+        } else if (key === "strategy") {
+          isEnabled = isStrategyActive;
         } else if (key === "employee") {
           isEnabled = isUsersActive;
         }

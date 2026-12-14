@@ -13,6 +13,7 @@ import {
 export type RoleKey =
   | "admin"
   | "md"
+  | "general_manager"
   | "hr"
   | "manager"
   | "accountant"
@@ -51,6 +52,14 @@ export const ERP_ROLES: RoleInfo[] = [
     description: "High-level visibility over departmental performance, financial standings, and analytics.",
     color: "#7E3AF2",
     avatarBg: "bg-purple-600",
+  },
+  {
+    key: "general_manager",
+    label: "General Manager (GM)",
+    badge: "Operations",
+    description: "Primary owner of Strategy & Operations: coordinates annual missions, departmental execution, checkpoints, and management intelligence.",
+    color: "#4F46E5",
+    avatarBg: "bg-indigo-600",
   },
   {
     key: "hr",
@@ -236,6 +245,14 @@ export const ERP_MODULES: ErpModuleDef[] = [
     badge: "OS",
   },
   {
+    key: "strategy",
+    label: "Strategy & Operations",
+    category: "Ofia Enterprise Suite",
+    description: "Annual missions, departmental deliverables, monthly checkpoints, field agents, and management intelligence.",
+    href: "/erp/strategy",
+    badge: "GM",
+  },
+  {
     key: "users",
     label: "User Management",
     category: "Ofia Enterprise Suite",
@@ -356,6 +373,14 @@ export const ASSIGNABLE_PAGES: AssignablePage[] = [
     badge: "OS",
   },
   {
+    key: "strategy",
+    label: "Strategy & Operations",
+    description: "General Manager operational command center: annual missions, departmental deliverables, monthly checkpoints, field agents, and management intelligence.",
+    route: "/erp/strategy",
+    category: "Ofia Enterprise Suite",
+    badge: "GM",
+  },
+  {
     key: "users",
     label: "User Management",
     description: "Corporate staff directory, departmental hierarchy, role administration, and page access.",
@@ -428,7 +453,9 @@ export function getDefaultPagesForRole(role: RoleKey | string, designation?: str
     case "admin":
       return ASSIGNABLE_PAGES.map((p) => p.key);
     case "md":
-      return ["employee", "md", "crm", "accounting", "hr", "workforce", "shop", "mobility"];
+      return ["employee", "md", "strategy", "crm", "accounting", "hr", "workforce", "shop", "mobility"];
+    case "general_manager":
+      return ["strategy", "employee"];
     case "manager":
       return ["employee", "manager"];
     case "hr":
@@ -471,6 +498,7 @@ export function isRouteOrModuleAssignedToUser(
   for (const p of normalizedAssigned) {
     // Direct match with module key
     if (reqMod && p === reqMod) return true;
+    if (p === "strategy" && cleanPath.startsWith("/erp/strategy")) return true;
 
     // Overview / Admin Command Center
     if ((p === "overview" || p === "admin") && (
@@ -672,6 +700,7 @@ export type PermissionMatrix = Record<RoleKey, Record<string, boolean>>;
 export const EMPTY_PERMISSION_MATRIX: PermissionMatrix = {
   admin: { mission: true, overview: true },
   md: { mission: true, overview: true },
+  general_manager: { mission: true, overview: true },
   hr: { mission: true },
   manager: { mission: true },
   accountant: { mission: true },
@@ -741,6 +770,7 @@ export async function fetchTenantPermissionMatrix(tenantId: string): Promise<Per
       const merged: PermissionMatrix = {
         admin: { mission: true, overview: true },
         md: { mission: true, overview: true },
+        general_manager: { mission: true, overview: true },
         hr: { mission: true },
         manager: { mission: true },
         accountant: { mission: true },
@@ -1145,9 +1175,16 @@ export const ROLE_CAPABILITIES: Record<RoleKey, RoleCapability> = {
   md: {
     key: "md",
     label: "Managing Director",
-    controlPanels: ["accounting", "hr", "workforce", "crm", "shop", "mobility"],
+    controlPanels: ["strategy", "accounting", "hr", "workforce", "crm", "shop", "mobility"],
     portals: ["md", "employee"],
     homeRoute: "/erp/md",
+  },
+  general_manager: {
+    key: "general_manager",
+    label: "General Manager (GM)",
+    controlPanels: ["strategy"],
+    portals: ["manager", "employee"],
+    homeRoute: "/erp/strategy",
   },
   manager: {
     key: "manager",

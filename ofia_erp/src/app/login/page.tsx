@@ -395,6 +395,8 @@ export default function LoginPage({ initialTenantSlug, searchParams }: LoginPage
       route = "/erp/md";
     } else if (activeRole === "hr") {
       route = "/erp/hr";
+    } else if (activeRole === "general_manager") {
+      route = "/erp/strategy";
     } else if (activeRole === "accountant") {
       route = "/erp/accountant";
     } else if (activeRole === "accounts_payable") {
@@ -422,6 +424,8 @@ export default function LoginPage({ initialTenantSlug, searchParams }: LoginPage
     if (assignedPages && assignedPages.length > 0 && !assignedPages.includes("employee")) {
       if (assignedPages.includes("client")) {
         route = "/erp/client";
+      } else if (assignedPages.includes("strategy")) {
+        route = "/erp/strategy";
       } else if (assignedPages.includes("sales_closer")) {
         route = "/erp/ops/crm";
       } else if (assignedPages.includes("crm")) {

@@ -387,6 +387,8 @@ export default function RootERPPage() {
             ? "/erp/marketer"
             : role === "sales_closer"
             ? "/erp/ops/crm"
+            : role === "general_manager"
+            ? "/erp/strategy"
             : role === "cashier"
             ? "/erp/admin/shop/pos"
             : role === "inventory_officer"
@@ -397,6 +399,7 @@ export default function RootERPPage() {
 
         if (assignedPages.length > 0 && !assignedPages.includes("employee")) {
           if (assignedPages.includes("sales_closer")) target = "/erp/ops/crm";
+          else if (assignedPages.includes("strategy")) target = "/erp/strategy";
           else if (assignedPages.includes("crm")) target = "/erp/admin/crm";
           else if (assignedPages.includes("shop")) target = "/erp/admin/shop";
           else if (assignedPages.includes("dispatch") || assignedPages.includes("dispatch_ops")) target = "/erp/admin/dispatch";

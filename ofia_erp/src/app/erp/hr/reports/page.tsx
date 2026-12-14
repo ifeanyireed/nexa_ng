@@ -11,6 +11,7 @@ import { NexaBadge } from "@/components/nexa/NexaBadge";
 import { NexaButton } from "@/components/nexa/NexaButton";
 import { Pagination } from "@/components/nexa/Pagination";
 import { ArrowLeft } from "lucide-react";
+import { HrCheckpointSummaryPanel } from "@/components/strategy/HrCheckpointSummaryPanel";
 
 export default function HRReportsPage() {
   const router = useRouter();
@@ -179,6 +180,7 @@ export default function HRReportsPage() {
       }
     >
       <div className="space-y-6">
+        <HrCheckpointSummaryPanel />
 
         {/* Main Grid Layout */}
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">

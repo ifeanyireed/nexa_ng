@@ -25,7 +25,7 @@ import { NexaInput } from "@/components/nexa/NexaInput";
 export default function ContactPage() {
   const contactInfo = [
     { title: "Email Support", value: "hello@ofia.ng", icon: <Mail className="w-5 h-5" />, color: "text-blue-500", bg: "bg-blue-500/10" },
-    { title: "Phone / WhatsApp", value: "+234 803 000 0000", icon: <Phone className="w-5 h-5" />, color: "text-emerald-500", bg: "bg-emerald-500/10" },
+    { title: "Phone / WhatsApp", value: "+2348067028859", href: "tel:+2348067028859", icon: <Phone className="w-5 h-5" />, color: "text-emerald-500", bg: "bg-emerald-500/10" },
     { title: "Lagos HQ", value: "Victoria Island, Lagos", icon: <MapPin className="w-5 h-5" />, color: "text-coral", bg: "bg-coral/10" },
   ];
 
@@ -225,7 +225,13 @@ export default function ContactPage() {
                     </div>
                     <div>
                       <p className="text-[10px] font-bold text-nexa-text-faint uppercase tracking-widest">{info.title}</p>
-                      <p className="text-sm font-bold">{info.value}</p>
+                      {(info as any).href ? (
+                        <a href={(info as any).href} className="text-sm font-bold hover:text-nexa-brand transition-colors">
+                          {info.value}
+                        </a>
+                      ) : (
+                        <p className="text-sm font-bold">{info.value}</p>
+                      )}
                     </div>
                   </div>
                 ))}

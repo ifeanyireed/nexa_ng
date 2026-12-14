@@ -9,6 +9,7 @@ import { NexaCard } from "@/components/nexa/NexaCard";
 import { NexaBadge } from "@/components/nexa/NexaBadge";
 import { NexaButton } from "@/components/nexa/NexaButton";
 import { ErpStatGrid } from "@/components/erp/ErpStatCard";
+import { OperationsInboxWidget } from "@/components/strategy/OperationsInboxView";
 import { Users, Star, Clock, CheckCircle2, ArrowRight, UserCheck } from "lucide-react";
 import { useTenantProvisioning } from "@/lib/access-control";
 
@@ -20,6 +21,7 @@ export default function ManagerDashboard() {
   const [selectedCycleId, setSelectedCycleId] = useState<string>("ACTIVE");
 
   const hasHrModule = isModuleProvisioned("hr");
+  const hasStrategyModule = isModuleProvisioned("strategy");
 
   useEffect(() => {
     if (typeof window !== "undefined") {
@@ -126,6 +128,8 @@ export default function ManagerDashboard() {
             Open My Employee Portal →
           </button>
         </div>
+
+        {hasStrategyModule && <OperationsInboxWidget portalScope="manager" />}
 
         {hasHrModule ? (
           <>

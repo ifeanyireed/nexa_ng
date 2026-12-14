@@ -27,9 +27,17 @@ export const Footer = () => {
               <img src="https://res.cloudinary.com/ihfqdysu/image/upload/v1790686487/ofia_ng_assets/bzilvzajdn8pxlx2m0bb.png" alt="Ofia Compass Logo" className="w-8 h-8 object-contain" />
               <span className="text-xl font-bold text-display">Ofia Compass</span>
             </div>
-            <p className="text-nexa-text-secondary text-sm mb-6 leading-relaxed">
+            <p className="text-nexa-text-secondary text-sm mb-4 leading-relaxed">
               Nigeria's #1 business discovery and navigation platform. Empowering local businesses and consumers to navigate commercial opportunities.
             </p>
+            <div className="mb-6">
+              <a
+                href="tel:+2348067028859"
+                className="text-xs font-bold text-nexa-text-secondary hover:text-nexa-brand transition-colors"
+              >
+                +2348067028859
+              </a>
+            </div>
             <div className="flex gap-4">
               {socials.map((social, i) => (
                 <div key={i} className="w-10 h-10 rounded-full liquid-glass flex items-center justify-center cursor-pointer hover:bg-nexa-brand hover:text-white transition-all">

@@ -40,7 +40,6 @@ import { NexaAvatar } from "@/components/nexa/NexaAvatar";
 import { Pagination } from "@/components/nexa/Pagination";
 import { useAuth } from "@/components/nexa/AuthContext";
 import { useActiveTenant } from "@/lib/tenant-context";
-import { getParentDept, INITIAL_USERS } from "@/lib/erp-store";
 import { resolveAvatarUrl } from "@/lib/avatar";
 
 interface DepartmentItem {
@@ -135,22 +134,12 @@ function ERPDepartmentsContent() {
     setTimeout(() => setToastMessage(null), 3500);
   };
 
-  const isUserInDepartment = (u: StaffUser, deptName: string): boolean => {
+  const isUserInDepartment = (u: StaffUser, deptName: string, deptCode?: string): boolean => {
     const userDept = (u.department || "").toLowerCase().trim();
     const dName = deptName.toLowerCase().trim();
+    const dCode = (deptCode || "").toLowerCase().trim();
     if (!userDept) return false;
-
-    if (userDept.includes(dName) || dName.includes(userDept)) return true;
-    if (getParentDept(u.department) === deptName) return true;
-
-    if (dName.includes("finance") && userDept.includes("finance")) return true;
-    if (dName.includes("fleet") && userDept.includes("fleet")) return true;
-    if (dName.includes("it") && (userDept.includes("it") || userDept.includes("erp") || userDept.includes("system"))) return true;
-    if (dName.includes("human resources") && (userDept.includes("hr") || userDept.includes("human"))) return true;
-    if (dName.includes("commercial") && (userDept.includes("market") || userDept.includes("commercial") || userDept.includes("growth"))) return true;
-    if (dName.includes("executive") && (userDept.includes("exec") || userDept.includes("admin") || userDept.includes("management"))) return true;
-
-    return false;
+    return (!!dName && userDept === dName) || (!!dCode && userDept === dCode);
   };
 
   const fetchDepartmentData = async () => {
@@ -179,9 +168,6 @@ function ERPDepartmentsContent() {
             rawUsers = uData.users;
           }
         }
-        if (rawUsers.length === 0 && INITIAL_USERS && INITIAL_USERS.length > 0) {
-          rawUsers = INITIAL_USERS;
-        }
         loadedUsers = rawUsers.map((u: any, idx: number) => ({
           ...u,
           avatar: resolveAvatarUrl(u.avatar, u.name || u.id, idx),
@@ -189,13 +175,7 @@ function ERPDepartmentsContent() {
         setUsers(loadedUsers);
       } catch (uErr) {
         console.warn("Failed to fetch users for department mapping:", uErr);
-        if (INITIAL_USERS && INITIAL_USERS.length > 0) {
-          loadedUsers = INITIAL_USERS.map((u: any, idx: number) => ({
-            ...u,
-            avatar: resolveAvatarUrl(u.avatar, u.name || u.id, idx),
-          }));
-          setUsers(loadedUsers);
-        }
+        setUsers([]);
       }
 
       // 2. Fetch departments & department groups from ERP
@@ -221,8 +201,8 @@ function ERPDepartmentsContent() {
 
       // 3. Match and compute real-time dynamic headcount and assigned staff
       const mapped = baseDepts.map((d) => {
-        const matchingStaff = loadedUsers.filter((u) => isUserInDepartment(u, d.name));
-        const computedCount = matchingStaff.length > 0 ? matchingStaff.length : d.headCount;
+        const matchingStaff = loadedUsers.filter((u) => isUserInDepartment(u, d.name, d.code));
+        const computedCount = matchingStaff.length;
 
         // Try to identify head if empty or placeholder
         let dynamicHead = d.head;
@@ -429,7 +409,8 @@ function ERPDepartmentsContent() {
         (d.departmentGroup || "").toLowerCase().includes(q);
       const matchesGroup =
         groupFilter === "" || (d.departmentGroup || "") === groupFilter;
-      return matchesSearch && matchesGroup;
+      const hasUsers = (d.headCount || 0) > 0;
+      return hasUsers && matchesSearch && matchesGroup;
     });
   }, [departments, search, groupFilter]);
 
@@ -457,7 +438,7 @@ function ERPDepartmentsContent() {
   // Selected department staff for member modal
   const departmentMembers = useMemo(() => {
     if (!viewingDept) return [];
-    const members = users.filter((u) => isUserInDepartment(u, viewingDept.name));
+    const members = users.filter((u) => isUserInDepartment(u, viewingDept.name, viewingDept.code));
     if (!memberSearch.trim()) return members;
     const q = memberSearch.toLowerCase().trim();
     return members.filter(
@@ -722,7 +703,7 @@ function ERPDepartmentsContent() {
                 </thead>
                 <tbody className="divide-y divide-[var(--nexa-border)] text-[var(--nexa-text-primary)]">
                   {paginatedDepts.map((d, idx) => {
-                    const matchedStaff = users.filter((u) => isUserInDepartment(u, d.name));
+                    const matchedStaff = users.filter((u) => isUserInDepartment(u, d.name, d.code));
                     const previewAvatars = matchedStaff.slice(0, 3);
                     const extraCount = matchedStaff.length > 3 ? matchedStaff.length - 3 : 0;
 
@@ -756,10 +737,10 @@ function ERPDepartmentsContent() {
                         </td>
                         <td className="py-3.5 px-3">
                           <div className="flex items-center gap-2">
-                            <div className="flex items-center -space-x-1.5 overflow-hidden">
+                            <div className="flex items-center -space-x-2">
                               {previewAvatars.map((staff, sIdx) => (
-                                <div key={sIdx} className="relative ring-2 ring-[var(--nexa-bg-surface)] rounded-full">
-                                  <NexaAvatar size="sm" name={staff.name} src={staff.avatar} className="w-5 h-5 text-[8px]" />
+                                <div key={sIdx} className="relative w-6 h-6 rounded-full overflow-hidden ring-2 ring-[var(--nexa-bg-surface)] shrink-0">
+                                  <NexaAvatar size="sm" name={staff.name} src={staff.avatar} className="w-full h-full rounded-full object-cover text-[9px]" />
                                 </div>
                               ))}
                             </div>
@@ -805,7 +786,7 @@ function ERPDepartmentsContent() {
             /* GRID VIEW */
             <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4 pt-2">
               {paginatedDepts.map((d) => {
-                const matchedStaff = users.filter((u) => isUserInDepartment(u, d.name));
+                const matchedStaff = users.filter((u) => isUserInDepartment(u, d.name, d.code));
                 const previewAvatars = matchedStaff.slice(0, 3);
                 const extraCount = matchedStaff.length > 3 ? matchedStaff.length - 3 : 0;
 
@@ -865,10 +846,10 @@ function ERPDepartmentsContent() {
                     </div>
 
                     <div className="pt-2.5 border-t border-[var(--nexa-border)] flex items-center justify-between gap-2">
-                      <div className="flex items-center -space-x-1.5 overflow-hidden">
+                      <div className="flex items-center -space-x-2">
                         {previewAvatars.map((staff, idx) => (
-                          <div key={idx} className="relative ring-2 ring-[var(--nexa-bg-surface)] rounded-full">
-                            <NexaAvatar size="sm" name={staff.name} src={staff.avatar} className="w-6 h-6 text-[9px]" />
+                          <div key={idx} className="relative w-6 h-6 rounded-full overflow-hidden ring-2 ring-[var(--nexa-bg-surface)] shrink-0">
+                            <NexaAvatar size="sm" name={staff.name} src={staff.avatar} className="w-full h-full rounded-full object-cover text-[9px]" />
                           </div>
                         ))}
                         {extraCount > 0 && (

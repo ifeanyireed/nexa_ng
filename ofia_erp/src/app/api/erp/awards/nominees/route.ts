@@ -39,7 +39,7 @@ export async function POST(request: NextRequest) {
     const userRows = await sql`
       SELECT name, department, designation, avatar
       FROM "User"
-      WHERE (LOWER("tenantSlug") = ${tenantSlug} OR "tenantSlug" = '' OR "tenantSlug" IS NULL)
+      WHERE LOWER("tenantSlug") = ${tenantSlug}
         AND (id = ${employeeId} OR LOWER(email) = ${employeeId.toLowerCase()})
       LIMIT 1;
     `;

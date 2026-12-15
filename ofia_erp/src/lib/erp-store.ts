@@ -116,50 +116,7 @@ export function formatSelfAverage(rev: PerformanceReview | null | undefined): st
   return avg > 0 ? avg.toFixed(1) : "—";
 }
 
-export const DEPARTMENTS = [
-  "Admin/HR 1 (Front Desk & Account Support)",
-  "Admin/HR 2 (Front Desk)",
-  "Admin/HR 3 (Office Assistant)",
-  "ERP/IT 1 (ERP/IT Officer)",
-  "Finance 1 (Acc Payable)",
-  "Finance 2 (Acc Receivable)",
-  "Finance 3 (Accountant)",
-  "Finance 4 (Finance Analyst)",
-  "Finance 5 (Head of Finance)",
-  "Fleet 1 (Bus Assistant)",
-  "Fleet 2 (Fleet Officer)",
-  "Fleet 3 (Fleet Support Officer)",
-  "Fleet 4 (Facility Manager)",
-  "Fleet 5 (Fleet Maintenance North)",
-  "Fleet 6 (Fleet Operations Manager)",
-  "Fleet 7 (HSE Executive)",
-  "Fleet 8 (Fleet Supervisor)",
-  "HR 1 (HR Executive 1)",
-  "HR 2 (HR Executive 2)",
-  "HR 3 (Head of HR)",
-  "Head of Operations",
-  "Internal Control 1 (Internal Control)",
-  "Legal 1 (Legal Counsel & EA)",
-  "Legal 2 (Legal Counsel & PM)",
-  "Marketing 1 (Head of Marketing)",
-  "Marketing 2 (Marketing Executive & CSR)",
-  "Marketing 3 (Marketing Executive)",
-  "Marketing 4 (Marketing Manager)",
-  "Marketing 5 (Social Media Executive)",
-  "Marketing 6 (Sales Closer)",
-  "NOC 1 (Fleet Monitoring & NOC Supervisor)",
-  "NOC 2 (Fleet Monitoring Officer)",
-  "Workshop 1 (Mechanic)",
-  "Workshop 2 (Workshop Assistant)",
-  "Workshop 3 (Workshop Manager)",
-  "KHLC 1 (Instructor)",
-  "KHLC 2 (Supervisor)",
-  "KHLC 3 (Program Coordinator)",
-  "KHLC 4 (Admin Officer)",
-  "KHLC 5 (Head of C&R/CBT)",
-  "KHLC 6 (IT/Technical Support)",
-  "SU 1 (Program Coordinator)"
-] as const;
+export const DEPARTMENTS: readonly string[] = [] as const;
 
 export interface ReviewCycle {
   id: string;
@@ -539,7 +496,7 @@ export function useERPStore(explicitTenantSlug?: string) {
   const [cycles, setCycles] = useState<ReviewCycle[]>([]);
   const [reviews, setReviews] = useState<PerformanceReview[]>([]);
   const [objectives, setObjectives] = useState<Objective[]>([]);
-  const [departments, setDepartments] = useState<string[]>([...DEPARTMENTS]);
+  const [departments, setDepartments] = useState<string[]>([]);
   const [isLoading, setIsLoading] = useState(true);
 
   const activeTenantSlug = explicitTenantSlug || (typeof window !== "undefined" ? getActiveTenantSlug() : "");
@@ -572,10 +529,12 @@ export function useERPStore(explicitTenantSlug?: string) {
       setObjectives(safeObjectives);
 
       const deptsData = await fetchFromApi<any[]>("/departments", [], activeTenantSlug);
-      if (Array.isArray(deptsData) && deptsData.length > 0) {
-        setDepartments(deptsData.map((d: any) => d.name || d.code || String(d)));
-      } else if (Array.isArray((deptsData as any)?.departments) && (deptsData as any).departments.length > 0) {
-        setDepartments((deptsData as any).departments.map((d: any) => d.name || d.code || String(d)));
+      if (Array.isArray(deptsData)) {
+        setDepartments(deptsData.map((d: any) => d.name || d.code || String(d)).filter(Boolean));
+      } else if (Array.isArray((deptsData as any)?.departments)) {
+        setDepartments((deptsData as any).departments.map((d: any) => d.name || d.code || String(d)).filter(Boolean));
+      } else {
+        setDepartments([]);
       }
 
       // Auto-initialize reviews for the active cycle if any
@@ -592,6 +551,7 @@ export function useERPStore(explicitTenantSlug?: string) {
       setCycles([]);
       setReviews([]);
       setObjectives([]);
+      setDepartments([]);
     } finally {
       setIsLoading(false);
     }

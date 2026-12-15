@@ -111,9 +111,19 @@ export async function resolveStrategyTenant(
     }
   }
 
-  const sql = await getTenantSql(tenantSlug);
-  await ensureStrategyTables(sql, tenantSlug);
-  return { ok: true, tenantSlug, sql };
+  try {
+    const sql = await getTenantSql(tenantSlug);
+    await ensureStrategyTables(sql, tenantSlug);
+    return { ok: true, tenantSlug, sql };
+  } catch (err: any) {
+    return {
+      ok: false,
+      response: NextResponse.json(
+        { success: false, error: err?.message || "Failed to initialize Strategy database" },
+        { status: 500 }
+      ),
+    };
+  }
 }
 
 export async function resolveStrategyActor(
@@ -135,14 +145,14 @@ export async function resolveStrategyActor(
         ? await sql`
             SELECT id, name, email, role, COALESCE(department, '') AS department, COALESCE("assignedPages", '[]'::jsonb) AS "assignedPages"
             FROM "User"
-            WHERE (LOWER("tenantSlug") = ${tenantSlug} OR "tenantSlug" = '' OR "tenantSlug" IS NULL)
+            WHERE LOWER("tenantSlug") = ${tenantSlug}
               AND LOWER(email) = ${headerEmail}
             LIMIT 1;
           `
         : await sql`
             SELECT id, name, email, role, COALESCE(department, '') AS department, COALESCE("assignedPages", '[]'::jsonb) AS "assignedPages"
             FROM "User"
-            WHERE (LOWER("tenantSlug") = ${tenantSlug} OR "tenantSlug" = '' OR "tenantSlug" IS NULL)
+            WHERE LOWER("tenantSlug") = ${tenantSlug}
               AND id = ${headerId}
             LIMIT 1;
           `;
@@ -197,9 +207,11 @@ export async function ensureStrategyTables(sql: any, tenantSlug: string) {
       updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
       UNIQUE(tenant_slug, fiscal_year, title)
     );
-    CREATE INDEX IF NOT EXISTS idx_strategy_missions_tenant_status ON strategy_annual_missions(LOWER(tenant_slug), status);
-    CREATE INDEX IF NOT EXISTS idx_strategy_missions_tenant_created ON strategy_annual_missions(LOWER(tenant_slug), created_at DESC);
+  `;
+  await sql`CREATE INDEX IF NOT EXISTS idx_strategy_missions_tenant_status ON strategy_annual_missions(LOWER(tenant_slug), status);`;
+  await sql`CREATE INDEX IF NOT EXISTS idx_strategy_missions_tenant_created ON strategy_annual_missions(LOWER(tenant_slug), created_at DESC);`;
 
+  await sql`
     CREATE TABLE IF NOT EXISTS strategy_business_lines (
       id VARCHAR(191) PRIMARY KEY,
       tenant_slug VARCHAR(191) NOT NULL,
@@ -215,8 +227,10 @@ export async function ensureStrategyTables(sql: any, tenantSlug: string) {
       created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
       updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
     );
-    CREATE INDEX IF NOT EXISTS idx_strategy_bl_tenant_mission ON strategy_business_lines(LOWER(tenant_slug), mission_id);
+  `;
+  await sql`CREATE INDEX IF NOT EXISTS idx_strategy_bl_tenant_mission ON strategy_business_lines(LOWER(tenant_slug), mission_id);`;
 
+  await sql`
     CREATE TABLE IF NOT EXISTS strategy_objectives (
       id VARCHAR(191) PRIMARY KEY,
       tenant_slug VARCHAR(191) NOT NULL,
@@ -235,8 +249,10 @@ export async function ensureStrategyTables(sql: any, tenantSlug: string) {
       created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
       updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
     );
-    CREATE INDEX IF NOT EXISTS idx_strategy_obj_tenant_mission ON strategy_objectives(LOWER(tenant_slug), mission_id);
+  `;
+  await sql`CREATE INDEX IF NOT EXISTS idx_strategy_obj_tenant_mission ON strategy_objectives(LOWER(tenant_slug), mission_id);`;
 
+  await sql`
     CREATE TABLE IF NOT EXISTS strategy_monthly_targets (
       id VARCHAR(191) PRIMARY KEY,
       tenant_slug VARCHAR(191) NOT NULL,
@@ -253,8 +269,10 @@ export async function ensureStrategyTables(sql: any, tenantSlug: string) {
       created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
       updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
     );
-    CREATE INDEX IF NOT EXISTS idx_strategy_mt_tenant_year ON strategy_monthly_targets(LOWER(tenant_slug), fiscal_year, month);
+  `;
+  await sql`CREATE INDEX IF NOT EXISTS idx_strategy_mt_tenant_year ON strategy_monthly_targets(LOWER(tenant_slug), fiscal_year, month);`;
 
+  await sql`
     CREATE TABLE IF NOT EXISTS strategy_milestones (
       id VARCHAR(191) PRIMARY KEY,
       tenant_slug VARCHAR(191) NOT NULL,
@@ -273,8 +291,10 @@ export async function ensureStrategyTables(sql: any, tenantSlug: string) {
       created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
       updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
     );
-    CREATE INDEX IF NOT EXISTS idx_strategy_ms_tenant_due ON strategy_milestones(LOWER(tenant_slug), due_date);
+  `;
+  await sql`CREATE INDEX IF NOT EXISTS idx_strategy_ms_tenant_due ON strategy_milestones(LOWER(tenant_slug), due_date);`;
 
+  await sql`
     CREATE TABLE IF NOT EXISTS strategy_department_missions (
       id VARCHAR(191) PRIMARY KEY,
       tenant_slug VARCHAR(191) NOT NULL,
@@ -298,8 +318,10 @@ export async function ensureStrategyTables(sql: any, tenantSlug: string) {
       created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
       updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
     );
-    CREATE INDEX IF NOT EXISTS idx_strategy_dm_tenant_dept ON strategy_department_missions(LOWER(tenant_slug), department_code);
+  `;
+  await sql`CREATE INDEX IF NOT EXISTS idx_strategy_dm_tenant_dept ON strategy_department_missions(LOWER(tenant_slug), department_code);`;
 
+  await sql`
     CREATE TABLE IF NOT EXISTS strategy_deliverables (
       id VARCHAR(191) PRIMARY KEY,
       tenant_slug VARCHAR(191) NOT NULL,
@@ -340,10 +362,12 @@ export async function ensureStrategyTables(sql: any, tenantSlug: string) {
       created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
       updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
     );
-    CREATE INDEX IF NOT EXISTS idx_strategy_deliv_tenant_status ON strategy_deliverables(LOWER(tenant_slug), status);
-    CREATE INDEX IF NOT EXISTS idx_strategy_deliv_tenant_owner ON strategy_deliverables(LOWER(tenant_slug), accountable_owner_id);
-    CREATE INDEX IF NOT EXISTS idx_strategy_deliv_tenant_dept ON strategy_deliverables(LOWER(tenant_slug), department_code);
+  `;
+  await sql`CREATE INDEX IF NOT EXISTS idx_strategy_deliv_tenant_status ON strategy_deliverables(LOWER(tenant_slug), status);`;
+  await sql`CREATE INDEX IF NOT EXISTS idx_strategy_deliv_tenant_owner ON strategy_deliverables(LOWER(tenant_slug), accountable_owner_id);`;
+  await sql`CREATE INDEX IF NOT EXISTS idx_strategy_deliv_tenant_dept ON strategy_deliverables(LOWER(tenant_slug), department_code);`;
 
+  await sql`
     CREATE TABLE IF NOT EXISTS strategy_deliverable_dependencies (
       id VARCHAR(191) PRIMARY KEY,
       tenant_slug VARCHAR(191) NOT NULL,
@@ -353,7 +377,9 @@ export async function ensureStrategyTables(sql: any, tenantSlug: string) {
       created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
       UNIQUE(tenant_slug, deliverable_id, depends_on_deliverable_id)
     );
+  `;
 
+  await sql`
     CREATE TABLE IF NOT EXISTS strategy_deliverable_contributors (
       id VARCHAR(191) PRIMARY KEY,
       tenant_slug VARCHAR(191) NOT NULL,
@@ -365,7 +391,9 @@ export async function ensureStrategyTables(sql: any, tenantSlug: string) {
       created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
       UNIQUE(tenant_slug, deliverable_id, user_id)
     );
+  `;
 
+  await sql`
     CREATE TABLE IF NOT EXISTS strategy_deliverable_evidence (
       id VARCHAR(191) PRIMARY KEY,
       tenant_slug VARCHAR(191) NOT NULL,
@@ -381,7 +409,9 @@ export async function ensureStrategyTables(sql: any, tenantSlug: string) {
       notes TEXT DEFAULT '',
       created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
     );
+  `;
 
+  await sql`
     CREATE TABLE IF NOT EXISTS strategy_deliverable_comments (
       id VARCHAR(191) PRIMARY KEY,
       tenant_slug VARCHAR(191) NOT NULL,
@@ -393,7 +423,9 @@ export async function ensureStrategyTables(sql: any, tenantSlug: string) {
       body TEXT NOT NULL,
       created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
     );
+  `;
 
+  await sql`
     CREATE TABLE IF NOT EXISTS strategy_monthly_checkpoints (
       id VARCHAR(191) PRIMARY KEY,
       tenant_slug VARCHAR(191) NOT NULL,
@@ -429,8 +461,10 @@ export async function ensureStrategyTables(sql: any, tenantSlug: string) {
       updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
       UNIQUE(tenant_slug, employee_id, period_year, period_month)
     );
-    CREATE INDEX IF NOT EXISTS idx_strategy_chk_tenant_period ON strategy_monthly_checkpoints(LOWER(tenant_slug), period_year, period_month);
+  `;
+  await sql`CREATE INDEX IF NOT EXISTS idx_strategy_chk_tenant_period ON strategy_monthly_checkpoints(LOWER(tenant_slug), period_year, period_month);`;
 
+  await sql`
     CREATE TABLE IF NOT EXISTS strategy_checkpoint_items (
       id VARCHAR(191) PRIMARY KEY,
       tenant_slug VARCHAR(191) NOT NULL,
@@ -440,6 +474,8 @@ export async function ensureStrategyTables(sql: any, tenantSlug: string) {
       deliverable_title VARCHAR(255) DEFAULT '',
       weight_at_checkpoint NUMERIC(5, 2) NOT NULL DEFAULT 0,
       status_at_checkpoint VARCHAR(32) NOT NULL DEFAULT '',
+      timeliness_status VARCHAR(32) DEFAULT 'on_time',
+      points_awarded NUMERIC(5, 2) NOT NULL DEFAULT 0,
       on_time BOOLEAN NOT NULL DEFAULT TRUE,
       quality_score NUMERIC(5, 2) NOT NULL DEFAULT 0,
       exception_approved BOOLEAN NOT NULL DEFAULT FALSE,
@@ -447,7 +483,11 @@ export async function ensureStrategyTables(sql: any, tenantSlug: string) {
       evidence_urls JSONB NOT NULL DEFAULT '[]'::jsonb,
       created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
     );
+  `;
+  await sql`ALTER TABLE strategy_checkpoint_items ADD COLUMN IF NOT EXISTS timeliness_status VARCHAR(32) DEFAULT 'on_time';`;
+  await sql`ALTER TABLE strategy_checkpoint_items ADD COLUMN IF NOT EXISTS points_awarded NUMERIC(5, 2) NOT NULL DEFAULT 0;`;
 
+  await sql`
     CREATE TABLE IF NOT EXISTS strategy_payment_eligibility (
       id VARCHAR(191) PRIMARY KEY,
       tenant_slug VARCHAR(191) NOT NULL,
@@ -462,13 +502,17 @@ export async function ensureStrategyTables(sql: any, tenantSlug: string) {
       eligibility_pct NUMERIC(5, 2) NOT NULL DEFAULT 0,
       eligibility_status VARCHAR(32) NOT NULL DEFAULT 'pending',
       payroll_run_ref VARCHAR(191) DEFAULT '',
+      accounting_payout_ref VARCHAR(191) DEFAULT '',
       authorized_by VARCHAR(191) DEFAULT '',
       authorized_at TIMESTAMPTZ DEFAULT NULL,
       created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
       updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
       UNIQUE(tenant_slug, checkpoint_id)
     );
+  `;
+  await sql`ALTER TABLE strategy_payment_eligibility ADD COLUMN IF NOT EXISTS accounting_payout_ref VARCHAR(191) DEFAULT '';`;
 
+  await sql`
     CREATE TABLE IF NOT EXISTS strategy_territories (
       id VARCHAR(191) PRIMARY KEY,
       tenant_slug VARCHAR(191) NOT NULL,
@@ -482,7 +526,9 @@ export async function ensureStrategyTables(sql: any, tenantSlug: string) {
       created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
       updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
     );
+  `;
 
+  await sql`
     CREATE TABLE IF NOT EXISTS strategy_field_agents (
       id VARCHAR(191) PRIMARY KEY,
       tenant_slug VARCHAR(191) NOT NULL,
@@ -499,8 +545,10 @@ export async function ensureStrategyTables(sql: any, tenantSlug: string) {
       created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
       updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
     );
-    CREATE INDEX IF NOT EXISTS idx_strategy_agents_tenant_type ON strategy_field_agents(LOWER(tenant_slug), agent_type);
+  `;
+  await sql`CREATE INDEX IF NOT EXISTS idx_strategy_agents_tenant_type ON strategy_field_agents(LOWER(tenant_slug), agent_type);`;
 
+  await sql`
     CREATE TABLE IF NOT EXISTS strategy_field_visits (
       id VARCHAR(191) PRIMARY KEY,
       tenant_slug VARCHAR(191) NOT NULL,
@@ -518,7 +566,9 @@ export async function ensureStrategyTables(sql: any, tenantSlug: string) {
       evidence_url TEXT DEFAULT '',
       created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
     );
+  `;
 
+  await sql`
     CREATE TABLE IF NOT EXISTS strategy_field_activations (
       id VARCHAR(191) PRIMARY KEY,
       tenant_slug VARCHAR(191) NOT NULL,
@@ -535,9 +585,13 @@ export async function ensureStrategyTables(sql: any, tenantSlug: string) {
       verified_at TIMESTAMPTZ DEFAULT NULL,
       accounting_receipt_ref VARCHAR(191) DEFAULT '',
       created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+      updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
       UNIQUE(tenant_slug, attributed_account_id, product_line)
     );
+  `;
+  await sql`ALTER TABLE strategy_field_activations ADD COLUMN IF NOT EXISTS updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW();`;
 
+  await sql`
     CREATE TABLE IF NOT EXISTS strategy_commission_rules (
       id VARCHAR(191) PRIMARY KEY,
       tenant_slug VARCHAR(191) NOT NULL,
@@ -554,7 +608,9 @@ export async function ensureStrategyTables(sql: any, tenantSlug: string) {
       created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
       updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
     );
+  `;
 
+  await sql`
     CREATE TABLE IF NOT EXISTS strategy_commission_claims (
       id VARCHAR(191) PRIMARY KEY,
       tenant_slug VARCHAR(191) NOT NULL,
@@ -570,7 +626,9 @@ export async function ensureStrategyTables(sql: any, tenantSlug: string) {
       created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
       updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
     );
+  `;
 
+  await sql`
     CREATE TABLE IF NOT EXISTS strategy_mission_templates (
       id VARCHAR(191) PRIMARY KEY,
       tenant_slug VARCHAR(191) NOT NULL,
@@ -582,7 +640,9 @@ export async function ensureStrategyTables(sql: any, tenantSlug: string) {
       created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
       updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
     );
+  `;
 
+  await sql`
     CREATE TABLE IF NOT EXISTS strategy_deliverable_templates (
       id VARCHAR(191) PRIMARY KEY,
       tenant_slug VARCHAR(191) NOT NULL,
@@ -594,7 +654,9 @@ export async function ensureStrategyTables(sql: any, tenantSlug: string) {
       created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
       updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
     );
+  `;
 
+  await sql`
     CREATE TABLE IF NOT EXISTS strategy_scoring_policies (
       id VARCHAR(191) PRIMARY KEY,
       tenant_slug VARCHAR(191) NOT NULL,
@@ -607,7 +669,9 @@ export async function ensureStrategyTables(sql: any, tenantSlug: string) {
       created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
       updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
     );
+  `;
 
+  await sql`
     CREATE TABLE IF NOT EXISTS strategy_approval_workflows (
       id VARCHAR(191) PRIMARY KEY,
       tenant_slug VARCHAR(191) NOT NULL,
@@ -619,7 +683,9 @@ export async function ensureStrategyTables(sql: any, tenantSlug: string) {
       created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
       updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
     );
+  `;
 
+  await sql`
     CREATE TABLE IF NOT EXISTS strategy_notification_rules (
       id VARCHAR(191) PRIMARY KEY,
       tenant_slug VARCHAR(191) NOT NULL,
@@ -632,7 +698,9 @@ export async function ensureStrategyTables(sql: any, tenantSlug: string) {
       created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
       updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
     );
+  `;
 
+  await sql`
     CREATE TABLE IF NOT EXISTS strategy_audit_log (
       id VARCHAR(191) PRIMARY KEY,
       tenant_slug VARCHAR(191) NOT NULL,
@@ -647,8 +715,10 @@ export async function ensureStrategyTables(sql: any, tenantSlug: string) {
       reason TEXT DEFAULT '',
       created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
     );
-    CREATE INDEX IF NOT EXISTS idx_strategy_audit_tenant_created ON strategy_audit_log(LOWER(tenant_slug), created_at DESC);
+  `;
+  await sql`CREATE INDEX IF NOT EXISTS idx_strategy_audit_tenant_created ON strategy_audit_log(LOWER(tenant_slug), created_at DESC);`;
 
+  await sql`
     CREATE TABLE IF NOT EXISTS strategy_quarterly_hr_reviews (
       id VARCHAR(191) PRIMARY KEY,
       tenant_slug VARCHAR(191) NOT NULL,
@@ -678,9 +748,11 @@ export async function ensureStrategyTables(sql: any, tenantSlug: string) {
       updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
       UNIQUE(tenant_slug, employee_id, fiscal_year, quarter)
     );
-    CREATE INDEX IF NOT EXISTS idx_strategy_qhr_tenant_period ON strategy_quarterly_hr_reviews(LOWER(tenant_slug), fiscal_year, quarter);
-    CREATE INDEX IF NOT EXISTS idx_strategy_qhr_tenant_status ON strategy_quarterly_hr_reviews(LOWER(tenant_slug), status);
+  `;
+  await sql`CREATE INDEX IF NOT EXISTS idx_strategy_qhr_tenant_period ON strategy_quarterly_hr_reviews(LOWER(tenant_slug), fiscal_year, quarter);`;
+  await sql`CREATE INDEX IF NOT EXISTS idx_strategy_qhr_tenant_status ON strategy_quarterly_hr_reviews(LOWER(tenant_slug), status);`;
 
+  await sql`
     CREATE TABLE IF NOT EXISTS strategy_notification_dispatches (
       id VARCHAR(191) PRIMARY KEY,
       tenant_slug VARCHAR(191) NOT NULL,
@@ -697,8 +769,8 @@ export async function ensureStrategyTables(sql: any, tenantSlug: string) {
       status VARCHAR(32) NOT NULL DEFAULT 'sent',
       created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
     );
-    CREATE INDEX IF NOT EXISTS idx_strategy_notif_disp_tenant_created ON strategy_notification_dispatches(LOWER(tenant_slug), created_at DESC);
   `;
+  await sql`CREATE INDEX IF NOT EXISTS idx_strategy_notif_disp_tenant_created ON strategy_notification_dispatches(LOWER(tenant_slug), created_at DESC);`;
 
   initializedStrategyTenants.add(key);
 }

@@ -15,10 +15,10 @@ import { HrCheckpointSummaryPanel } from "@/components/strategy/HrCheckpointSumm
 
 export default function HRReportsPage() {
   const router = useRouter();
-  const { reviews, users, cycles } = useERPStore();
+  const { reviews, users, cycles, departments } = useERPStore();
 
   const [currentUser, setCurrentUser] = useState<User | null>(null);
-  const [selectedDept, setSelectedDept] = useState<string>("Fleet");
+  const [selectedDept, setSelectedDept] = useState<string>("");
   const [deptEmpPage, setDeptEmpPage] = useState(1);
   const itemsPerPage = 8;
 
@@ -46,9 +46,15 @@ export default function HRReportsPage() {
   const dynamicDepts = Array.from(
     new Set(users.map(u => getParentDept(u.department)).filter(Boolean))
   );
-  const depts = dynamicDepts.length > 0
-    ? dynamicDepts
-    : ["Finance & Accounts", "Fleet Operations & Maintenance", "Systems & IT / ERP", "Human Resources & Talent", "Commercial & Growth", "Executive Directorate"];
+  const depts = Array.from(new Set([...(departments || []), ...dynamicDepts])).filter(Boolean);
+
+  useEffect(() => {
+    if (depts.length > 0 && (!selectedDept || !depts.includes(selectedDept))) {
+      setSelectedDept(depts[0]);
+    } else if (depts.length === 0 && selectedDept) {
+      setSelectedDept("");
+    }
+  }, [depts, selectedDept]);
 
   // Calculate Roster Review Summary (RRS)
   const rosterReviewSummary = depts.map(d => {

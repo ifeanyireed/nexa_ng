@@ -56,7 +56,7 @@ export async function GET(request: NextRequest) {
     // Total eligible staff from "User"
     const userCountRows = await sql`
       SELECT count(*) as count FROM "User"
-      WHERE (LOWER("tenantSlug") = ${tenantSlug} OR "tenantSlug" = '' OR "tenantSlug" IS NULL);
+      WHERE LOWER("tenantSlug") = ${tenantSlug};
     `;
     const totalEligibleStaff = Math.max(1, Number(userCountRows[0]?.count) || 0);
 
@@ -78,7 +78,7 @@ export async function GET(request: NextRequest) {
       LEFT JOIN award_ballots b
         ON (b.employee_id = u.id OR LOWER(b.employee_id) = LOWER(u.email))
         AND b.event_id = ${eventId}
-      WHERE (LOWER(u."tenantSlug") = ${tenantSlug} OR u."tenantSlug" = '' OR u."tenantSlug" IS NULL)
+      WHERE LOWER(u."tenantSlug") = ${tenantSlug}
       GROUP BY COALESCE(u.department, 'General')
       ORDER BY total_staff DESC;
     `;

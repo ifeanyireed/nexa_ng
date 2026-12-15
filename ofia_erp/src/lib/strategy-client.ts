@@ -1,17 +1,28 @@
 import { getClientTenantSlug } from "@/lib/accounting-client";
 
+function sanitizeHeaderValue(val: unknown): string {
+  return String(val ?? "")
+    .replace(/[^\x20-\x7E]/g, "")
+    .trim();
+}
+
 export function getStrategyActorHeaders(): Record<string, string> {
   if (typeof window === "undefined") return {};
   try {
     const raw = localStorage.getItem("erp_current_user");
     if (raw) {
       const u = JSON.parse(raw);
+      const id = sanitizeHeaderValue(u.id);
+      const email = sanitizeHeaderValue(u.email);
+      const name = sanitizeHeaderValue(u.name);
+      const role = sanitizeHeaderValue(u.role);
+      const department = sanitizeHeaderValue(u.department);
       return {
-        ...(u.id ? { "x-actor-id": String(u.id) } : {}),
-        ...(u.email ? { "x-actor-email": String(u.email) } : {}),
-        ...(u.name ? { "x-actor-name": String(u.name) } : {}),
-        ...(u.role ? { "x-actor-role": String(u.role) } : {}),
-        ...(u.department ? { "x-actor-department": String(u.department) } : {}),
+        ...(id ? { "x-actor-id": id } : {}),
+        ...(email ? { "x-actor-email": email } : {}),
+        ...(name ? { "x-actor-name": name } : {}),
+        ...(role ? { "x-actor-role": role } : {}),
+        ...(department ? { "x-actor-department": department } : {}),
       };
     }
   } catch {}
@@ -22,7 +33,7 @@ export async function strategyFetch(
   path: string,
   init: RequestInit = {}
 ): Promise<Response> {
-  const tenant = getClientTenantSlug();
+  const tenant = sanitizeHeaderValue(getClientTenantSlug());
   const headers = new Headers(init.headers || {});
   if (tenant) {
     headers.set("x-tenant-slug", tenant);

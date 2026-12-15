@@ -2290,6 +2290,8 @@ export function ErpAdminShell({
                     if (tab.href === "/erp/admin/departments") return pathname.startsWith("/erp/admin/departments");
                     if (tab.href === "/erp/admin/mobility") return pathname === "/erp/admin/mobility";
                     if (tab.href === "/erp/admin/workforce") return pathname === "/erp/admin/workforce";
+                    if (tab.href === "/erp/strategy") return pathname === "/erp/strategy";
+                    if (tab.href === "/erp/manager/strategy") return pathname === "/erp/manager/strategy";
                     if (tab.href === "/tenant") return pathname === "/tenant";
                     if (tab.href === "/erp/accountant") return pathname === "/erp/accountant" || pathname === "/erp/accountant/overview";
                     if (

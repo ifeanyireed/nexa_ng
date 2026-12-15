@@ -48,9 +48,20 @@ interface DepartmentItem {
   name: string;
   head: string;
   headCount: number;
-  budget: string;
-  costCenter: string;
+  budget?: string;
+  costCenter?: string;
+  departmentGroup?: string;
   tenantSlug?: string;
+}
+
+interface DepartmentGroupItem {
+  id: string;
+  name: string;
+  description: string;
+  color: string;
+  head_name: string;
+  departmentCodes?: string[];
+  departments?: string[];
 }
 
 interface StaffUser {
@@ -66,15 +77,6 @@ interface StaffUser {
   company?: string;
 }
 
-const DEFAULT_DEPARTMENTS: DepartmentItem[] = [
-  { code: "DEPT-FIN", name: "Finance & Accounts", head: "Oluwatobiloba Olateju", headCount: 8, budget: "₦42,000,000", costCenter: "CC-101" },
-  { code: "DEPT-FLT", name: "Fleet Operations & Maintenance", head: "Babajide Sanwo", headCount: 28, budget: "₦95,000,000", costCenter: "CC-201" },
-  { code: "DEPT-IT", name: "Systems & IT / ERP", head: "Grace Jude", headCount: 6, budget: "₦28,000,000", costCenter: "CC-301" },
-  { code: "DEPT-HR", name: "Human Resources & Talent", head: "Goldy Okeke", headCount: 5, budget: "₦18,500,000", costCenter: "CC-401" },
-  { code: "DEPT-MKT", name: "Commercial & Growth", head: "Chioma Okonkwo", headCount: 12, budget: "₦35,000,000", costCenter: "CC-501" },
-  { code: "DEPT-EXE", name: "Executive Directorate", head: "Dr. Babatunde Jinadu (MD)", headCount: 4, budget: "₦50,000,000", costCenter: "CC-001" },
-];
-
 function ERPDepartmentsContent() {
   const router = useRouter();
   const { user } = useAuth();
@@ -89,13 +91,14 @@ function ERPDepartmentsContent() {
     reloadTenants,
   } = useActiveTenant(user?.email, tenantSlugParam);
 
-  const [departments, setDepartments] = useState<DepartmentItem[]>(DEFAULT_DEPARTMENTS);
+  const [departments, setDepartments] = useState<DepartmentItem[]>([]);
+  const [departmentGroups, setDepartmentGroups] = useState<DepartmentGroupItem[]>([]);
   const [users, setUsers] = useState<StaffUser[]>([]);
   const [isLoadingDepartments, setIsLoadingDepartments] = useState(true);
   const [isSaving, setIsSaving] = useState(false);
   const [toastMessage, setToastMessage] = useState<string | null>(null);
   const [search, setSearch] = useState("");
-  const [costCenterFilter, setCostCenterFilter] = useState("");
+  const [groupFilter, setGroupFilter] = useState("");
   const [viewMode, setViewMode] = useState<"table" | "grid">("table");
 
   // Pagination
@@ -109,8 +112,16 @@ function ERPDepartmentsContent() {
   const [formCode, setFormCode] = useState("");
   const [formName, setFormName] = useState("");
   const [formHead, setFormHead] = useState("");
-  const [formBudget, setFormBudget] = useState("");
-  const [formCostCenter, setFormCostCenter] = useState("");
+  const [formGroup, setFormGroup] = useState("");
+
+  // Modal State for Department Groups (MD Rollup)
+  const [isGroupModalOpen, setIsGroupModalOpen] = useState(false);
+  const [editingGroup, setEditingGroup] = useState<DepartmentGroupItem | null>(null);
+  const [grpName, setGrpName] = useState("");
+  const [grpDesc, setGrpDesc] = useState("");
+  const [grpColor, setGrpColor] = useState("#1A56DB");
+  const [grpHead, setGrpHead] = useState("");
+  const [grpDeptCodes, setGrpDeptCodes] = useState<string[]>([]);
 
   // Modal State for Viewing Members
   const [viewingDept, setViewingDept] = useState<DepartmentItem | null>(null);
@@ -145,11 +156,14 @@ function ERPDepartmentsContent() {
   const fetchDepartmentData = async () => {
     try {
       setIsLoadingDepartments(true);
-      const headers: Record<string, string> = {};
       const slug = activeTenant?.slug || "";
-      if (slug) {
-        headers["x-tenant-slug"] = slug;
+      if (!slug) {
+        setDepartments([]);
+        setDepartmentGroups([]);
+        setUsers([]);
+        return;
       }
+      const headers: Record<string, string> = { "x-tenant-slug": slug };
 
       // 1. Fetch live staff users
       const userUrl = slug ? `/api/erp/users?tenant=${encodeURIComponent(slug)}` : "/api/erp/users";
@@ -184,16 +198,25 @@ function ERPDepartmentsContent() {
         }
       }
 
-      // 2. Fetch departments from ERP
+      // 2. Fetch departments & department groups from ERP
       const deptUrl = slug ? `/api/erp/departments?tenant=${encodeURIComponent(slug)}` : "/api/erp/departments";
-      const res = await fetch(deptUrl, { headers, cache: "no-store" });
+      const grpUrl = slug ? `/api/erp/department-groups?tenant=${encodeURIComponent(slug)}` : "/api/erp/department-groups";
+      const [res, grpRes] = await Promise.all([
+        fetch(deptUrl, { headers, cache: "no-store" }),
+        fetch(grpUrl, { headers, cache: "no-store" }).catch(() => null),
+      ]);
 
-      let baseDepts: DepartmentItem[] = DEFAULT_DEPARTMENTS;
+      if (grpRes && grpRes.ok) {
+        const gData = await grpRes.json().catch(() => null);
+        setDepartmentGroups(gData?.success && Array.isArray(gData.groups) ? gData.groups : []);
+      } else {
+        setDepartmentGroups([]);
+      }
+
+      let baseDepts: DepartmentItem[] = [];
       if (res.ok) {
         const data = await res.json();
-        if (Array.isArray(data) && data.length > 0) {
-          baseDepts = data;
-        }
+        baseDepts = Array.isArray(data) ? data : [];
       }
 
       // 3. Match and compute real-time dynamic headcount and assigned staff
@@ -242,8 +265,7 @@ function ERPDepartmentsContent() {
     setFormCode(`DEPT-${Math.floor(100 + Math.random() * 900)}`);
     setFormName("");
     setFormHead("");
-    setFormBudget("₦25,000,000");
-    setFormCostCenter(`CC-${Math.floor(100 + Math.random() * 900)}`);
+    setFormGroup("");
     setIsFormModalOpen(true);
   };
 
@@ -252,9 +274,62 @@ function ERPDepartmentsContent() {
     setFormCode(dept.code);
     setFormName(dept.name);
     setFormHead(dept.head);
-    setFormBudget(dept.budget);
-    setFormCostCenter(dept.costCenter);
+    setFormGroup(dept.departmentGroup || "");
     setIsFormModalOpen(true);
+  };
+
+  const handleOpenGroupModal = (group: DepartmentGroupItem | null) => {
+    setEditingGroup(group);
+    setGrpName(group?.name || "");
+    setGrpDesc(group?.description || "");
+    setGrpColor(group?.color || "#1A56DB");
+    setGrpHead(group?.head_name || "");
+    setGrpDeptCodes(group?.departmentCodes || []);
+    setIsGroupModalOpen(true);
+  };
+
+  const handleSaveGroup = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!grpName.trim()) return;
+    try {
+      setIsSaving(true);
+      const slug = activeTenant?.slug || "";
+      const res = await fetch("/api/erp/department-groups", {
+        method: editingGroup ? "PATCH" : "POST",
+        headers: {
+          "Content-Type": "application/json",
+          ...(slug ? { "x-tenant-slug": slug } : {}),
+        },
+        body: JSON.stringify({
+          id: editingGroup?.id,
+          name: grpName.trim(),
+          description: grpDesc.trim(),
+          color: grpColor,
+          headName: grpHead.trim(),
+          departmentCodes: grpDeptCodes,
+          replaceAssignments: true,
+          tenantSlug: slug || undefined,
+        }),
+      });
+      if (!res.ok) throw new Error("Failed to save department group");
+      showToast(editingGroup ? `Group '${grpName}' updated!` : `Group '${grpName}' created!`);
+      setIsGroupModalOpen(false);
+      await fetchDepartmentData();
+    } catch (err: any) {
+      showToast(err?.message || "Failed to save department group");
+    } finally {
+      setIsSaving(false);
+    }
+  };
+
+  const handleDeleteGroup = async (group: DepartmentGroupItem) => {
+    const slug = activeTenant?.slug || "";
+    await fetch(`/api/erp/department-groups?id=${encodeURIComponent(group.id)}`, {
+      method: "DELETE",
+      headers: slug ? { "x-tenant-slug": slug } : {},
+    });
+    showToast(`Group '${group.name}' removed.`);
+    await fetchDepartmentData();
   };
 
   const handleSaveDepartment = async (e: React.FormEvent) => {
@@ -268,8 +343,7 @@ function ERPDepartmentsContent() {
         name: formName.trim(),
         head: formHead.trim() || "Pending Appointment",
         headCount: editingDept ? editingDept.headCount : 1,
-        budget: formBudget.trim() ? (formBudget.startsWith("₦") ? formBudget : `₦${formBudget}`) : "₦10,000,000",
-        costCenter: formCostCenter.trim() || `CC-${departments.length + 100}`,
+        departmentGroup: formGroup.trim(),
         tenantSlug: activeTenant?.slug || undefined,
       };
 
@@ -301,8 +375,7 @@ function ERPDepartmentsContent() {
         name: formName.trim(),
         head: formHead.trim() || "Pending Appointment",
         headCount: editingDept ? editingDept.headCount : 1,
-        budget: formBudget.trim() ? (formBudget.startsWith("₦") ? formBudget : `₦${formBudget}`) : "₦10,000,000",
-        costCenter: formCostCenter.trim() || `CC-${departments.length + 100}`,
+        departmentGroup: formGroup.trim(),
       };
 
       if (editingDept) {
@@ -345,10 +418,6 @@ function ERPDepartmentsContent() {
 
   const displayTenantName = activeTenant?.name || "Enterprise Workspace";
 
-  const costCentersList = useMemo(() => {
-    return Array.from(new Set(departments.map((d) => d.costCenter))).filter(Boolean).sort();
-  }, [departments]);
-
   const filteredDepts = useMemo(() => {
     const q = search.toLowerCase().trim();
     return departments.filter((d) => {
@@ -357,12 +426,12 @@ function ERPDepartmentsContent() {
         d.name.toLowerCase().includes(q) ||
         d.code.toLowerCase().includes(q) ||
         d.head.toLowerCase().includes(q) ||
-        d.costCenter.toLowerCase().includes(q);
-      const matchesCostCenter =
-        costCenterFilter === "" || d.costCenter === costCenterFilter;
-      return matchesSearch && matchesCostCenter;
+        (d.departmentGroup || "").toLowerCase().includes(q);
+      const matchesGroup =
+        groupFilter === "" || (d.departmentGroup || "") === groupFilter;
+      return matchesSearch && matchesGroup;
     });
-  }, [departments, search, costCenterFilter]);
+  }, [departments, search, groupFilter]);
 
   const totalPages = Math.max(1, Math.ceil(filteredDepts.length / itemsPerPage));
 
@@ -402,8 +471,8 @@ function ERPDepartmentsContent() {
 
   return (
     <ErpAdminShell
-      title="Corporate Divisions & Cost Centers"
-      subtitle={`Enterprise organizational divisions, budgetary cost centers, leadership lines, and staff headcount for ${displayTenantName}.`}
+      title="Corporate Divisions & Departments"
+      subtitle={`Enterprise organizational divisions, department groups, leadership lines, and staff headcount for ${displayTenantName}.`}
       activeModule="users"
       action={
         <div className="flex items-center gap-2.5 flex-wrap">
@@ -473,12 +542,12 @@ function ERPDepartmentsContent() {
               sub: "Active personnel assigned",
             },
             {
-              label: "Cost Centers Live",
-              value: isLoadingDepartments ? "..." : `${costCentersList.length} Active CCs`,
-              change: "Balanced",
+              label: "Department Groups",
+              value: isLoadingDepartments ? "..." : `${departmentGroups.length} Active`,
+              change: "Rollup",
               trend: "up",
               icon: <Target className="w-5 h-5 text-purple-500" />,
-              sub: "Budgetary units managed",
+              sub: "MD performance rollup groups",
             },
             {
               label: "Active Tenant",
@@ -491,16 +560,88 @@ function ERPDepartmentsContent() {
           ]}
         />
 
+        {/* DEPARTMENT PERFORMANCE GROUPS (MD ROLLUP) */}
+        <NexaCard variant="glass" padding="lg" className="space-y-4 rounded-3xl">
+          <div className="flex flex-col sm:flex-row justify-between sm:items-center gap-3 pb-3 border-b border-[var(--nexa-border)]">
+            <div>
+              <h3 className="font-extrabold text-sm text-[var(--nexa-text-primary)]">
+                Department Performance Groups (MD Rollup)
+              </h3>
+              <p className="text-[11px] text-[var(--nexa-text-muted)] font-medium">
+                Tie multiple departments into executive groups so MD Portal dials aggregate cumulative staff performance per group.
+              </p>
+            </div>
+            <NexaButton
+              size="sm"
+              variant="outline"
+              onClick={() => handleOpenGroupModal(null)}
+              className="rounded-full text-xs font-bold shrink-0"
+              leftIcon={<Plus className="w-3.5 h-3.5" />}
+            >
+              Create Group
+            </NexaButton>
+          </div>
+
+          {departmentGroups.length === 0 ? (
+            <p className="text-xs text-[var(--nexa-text-muted)]">
+              No department groups configured yet. Create a group to combine departments into cumulative MD performance dials.
+            </p>
+          ) : (
+            <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
+              {departmentGroups.map((grp) => (
+                <div key={grp.id} className="p-4 rounded-2xl border border-[var(--nexa-border)] bg-[var(--nexa-bg-base)]/60 space-y-2.5">
+                  <div className="flex items-center justify-between gap-2">
+                    <div className="flex items-center gap-2 min-w-0">
+                      <span className="w-3 h-3 rounded-full shrink-0" style={{ backgroundColor: grp.color || "#1A56DB" }} />
+                      <span className="font-bold text-xs text-[var(--nexa-text-primary)] truncate">{grp.name}</span>
+                    </div>
+                    <div className="flex items-center gap-1 shrink-0">
+                      <button
+                        onClick={() => handleOpenGroupModal(grp)}
+                        className="p-1 rounded-full hover:bg-[var(--nexa-bg-surface)] text-[var(--nexa-text-muted)] hover:text-[#1A56DB] cursor-pointer"
+                        title="Edit Group"
+                      >
+                        <Edit3 className="w-3.5 h-3.5" />
+                      </button>
+                      <button
+                        onClick={() => handleDeleteGroup(grp)}
+                        className="p-1 rounded-full hover:bg-red-500/10 text-[var(--nexa-text-muted)] hover:text-red-500 cursor-pointer"
+                        title="Delete Group"
+                      >
+                        <Trash2 className="w-3.5 h-3.5" />
+                      </button>
+                    </div>
+                  </div>
+                  {grp.head_name && (
+                    <p className="text-[11px] text-[var(--nexa-text-muted)]">Lead: {grp.head_name}</p>
+                  )}
+                  <div className="flex flex-wrap gap-1.5">
+                    {(grp.departments || []).length === 0 ? (
+                      <span className="text-[10px] text-[var(--nexa-text-muted)] italic">No departments assigned</span>
+                    ) : (
+                      (grp.departments || []).map((dn) => (
+                        <span key={dn} className="text-[10px] font-semibold px-2 py-0.5 rounded-full bg-[var(--nexa-bg-surface)] border border-[var(--nexa-border)] text-[var(--nexa-text-primary)]">
+                          {dn}
+                        </span>
+                      ))
+                    )}
+                  </div>
+                </div>
+              ))}
+            </div>
+          )}
+        </NexaCard>
+
         {/* DIVISIONS CARD CONTAINER */}
         <NexaCard variant="glass" padding="lg" className="space-y-4 rounded-3xl">
           {/* Card Header & Controls */}
           <div className="flex flex-col sm:flex-row justify-between sm:items-center gap-3 pb-3 border-b border-[var(--nexa-border)]">
             <div>
               <h3 className="font-extrabold text-sm text-[var(--nexa-text-primary)]">
-                Corporate Divisions & Cost Center Roster
+                Corporate Divisions &amp; Departments Roster
               </h3>
               <p className="text-[11px] text-[var(--nexa-text-muted)] font-medium">
-                Administrative hierarchy, budgetary cost centers, and divisional leadership lines
+                Administrative hierarchy, department groups, and divisional leadership lines
               </p>
             </div>
 
@@ -521,17 +662,17 @@ function ERPDepartmentsContent() {
               </div>
 
               <select
-                value={costCenterFilter}
+                value={groupFilter}
                 onChange={(e) => {
-                  setCostCenterFilter(e.target.value);
+                  setGroupFilter(e.target.value);
                   setPage(1);
                 }}
                 className="px-3 py-1.5 bg-[var(--nexa-bg-base)] border border-[var(--nexa-border)] text-[var(--nexa-text-primary)] font-bold rounded-full text-xs outline-none cursor-pointer"
               >
-                <option value="">All Cost Centers</option>
-                {costCentersList.map((cc) => (
-                  <option key={cc} value={cc}>
-                    {cc}
+                <option value="">All Groups</option>
+                {departmentGroups.map((g) => (
+                  <option key={g.id} value={g.name}>
+                    {g.name}
                   </option>
                 ))}
               </select>
@@ -563,7 +704,9 @@ function ERPDepartmentsContent() {
             </div>
           ) : filteredDepts.length === 0 ? (
             <div className="p-12 text-center text-xs text-[var(--nexa-text-muted)]">
-              No departmental divisions match the selected filters.
+              {departments.length === 0
+                ? 'No departments configured for this workspace yet. Click "New Division" to create your first department.'
+                : "No departmental divisions match the selected filters."}
             </div>
           ) : viewMode === "table" ? (
             <div className="overflow-x-auto">
@@ -572,8 +715,7 @@ function ERPDepartmentsContent() {
                   <tr className="border-b border-[var(--nexa-border)] text-[var(--nexa-text-muted)]">
                     <th className="pb-3 px-3 font-bold uppercase tracking-wider">Division Name & Code</th>
                     <th className="pb-3 px-3 font-bold uppercase tracking-wider">Divisional Lead</th>
-                    <th className="pb-3 px-3 font-bold uppercase tracking-wider">Cost Center</th>
-                    <th className="pb-3 px-3 font-bold uppercase tracking-wider">Budget Allocation</th>
+                    <th className="pb-3 px-3 font-bold uppercase tracking-wider">Department Group</th>
                     <th className="pb-3 px-3 font-bold uppercase tracking-wider">Headcount</th>
                     <th className="pb-3 px-3 font-bold uppercase tracking-wider text-right">Actions</th>
                   </tr>
@@ -604,14 +746,13 @@ function ERPDepartmentsContent() {
                           </div>
                         </td>
                         <td className="py-3.5 px-3">
-                          <NexaBadge variant="brand" size="sm" className="rounded-full">
-                            {d.costCenter}
-                          </NexaBadge>
-                        </td>
-                        <td className="py-3.5 px-3">
-                          <span className="font-extrabold bg-emerald-500/10 text-emerald-600 border border-emerald-500/20 px-2.5 py-0.5 rounded-full text-xs font-mono">
-                            {d.budget}
-                          </span>
+                          {d.departmentGroup ? (
+                            <NexaBadge variant="brand" size="sm" className="rounded-full">
+                              {d.departmentGroup}
+                            </NexaBadge>
+                          ) : (
+                            <span className="text-[11px] text-[var(--nexa-text-muted)]">Ungrouped</span>
+                          )}
                         </td>
                         <td className="py-3.5 px-3">
                           <div className="flex items-center gap-2">
@@ -681,9 +822,6 @@ function ERPDepartmentsContent() {
                           <span className="text-xs font-mono font-bold text-[#1A56DB] bg-blue-500/10 px-2 py-0.5 rounded-full border border-blue-500/20">
                             {d.code}
                           </span>
-                          <NexaBadge variant="brand" size="sm" className="rounded-full">
-                            {d.costCenter}
-                          </NexaBadge>
                         </div>
                         <div className="flex items-center gap-1 opacity-80 group-hover:opacity-100 transition-opacity">
                           <button
@@ -704,6 +842,11 @@ function ERPDepartmentsContent() {
                       </div>
 
                       <h3 className="font-bold text-sm text-[var(--nexa-text-primary)] leading-tight">{d.name}</h3>
+                      {d.departmentGroup && (
+                        <span className="inline-block text-[10px] font-bold px-2 py-0.5 rounded-full bg-indigo-500/10 text-indigo-600 dark:text-indigo-400 border border-indigo-500/20">
+                          Group: {d.departmentGroup}
+                        </span>
+                      )}
 
                       <div className="space-y-2 text-xs text-[var(--nexa-text-secondary)] font-mono pt-2 border-t border-[var(--nexa-border)]">
                         <div className="flex justify-between items-center">
@@ -711,10 +854,6 @@ function ERPDepartmentsContent() {
                           <span className="font-bold text-[var(--nexa-text-primary)] truncate max-w-[170px]" title={d.head}>
                             {d.head}
                           </span>
-                        </div>
-                        <div className="flex justify-between items-center">
-                          <span className="text-[var(--nexa-text-muted)]">Budget Allocation:</span>
-                          <span className="font-bold text-emerald-600 dark:text-emerald-400">{d.budget}</span>
                         </div>
                         <div className="flex justify-between items-center pt-1">
                           <span className="text-[var(--nexa-text-muted)]">Staff Enrolled:</span>
@@ -767,6 +906,106 @@ function ERPDepartmentsContent() {
       </div>
 
       {/* ADD / EDIT DEPARTMENT MODAL */}
+      {isGroupModalOpen && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-xs font-sans">
+          <div className="w-full max-w-md bg-[var(--nexa-bg-surface)] border border-[var(--nexa-border)] rounded-3xl p-6 shadow-2xl space-y-4">
+            <div className="flex items-center justify-between border-b border-[var(--nexa-border)] pb-3">
+              <div>
+                <h2 className="text-base font-black text-[var(--nexa-text-primary)]">
+                  {editingGroup ? "Edit Department Group" : "Create Department Group"}
+                </h2>
+                <p className="text-xs text-[var(--nexa-text-secondary)]">
+                  Select which departments roll up into this executive performance dial.
+                </p>
+              </div>
+              <button
+                onClick={() => setIsGroupModalOpen(false)}
+                className="p-1.5 rounded-full hover:bg-[var(--nexa-bg-base)] text-[var(--nexa-text-muted)] cursor-pointer"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            <form onSubmit={handleSaveGroup} className="space-y-3.5">
+              <div className="grid grid-cols-3 gap-3">
+                <div className="col-span-2 space-y-1">
+                  <label className="text-xs font-bold text-[var(--nexa-text-primary)]">Group Name *</label>
+                  <input
+                    type="text"
+                    required
+                    placeholder="e.g. Commercial & Growth"
+                    value={grpName}
+                    onChange={(e) => setGrpName(e.target.value)}
+                    className="w-full px-3.5 py-2 text-xs rounded-xl bg-[var(--nexa-bg-base)] border border-[var(--nexa-border)] outline-none focus:border-[#1A56DB] text-[var(--nexa-text-primary)]"
+                  />
+                </div>
+                <div className="space-y-1">
+                  <label className="text-xs font-bold text-[var(--nexa-text-primary)]">Dial Color</label>
+                  <select
+                    value={grpColor}
+                    onChange={(e) => setGrpColor(e.target.value)}
+                    className="w-full px-2.5 py-2 text-xs rounded-xl bg-[var(--nexa-bg-base)] border border-[var(--nexa-border)] outline-none text-[var(--nexa-text-primary)]"
+                  >
+                    <option value="#1A56DB">Blue</option>
+                    <option value="#059669">Emerald</option>
+                    <option value="#7C3AED">Purple</option>
+                    <option value="#D97706">Amber</option>
+                    <option value="#DC2626">Rose</option>
+                    <option value="#0891B2">Cyan</option>
+                  </select>
+                </div>
+              </div>
+
+              <div className="space-y-1">
+                <label className="text-xs font-bold text-[var(--nexa-text-primary)]">Group Lead (Optional)</label>
+                <input
+                  type="text"
+                  placeholder="e.g. Chief Operating Officer"
+                  value={grpHead}
+                  onChange={(e) => setGrpHead(e.target.value)}
+                  className="w-full px-3.5 py-2 text-xs rounded-xl bg-[var(--nexa-bg-base)] border border-[var(--nexa-border)] outline-none focus:border-[#1A56DB] text-[var(--nexa-text-primary)]"
+                />
+              </div>
+
+              <div className="space-y-1.5">
+                <label className="text-xs font-bold text-[var(--nexa-text-primary)]">Member Departments</label>
+                <div className="max-h-40 overflow-y-auto space-y-1.5 p-2.5 rounded-xl bg-[var(--nexa-bg-base)] border border-[var(--nexa-border)]">
+                  {departments.map((dept) => {
+                    const checked = grpDeptCodes.includes(dept.code);
+                    return (
+                      <label key={dept.code} className="flex items-center gap-2 text-xs cursor-pointer">
+                        <input
+                          type="checkbox"
+                          checked={checked}
+                          onChange={() =>
+                            setGrpDeptCodes((prev) =>
+                              checked ? prev.filter((c) => c !== dept.code) : [...prev, dept.code]
+                            )
+                          }
+                          className="accent-[#1A56DB]"
+                        />
+                        <span className="font-semibold text-[var(--nexa-text-primary)]">{dept.name}</span>
+                        <span className="text-[10px] text-[var(--nexa-text-muted)] font-mono">({dept.code})</span>
+                      </label>
+                    );
+                  })}
+                </div>
+              </div>
+
+              <div className="pt-3 border-t border-[var(--nexa-border)] flex items-center justify-end gap-2">
+                <NexaButton size="sm" variant="outline" type="button" onClick={() => setIsGroupModalOpen(false)} className="rounded-full px-4 font-bold">
+                  Cancel
+                </NexaButton>
+                <NexaButton size="sm" variant="primary" type="submit" disabled={isSaving} className="bg-[#1A56DB] text-white rounded-full font-bold px-4">
+                  {isSaving ? "Saving..." : editingGroup ? "Update Group" : "Create Group"}
+                </NexaButton>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+
+      {/* ADD / EDIT DEPARTMENT MODAL */}
       {isFormModalOpen && (
         <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-xs font-sans">
           <div className="w-full max-w-md bg-[var(--nexa-bg-surface)] border border-[var(--nexa-border)] rounded-3xl p-6 shadow-2xl space-y-4 animate-in fade-in zoom-in-95 duration-150">
@@ -776,7 +1015,7 @@ function ERPDepartmentsContent() {
                   {editingDept ? "Edit Corporate Division" : "Add Corporate Division"}
                 </h2>
                 <p className="text-xs text-[var(--nexa-text-secondary)]">
-                  Configure corporate division and financial cost center for &apos;{displayTenantName}&apos;.
+                  Configure corporate division and department group for &apos;{displayTenantName}&apos;.
                 </p>
               </div>
               <button
@@ -788,28 +1027,16 @@ function ERPDepartmentsContent() {
             </div>
 
             <form onSubmit={handleSaveDepartment} className="space-y-3.5">
-              <div className="grid grid-cols-2 gap-3">
-                <div className="space-y-1">
-                  <label className="text-xs font-bold text-[var(--nexa-text-primary)]">Division Code *</label>
-                  <input
-                    type="text"
-                    required
-                    placeholder="e.g. DIV-OPS"
-                    value={formCode}
-                    onChange={(e) => setFormCode(e.target.value)}
-                    className="w-full px-3.5 py-2 text-xs rounded-xl bg-[var(--nexa-bg-base)] border border-[var(--nexa-border)] outline-none focus:border-[#1A56DB] font-mono text-[var(--nexa-text-primary)]"
-                  />
-                </div>
-                <div className="space-y-1">
-                  <label className="text-xs font-bold text-[var(--nexa-text-primary)]">Cost Center</label>
-                  <input
-                    type="text"
-                    placeholder="e.g. CC-601"
-                    value={formCostCenter}
-                    onChange={(e) => setFormCostCenter(e.target.value)}
-                    className="w-full px-3.5 py-2 text-xs rounded-xl bg-[var(--nexa-bg-base)] border border-[var(--nexa-border)] outline-none focus:border-[#1A56DB] font-mono text-[var(--nexa-text-primary)]"
-                  />
-                </div>
+              <div className="space-y-1">
+                <label className="text-xs font-bold text-[var(--nexa-text-primary)]">Division Code *</label>
+                <input
+                  type="text"
+                  required
+                  placeholder="e.g. DIV-OPS"
+                  value={formCode}
+                  onChange={(e) => setFormCode(e.target.value)}
+                  className="w-full px-3.5 py-2 text-xs rounded-xl bg-[var(--nexa-bg-base)] border border-[var(--nexa-border)] outline-none focus:border-[#1A56DB] font-mono text-[var(--nexa-text-primary)]"
+                />
               </div>
 
               <div className="space-y-1">
@@ -824,42 +1051,44 @@ function ERPDepartmentsContent() {
                 />
               </div>
 
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                <div className="space-y-1">
-                  <label className="text-xs font-bold text-[var(--nexa-text-primary)]">Divisional Lead</label>
-                  {potentialManagers.length > 0 ? (
-                    <select
-                      value={formHead}
-                      onChange={(e) => setFormHead(e.target.value)}
-                      className="w-full px-3.5 py-2 text-xs rounded-xl bg-[var(--nexa-bg-base)] border border-[var(--nexa-border)] outline-none focus:border-[#1A56DB] text-[var(--nexa-text-primary)] cursor-pointer"
-                    >
-                      <option value="">-- Select Divisional Lead --</option>
-                      {potentialManagers.map((m) => (
-                        <option key={m.id} value={m.name}>
-                          {m.name} ({m.designation || m.role})
-                        </option>
-                      ))}
-                    </select>
-                  ) : (
-                    <input
-                      type="text"
-                      placeholder="e.g. Samuel Ade"
-                      value={formHead}
-                      onChange={(e) => setFormHead(e.target.value)}
-                      className="w-full px-3.5 py-2 text-xs rounded-xl bg-[var(--nexa-bg-base)] border border-[var(--nexa-border)] outline-none focus:border-[#1A56DB] text-[var(--nexa-text-primary)]"
-                    />
-                  )}
-                </div>
-                <div className="space-y-1">
-                  <label className="text-xs font-bold text-[var(--nexa-text-primary)]">Annual Budget</label>
+              <div className="space-y-1">
+                <label className="text-xs font-bold text-[var(--nexa-text-primary)]">Divisional Lead</label>
+                {potentialManagers.length > 0 ? (
+                  <select
+                    value={formHead}
+                    onChange={(e) => setFormHead(e.target.value)}
+                    className="w-full px-3.5 py-2 text-xs rounded-xl bg-[var(--nexa-bg-base)] border border-[var(--nexa-border)] outline-none focus:border-[#1A56DB] text-[var(--nexa-text-primary)] cursor-pointer"
+                  >
+                    <option value="">-- Select Divisional Lead --</option>
+                    {potentialManagers.map((m) => (
+                      <option key={m.id} value={m.name}>
+                        {m.name} ({m.designation || m.role})
+                      </option>
+                    ))}
+                  </select>
+                ) : (
                   <input
                     type="text"
-                    placeholder="e.g. 25,000,000"
-                    value={formBudget}
-                    onChange={(e) => setFormBudget(e.target.value)}
+                    placeholder="e.g. Samuel Ade"
+                    value={formHead}
+                    onChange={(e) => setFormHead(e.target.value)}
                     className="w-full px-3.5 py-2 text-xs rounded-xl bg-[var(--nexa-bg-base)] border border-[var(--nexa-border)] outline-none focus:border-[#1A56DB] text-[var(--nexa-text-primary)]"
                   />
-                </div>
+                )}
+              </div>
+
+              <div className="space-y-1">
+                <label className="text-xs font-bold text-[var(--nexa-text-primary)]">Department Group (MD Rollup)</label>
+                <select
+                  value={formGroup}
+                  onChange={(e) => setFormGroup(e.target.value)}
+                  className="w-full px-3.5 py-2 text-xs rounded-xl bg-[var(--nexa-bg-base)] border border-[var(--nexa-border)] outline-none focus:border-[#1A56DB] text-[var(--nexa-text-primary)] cursor-pointer"
+                >
+                  <option value="">Ungrouped / Standalone</option>
+                  {departmentGroups.map((g) => (
+                    <option key={g.id} value={g.name}>{g.name}</option>
+                  ))}
+                </select>
               </div>
 
               <div className="pt-3 border-t border-[var(--nexa-border)] flex items-center justify-end gap-2">
@@ -898,9 +1127,11 @@ function ERPDepartmentsContent() {
                   <span className="text-xs font-mono font-bold text-[#1A56DB] bg-blue-500/10 px-2 py-0.5 rounded-full border border-blue-500/20">
                     {viewingDept.code}
                   </span>
-                  <NexaBadge variant="brand" size="sm" className="rounded-full">
-                    {viewingDept.costCenter}
-                  </NexaBadge>
+                  {viewingDept.departmentGroup && (
+                    <NexaBadge variant="brand" size="sm" className="rounded-full">
+                      {viewingDept.departmentGroup}
+                    </NexaBadge>
+                  )}
                 </div>
                 <h2 className="text-base font-black text-[var(--nexa-text-primary)] mt-1">
                   {viewingDept.name} — Staff Roster

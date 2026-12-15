@@ -208,7 +208,7 @@ export async function POST(request: Request) {
       }
       const id = `ctr-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
       await sql`
-        INSERT INTO strategy_deliverable_contributors (id, tenant_slug, deliverable_id, user_id, user_name, role_note)
+        INSERT INTO strategy_deliverable_contributors (id, tenant_slug, deliverable_id, user_id, user_name, contribution_role)
         VALUES (${id}, ${tenantSlug}, ${delivId}, ${userId}, ${userName}, ${String(body.roleNote || "Contributor")})
         ON CONFLICT (tenant_slug, deliverable_id, user_id) DO NOTHING;
       `;

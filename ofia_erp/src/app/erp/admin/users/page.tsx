@@ -45,6 +45,7 @@ interface ERPStaffUser {
   email: string;
   role: RoleKey;
   department: string;
+  departmentGroup?: string;
   designation: string;
   managerName?: string;
   managerId?: string;
@@ -54,157 +55,6 @@ interface ERPStaffUser {
   status: "ACTIVE" | "ON_LEAVE" | "TERMINATED";
   assignedPages?: string[];
 }
-
-// Comprehensive tenant-specific departments and operational units
-const TENANT_SPECIFIC_DEPARTMENTS: Record<string, string[]> = {
-  // New Era Transport Solutions (Transport & Logistics Operations)
-  neweratransports: [
-    "Fleet 1 (Bus Assistant)",
-    "Fleet 2 (Fleet Supervisor)",
-    "Fleet 4 (Facility Manager)",
-    "Fleet 5 (Fleet Maintenance North)",
-    "Fleet 6 (Fleet Operations Manager)",
-    "Fleet 7 (HSE Executive)",
-    "Fleet 8 (Fleet Supervisor)",
-    "NOC 1 (Fleet Monitoring & NOC Supervisor)",
-    "NOC 2 (Fleet Monitoring Officer)",
-    "Workshop 3 (Workshop Manager)",
-    "Finance 1 (Acc Payable)",
-    "Finance 2 (Acc Receivable)",
-    "Finance 3 (Accountant)",
-    "Finance 4 (Finance Analyst)",
-    "Finance 5 (Head of Finance)",
-    "Admin/HR 1 (Front Desk & Account Support)",
-    "Admin/HR 2 (Front Desk)",
-    "Admin/HR 3 (Office Assistant)",
-    "HR 1 (HR Executive 1)",
-    "HR 2 (HR Executive 2)",
-    "HR 3 (Head of HR)",
-    "Marketing 1 (Head of Marketing)",
-    "Marketing 2 (Marketing Executive & CSR)",
-    "Marketing 3 (Marketing Executive)",
-    "Marketing 5 (Social Media Executive)",
-    "Marketing 6 (Sales Closer)",
-    "ERP/IT 1 (ERP/IT Officer)",
-    "Legal 1 (Legal Counsel & EA)",
-    "Legal 2 (Legal Counsel & PM)",
-    "Internal Control 1 (Internal Control)",
-    "Head of Operations",
-    "Regional Head of Operations",
-  ],
-  nets: [
-    "Fleet 1 (Bus Assistant)",
-    "Fleet 2 (Fleet Supervisor)",
-    "Fleet 4 (Facility Manager)",
-    "Fleet 5 (Fleet Maintenance North)",
-    "Fleet 6 (Fleet Operations Manager)",
-    "Fleet 7 (HSE Executive)",
-    "Fleet 8 (Fleet Supervisor)",
-    "NOC 1 (Fleet Monitoring & NOC Supervisor)",
-    "NOC 2 (Fleet Monitoring Officer)",
-    "Workshop 3 (Workshop Manager)",
-    "Finance 1 (Acc Payable)",
-    "Finance 2 (Acc Receivable)",
-    "Finance 3 (Accountant)",
-    "Finance 4 (Finance Analyst)",
-    "Finance 5 (Head of Finance)",
-    "Admin/HR 1 (Front Desk & Account Support)",
-    "Admin/HR 2 (Front Desk)",
-    "Admin/HR 3 (Office Assistant)",
-    "HR 1 (HR Executive 1)",
-    "HR 2 (HR Executive 2)",
-    "HR 3 (Head of HR)",
-    "Marketing 1 (Head of Marketing)",
-    "Marketing 2 (Marketing Executive & CSR)",
-    "Marketing 3 (Marketing Executive)",
-    "Marketing 5 (Social Media Executive)",
-    "Marketing 6 (Sales Closer)",
-    "ERP/IT 1 (ERP/IT Officer)",
-    "Legal 1 (Legal Counsel & EA)",
-    "Legal 2 (Legal Counsel & PM)",
-    "Internal Control 1 (Internal Control)",
-    "Head of Operations",
-    "Regional Head of Operations",
-  ],
-  // Logitrack Express (Logistics & Dispatch)
-  "logitrack-express": [
-    "Express Line-Haul & Dispatch",
-    "Fleet Maintenance & Telematics",
-    "Central Hub & Sortation Center",
-    "Route Optimization & Control",
-    "Safety & Hazardous Materials",
-    "Client Account Management",
-    "Driver Welfare & Training",
-  ],
-  // EduSuite NG / Knowledge Horizons Learning Center (KHLC)
-  "edusuite-ng": [
-    "KHLC 1 (Instructor)",
-    "KHLC 2 (Supervisor)",
-    "KHLC 3 (Program Coordinator)",
-    "KHLC 4 (Admin Officer)",
-    "KHLC 5 (Head of C&R/CBT)",
-    "KHLC 6 (IT/Technical Support)",
-    "SU 1 (Program Coordinator)",
-    "Academic Affairs & Curriculum",
-    "Student Admissions & Records",
-    "Faculty & Instructional Staff",
-    "Bursary & Student Accounts",
-    "ICT & E-Learning Infrastructure",
-  ],
-  khlc: [
-    "KHLC 1 (Instructor)",
-    "KHLC 2 (Supervisor)",
-    "KHLC 3 (Program Coordinator)",
-    "KHLC 4 (Admin Officer)",
-    "KHLC 5 (Head of C&R/CBT)",
-    "KHLC 6 (IT/Technical Support)",
-    "SU 1 (Program Coordinator)",
-    "Academic Affairs & Curriculum",
-    "Student Admissions & Records",
-    "Faculty & Instructional Staff",
-  ],
-  // PayDirect Africa (Fintech & Payment Gateway)
-  "paydirect-africa": [
-    "Payment Operations & Settlement",
-    "Merchant Acquiring & Onboarding",
-    "Compliance, AML & Risk Management",
-    "Core Banking & API Integrations",
-    "Treasury & Financial Accounting",
-    "Fraud Monitoring & Security",
-    "Customer Success & Tier-2 Support",
-  ],
-  // HealthPulse NG (Healthcare & Clinical Diagnostics)
-  "healthpulse-ng": [
-    "Clinical Operations & Nursing",
-    "Medical Records & Diagnostics",
-    "Pharmacy & Inventory Management",
-    "Patient Care & Front Desk",
-    "Health Informatics & Telehealth",
-    "Quality Assurance & Clinical Compliance",
-  ],
-  // ReedBreed Enterprise (Software & Cloud Technology)
-  reedbreed: [
-    "Core Engineering & Architecture",
-    "Product Design & Systems UI",
-    "Cloud Infrastructure & DevOps",
-    "Finance & Corporate Strategy",
-    "Growth & Customer Operations",
-    "Security & Compliance",
-    "Executive Leadership & Governance",
-  ],
-  // Generic / Fallback
-  default: [
-    "Executive Directorate",
-    "Human Resources & Talent",
-    "Finance & Accounts",
-    "Commercial & Growth",
-    "Fleet & Warehouse Operations",
-    "Retail & Front Desk",
-    "Supply Chain & Depot",
-    "Logistics & Fulfillment",
-    "Systems & IT",
-  ],
-};
 
 function UserManagementContent() {
   const { user } = useAuth();
@@ -262,8 +112,10 @@ function UserManagementContent() {
   const [formRole, setFormRole] = useState<RoleKey>("employee");
   const [formAssignedPages, setFormAssignedPages] = useState<string[]>(["employee"]);
   const [formDepartment, setFormDepartment] = useState("");
+  const [formDepartmentGroup, setFormDepartmentGroup] = useState("");
+  const [departmentGroups, setDepartmentGroups] = useState<{ id: string; name: string; color?: string }[]>([]);
   const [isCustomDept, setIsCustomDept] = useState(false);
-  const [fetchedDepts, setFetchedDepts] = useState<{ code: string; name: string }[]>([]);
+  const [fetchedDepts, setFetchedDepts] = useState<{ code: string; name: string; departmentGroup?: string }[]>([]);
   const [formManager, setFormManager] = useState("");
   const [formManagerId, setFormManagerId] = useState<string | undefined>(undefined);
   const [formCompany, setFormCompany] = useState("");
@@ -316,29 +168,38 @@ function UserManagementContent() {
   const fetchUsers = async () => {
     try {
       setIsLoadingUsers(true);
-      const headers: Record<string, string> = {};
-      if (activeTenant?.slug) {
-        headers["x-tenant-slug"] = activeTenant.slug;
+      const slug = activeTenant?.slug || "";
+      if (!slug) {
+        setUsers([]);
+        setFetchedDepts([]);
+        setDepartmentGroups([]);
+        return;
       }
 
-      // Fetch dynamic departments for the active tenant
-      if (activeTenant?.slug) {
-        fetch(`/api/erp/departments?tenant=${encodeURIComponent(activeTenant.slug)}`, {
-          headers: { "x-tenant-slug": activeTenant.slug },
-          cache: "no-store",
+      const headers: Record<string, string> = { "x-tenant-slug": slug };
+
+      // Fetch dynamic departments & department groups for the active tenant
+      fetch(`/api/erp/departments?tenant=${encodeURIComponent(slug)}`, {
+        headers: { "x-tenant-slug": slug },
+        cache: "no-store",
+      })
+        .then((r) => (r.ok ? r.json() : []))
+        .then((d) => {
+          setFetchedDepts(Array.isArray(d) ? d : []);
         })
-          .then((r) => (r.ok ? r.json() : []))
-          .then((d) => {
-            if (Array.isArray(d)) {
-              setFetchedDepts(d);
-            }
-          })
-          .catch(() => {});
-      }
+        .catch(() => setFetchedDepts([]));
 
-      const url = activeTenant?.slug
-        ? `/api/erp/users?tenant=${encodeURIComponent(activeTenant.slug)}`
-        : "/api/erp/users";
+      fetch(`/api/erp/department-groups?tenant=${encodeURIComponent(slug)}`, {
+        headers: { "x-tenant-slug": slug },
+        cache: "no-store",
+      })
+        .then((r) => (r.ok ? r.json() : null))
+        .then((g) => {
+          setDepartmentGroups(g?.success && Array.isArray(g.groups) ? g.groups : []);
+        })
+        .catch(() => setDepartmentGroups([]));
+
+      const url = `/api/erp/users?tenant=${encodeURIComponent(slug)}`;
 
       const res = await fetch(url, {
         headers,
@@ -381,6 +242,7 @@ function UserManagementContent() {
           email: u.email || u.Email || "",
           role: validRole,
           department: u.department || u.Department || "Executive Directorate",
+          departmentGroup: u.departmentGroup || u.DepartmentGroup || "",
           designation: u.designation || u.Designation || "Corporate Officer",
           managerName: u.managerName || u.ManagerName || undefined,
           managerId: u.managerId || u.ManagerId || undefined,
@@ -424,26 +286,9 @@ function UserManagementContent() {
     fetchUsers();
   }, [activeTenant?.slug, activeTenant?.id]);
 
-  // Compute tenant-specific departments list dynamically
+  // Compute tenant-specific departments list dynamically from this tenant's DB records only
   const tenantDepartments = useMemo(() => {
-    const slugKey = (activeTenant?.slug || "").toLowerCase().replace(/[^a-z0-9_-]/g, "");
-    const presetList =
-      TENANT_SPECIFIC_DEPARTMENTS[slugKey] ||
-      (slugKey.includes("transport") || slugKey.includes("nets")
-        ? TENANT_SPECIFIC_DEPARTMENTS.neweratransports
-        : slugKey.includes("edu") || slugKey.includes("khlc")
-        ? TENANT_SPECIFIC_DEPARTMENTS["edusuite-ng"]
-        : slugKey.includes("paydirect") || slugKey.includes("pay")
-        ? TENANT_SPECIFIC_DEPARTMENTS["paydirect-africa"]
-        : slugKey.includes("health") || slugKey.includes("pulse")
-        ? TENANT_SPECIFIC_DEPARTMENTS["healthpulse-ng"]
-        : slugKey.includes("logi") || slugKey.includes("track")
-        ? TENANT_SPECIFIC_DEPARTMENTS["logitrack-express"]
-        : slugKey.includes("reed")
-        ? TENANT_SPECIFIC_DEPARTMENTS.reedbreed
-        : TENANT_SPECIFIC_DEPARTMENTS.default);
-
-    const set = new Set<string>(presetList);
+    const set = new Set<string>();
 
     // Dynamic departments fetched from database
     fetchedDepts.forEach((d) => {
@@ -455,13 +300,17 @@ function UserManagementContent() {
       if (u.department && u.department.trim()) set.add(u.department.trim());
     });
 
-    return Array.from(set).filter(Boolean);
-  }, [activeTenant?.slug, fetchedDepts, users]);
+    return Array.from(set).filter(Boolean).sort();
+  }, [fetchedDepts, users]);
 
   const handleRoleChange = async (id: string, updatedRole: RoleKey) => {
     const target = users.find((u) => u.id === id);
     if (!target) return;
-    const activeSlug = activeTenant?.slug || getActiveTenantSlug() || "neweratransports";
+    const activeSlug = activeTenant?.slug || getActiveTenantSlug() || "";
+    if (!activeSlug) {
+      showToast("Active tenant workspace is required");
+      return;
+    }
     const newPages = target.assignedPages && target.assignedPages.length > 0
       ? target.assignedPages
       : getDefaultPagesForRole(updatedRole, target.department || target.designation);
@@ -503,6 +352,8 @@ function UserManagementContent() {
     const initialDept = tenantDepartments[0] || "General Operations";
     setFormDepartment(initialDept);
     setFormAssignedPages(getDefaultPagesForRole("employee", initialDept));
+    const matchedDept = fetchedDepts.find((d: any) => String(d.name || "").toLowerCase() === initialDept.toLowerCase());
+    setFormDepartmentGroup(matchedDept?.departmentGroup || "");
     setFormManager("");
     setFormManagerId(undefined);
     setFormCompany(activeTenant?.name || "");
@@ -520,6 +371,8 @@ function UserManagementContent() {
     setFormRole(staffUser.role);
     const userDept = staffUser.department || staffUser.designation || "";
     setFormDepartment(userDept);
+    const matchedDept = fetchedDepts.find((d: any) => String(d.name || "").toLowerCase() === userDept.toLowerCase());
+    setFormDepartmentGroup(staffUser.departmentGroup || matchedDept?.departmentGroup || "");
     setFormAssignedPages(
       staffUser.assignedPages && staffUser.assignedPages.length > 0
         ? staffUser.assignedPages
@@ -541,7 +394,7 @@ function UserManagementContent() {
 
     try {
       setIsSaving(true);
-      const activeSlug = activeTenant?.slug || getActiveTenantSlug() || "neweratransports";
+      const activeSlug = activeTenant?.slug || getActiveTenantSlug() || "";
       const avatarNum = editingStaffUser
         ? editingStaffUser.avatar
         : `https://res.cloudinary.com/ihfqdysu/image/upload/ofia_ng_assets/character${(users.length % 20) + 1}.jpg`;
@@ -553,6 +406,7 @@ function UserManagementContent() {
         email: formEmail,
         role: formRole,
         department: formDepartment,
+        departmentGroup: formDepartmentGroup,
         designation: formDepartment,
         managerName: formManager || undefined,
         managerId: formManagerId || undefined,
@@ -927,6 +781,7 @@ function UserManagementContent() {
                 <tr className="border-b border-[var(--nexa-border)] text-[var(--nexa-text-muted)]">
                   <th className="pb-3 px-3 font-bold uppercase tracking-wider">Employee</th>
                   <th className="pb-3 px-3 font-bold uppercase tracking-wider">Department / Role</th>
+                  <th className="pb-3 px-3 font-bold uppercase tracking-wider">Dept Group</th>
                   <th className="pb-3 px-3 font-bold uppercase tracking-wider">System Role</th>
                   <th className="pb-3 px-3 font-bold uppercase tracking-wider">Reporting Manager</th>
                   <th className="pb-3 px-3 font-bold uppercase tracking-wider text-right">Actions</th>
@@ -935,14 +790,14 @@ function UserManagementContent() {
               <tbody className="divide-y divide-[var(--nexa-border)] text-[var(--nexa-text-primary)]">
                 {isLoadingUsers ? (
                   <tr>
-                    <td colSpan={5} className="py-12 text-center text-xs text-[var(--nexa-text-muted)] font-medium">
+                    <td colSpan={6} className="py-12 text-center text-xs text-[var(--nexa-text-muted)] font-medium">
                       <RefreshCw className="w-5 h-5 mx-auto animate-spin mb-2 text-[#1A56DB]" />
                       Loading staff records from database...
                     </td>
                   </tr>
                 ) : paginatedUsers.length === 0 ? (
                   <tr>
-                    <td colSpan={5} className="py-8 text-center text-[var(--nexa-text-muted)] font-medium">
+                    <td colSpan={6} className="py-8 text-center text-[var(--nexa-text-muted)] font-medium">
                       No staff members match the selected filters.
                     </td>
                   </tr>
@@ -977,6 +832,21 @@ function UserManagementContent() {
                           )}
                         </td>
                         <td className="py-3.5 px-3">
+                          {(() => {
+                            const matchedDept = fetchedDepts.find(
+                              (d) => d.name.toLowerCase().trim() === (u.department || "").toLowerCase().trim()
+                            );
+                            const resolvedGroup = u.departmentGroup || matchedDept?.departmentGroup || "";
+                            return resolvedGroup ? (
+                              <span className="inline-block text-[10px] font-bold px-2.5 py-0.5 rounded-full bg-indigo-500/10 text-indigo-600 dark:text-indigo-400 border border-indigo-500/20">
+                                {resolvedGroup}
+                              </span>
+                            ) : (
+                              <span className="text-[var(--nexa-text-muted)] font-medium">—</span>
+                            );
+                          })()}
+                        </td>
+                        <td className="py-3.5 px-3">
                           {getRoleBadge(u.role)}
                         </td>
                         <td className="py-3.5 px-3">
@@ -991,32 +861,33 @@ function UserManagementContent() {
                         </td>
                         <td className="py-3.5 px-3 text-right">
                           <div className="flex items-center justify-end gap-1.5">
-                            <NexaButton
-                              size="sm"
-                              variant="outline"
-                              className="rounded-full text-xs h-7 text-amber-600 hover:text-amber-700 hover:border-amber-400 dark:text-amber-400 font-semibold"
+                            <button
+                              type="button"
                               onClick={() => handleOpenResetModal(u)}
-                              title="Reset user password in database"
-                              leftIcon={<Key className="w-3 h-3 text-amber-500" />}
+                              title="Password"
+                              aria-label="Password"
+                              className="w-8 h-8 rounded-full border border-[var(--nexa-border)] bg-[var(--nexa-bg-base)] hover:border-amber-400 text-amber-600 dark:text-amber-400 flex items-center justify-center transition-colors cursor-pointer"
                             >
-                              Reset Password
-                            </NexaButton>
-                            <NexaButton
-                              size="sm"
-                              variant="outline"
-                              className="rounded-full text-xs h-7"
+                              <Key className="w-3.5 h-3.5" />
+                            </button>
+                            <button
+                              type="button"
                               onClick={() => handleOpenEditModal(u)}
+                              title="Edit"
+                              aria-label="Edit"
+                              className="w-8 h-8 rounded-full border border-[var(--nexa-border)] bg-[var(--nexa-bg-base)] hover:border-[#1A56DB] text-[var(--nexa-text-secondary)] hover:text-[#1A56DB] flex items-center justify-center transition-colors cursor-pointer"
                             >
-                              Edit
-                            </NexaButton>
-                            <NexaButton
-                              size="sm"
-                              variant="outline"
-                              className="rounded-full text-xs h-7 hover:border-red-500 hover:text-red-500 text-rose-500"
+                              <Edit3 className="w-3.5 h-3.5" />
+                            </button>
+                            <button
+                              type="button"
                               onClick={() => handleDeleteStaffUser(u.id, u.name)}
+                              title="Delete"
+                              aria-label="Delete"
+                              className="w-8 h-8 rounded-full border border-[var(--nexa-border)] bg-[var(--nexa-bg-base)] hover:border-red-500 text-rose-500 hover:text-red-600 flex items-center justify-center transition-colors cursor-pointer"
                             >
-                              Delete
-                            </NexaButton>
+                              <Trash2 className="w-3.5 h-3.5" />
+                            </button>
                           </div>
                         </td>
                       </tr>
@@ -1116,6 +987,10 @@ function UserManagementContent() {
                         const val = e.target.value;
                         setFormDepartment(val);
                         setFormAssignedPages(getDefaultPagesForRole(formRole, val));
+                        const matchedDept = fetchedDepts.find((d: any) => String(d.name || "").toLowerCase() === val.toLowerCase());
+                        if (matchedDept?.departmentGroup !== undefined) {
+                          setFormDepartmentGroup(matchedDept.departmentGroup || "");
+                        }
                       }}
                       className="w-full px-3.5 py-2 text-xs rounded-xl bg-[var(--nexa-bg-base)] border border-[var(--nexa-border)] outline-none focus:border-[#1A56DB] text-[var(--nexa-text-primary)]"
                     />
@@ -1130,6 +1005,10 @@ function UserManagementContent() {
                         }
                         setFormDepartment(val);
                         setFormAssignedPages(getDefaultPagesForRole(formRole, val));
+                        const matchedDept = fetchedDepts.find((d: any) => String(d.name || "").toLowerCase() === val.toLowerCase());
+                        if (matchedDept?.departmentGroup !== undefined) {
+                          setFormDepartmentGroup(matchedDept.departmentGroup || "");
+                        }
                       }}
                       className="w-full px-3.5 py-2 text-xs rounded-xl bg-[var(--nexa-bg-base)] border border-[var(--nexa-border)] outline-none focus:border-[#1A56DB] text-[var(--nexa-text-primary)] cursor-pointer"
                     >
@@ -1182,6 +1061,32 @@ function UserManagementContent() {
                     <option value="admin">Administrator</option>
                   </select>
                 </div>
+              </div>
+
+              <div className="space-y-1">
+                <div className="flex items-center justify-between">
+                  <label className="text-xs font-bold text-[var(--nexa-text-primary)]">
+                    Department Group (MD Rollup)
+                  </label>
+                  <Link href="/erp/admin/departments" className="text-[10px] font-bold text-[#1A56DB] hover:underline">
+                    Manage Groups →
+                  </Link>
+                </div>
+                <select
+                  value={formDepartmentGroup}
+                  onChange={(e) => setFormDepartmentGroup(e.target.value)}
+                  className="w-full px-3.5 py-2 text-xs rounded-xl bg-[var(--nexa-bg-base)] border border-[var(--nexa-border)] outline-none focus:border-[#1A56DB] text-[var(--nexa-text-primary)] cursor-pointer"
+                >
+                  <option value="">Ungrouped / Standalone</option>
+                  {formDepartmentGroup && !departmentGroups.some((g) => g.name === formDepartmentGroup) && (
+                    <option value={formDepartmentGroup}>{formDepartmentGroup}</option>
+                  )}
+                  {departmentGroups.map((g) => (
+                    <option key={g.id} value={g.name}>
+                      {g.name}
+                    </option>
+                  ))}
+                </select>
               </div>
 
               <div className="grid grid-cols-2 gap-3">

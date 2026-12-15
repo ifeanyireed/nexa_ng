@@ -54,7 +54,7 @@ export async function GET(request: NextRequest) {
 
       const [seatRow] = await sql`
         SELECT COUNT(*)::int AS cnt FROM "User"
-        WHERE LOWER("tenantSlug") = ${tenantSlug} OR "tenantSlug" = '' OR "tenantSlug" IS NULL;
+        WHERE LOWER("tenantSlug") = ${tenantSlug};
       `.catch(() => [{ cnt: 1 }]);
 
       const [leadRow] = await sql`

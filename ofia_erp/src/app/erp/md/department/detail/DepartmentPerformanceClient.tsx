@@ -5,12 +5,14 @@ import { useParams, useRouter } from "next/navigation";
 import { useERPStore, PerformanceReview, User, getParentDept, formatSelfAverage, findReviewForUser } from "@/lib/erp-store";
 import { resolveAvatarUrl, getAvatarFallbackUrl } from "@/lib/avatar";
 import { BusinessShell } from "@/components/business/BusinessShell";
+import { getClientTenantSlug } from "@/lib/accounting-client";
 
 export default function DepartmentPerformancePage() {
   const router = useRouter();
   const { reviews, users } = useERPStore();
 
-  const [deptId, setDeptId] = useState<string>("Fleet");
+  const [deptId, setDeptId] = useState<string>("");
+  const [groupMemberDepts, setGroupMemberDepts] = useState<string[]>([]);
   const [currentUser, setCurrentUser] = useState<User>({
     id: "MD001",
     name: "Executive Director",
@@ -23,8 +25,28 @@ export default function DepartmentPerformancePage() {
   useEffect(() => {
     if (typeof window !== "undefined") {
       const searchParams = new URLSearchParams(window.location.search);
-      const id = searchParams.get("deptId") || "Fleet";
+      const id = searchParams.get("deptId") || "";
       setDeptId(id);
+
+      const slug = getClientTenantSlug();
+      if (slug) {
+        fetch(`/api/erp/department-groups?tenant=${encodeURIComponent(slug)}`, {
+          headers: { "x-tenant-slug": slug },
+          cache: "no-store",
+        })
+          .then((r) => (r.ok ? r.json() : null))
+          .then((gData) => {
+            if (gData?.success && Array.isArray(gData.groups)) {
+              const matched = gData.groups.find(
+                (g: any) => String(g.name || "").toLowerCase().trim() === id.toLowerCase().trim()
+              );
+              if (matched && Array.isArray(matched.departments)) {
+                setGroupMemberDepts(matched.departments);
+              }
+            }
+          })
+          .catch(() => {});
+      }
 
       const stored = localStorage.getItem("erp_current_user");
       if (stored) {
@@ -36,10 +58,16 @@ export default function DepartmentPerformancePage() {
     }
   }, []);
 
-  // Filter employees and reviews for this department
+  // Filter employees and reviews for this department (or configured department group)
   const isDeptMatch = (deptName: string, target: string) => {
     const d = (deptName || "").toLowerCase().trim();
     const t = (target || "").toLowerCase().trim();
+    if (groupMemberDepts.length > 0 && t === deptId.toLowerCase().trim()) {
+      return groupMemberDepts.some((mn) => {
+        const m = mn.toLowerCase().trim();
+        return getParentDept(deptName) === mn || d.includes(m) || m.includes(d);
+      });
+    }
     return getParentDept(deptName) === target || d.includes(t) || t.includes(d);
   };
 
@@ -72,7 +100,7 @@ export default function DepartmentPerformancePage() {
         <div className="flex items-center justify-between pb-3 border-b border-gray-200">
           <div>
             <button
-              onClick={() => router.push("/md")}
+              onClick={() => router.push("/erp/md")}
               className="text-xs text-blue-600 font-bold hover:underline flex items-center gap-1.5"
             >
               <svg className="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5">

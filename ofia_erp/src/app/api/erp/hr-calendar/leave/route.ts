@@ -263,7 +263,7 @@ export async function POST(request: NextRequest) {
 
     const deptUsersRows = await sql`
       SELECT COUNT(*)::int AS cnt FROM "User"
-      WHERE (LOWER("tenantSlug") = ${tenantSlug} OR "tenantSlug" = '' OR "tenantSlug" IS NULL)
+      WHERE LOWER("tenantSlug") = ${tenantSlug}
         AND LOWER(department) = ${dept.toLowerCase()};
     `;
     const deptSize = Math.max(1, Number(deptUsersRows?.[0]?.cnt || 1));

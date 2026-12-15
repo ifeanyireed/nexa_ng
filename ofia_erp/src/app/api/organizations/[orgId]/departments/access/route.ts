@@ -31,8 +31,6 @@ export async function GET(
         COALESCE("accessibleTabs", '{}'::jsonb) AS "accessibleTabs"
       FROM "Department"
       WHERE LOWER("tenantSlug") = ${orgId}
-         OR "tenantSlug" = ''
-         OR "tenantSlug" IS NULL
       ORDER BY name ASC;
     `;
 

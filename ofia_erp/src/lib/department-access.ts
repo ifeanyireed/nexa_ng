@@ -1,7 +1,7 @@
 "use client";
 
 import { useState, useEffect, useCallback, useMemo } from "react";
-import { getParentDept } from "./erp-store";
+import { getParentDept, getActiveTenantSlug } from "./erp-store";
 
 export {
   type ErpTabDef,
@@ -48,12 +48,13 @@ export function matchesDepartment(userDept: string | undefined | null, targetDep
  * Fetch department access records for a tenant from database.
  */
 export async function fetchTenantDepartmentAccess(tenantId: string): Promise<DepartmentAccessItem[]> {
+  if (!tenantId || !tenantId.trim()) return [];
   try {
-    const url = `/api/organizations/${encodeURIComponent(tenantId)}/departments/access`;
+    const url = `/api/organizations/${encodeURIComponent(tenantId.trim())}/departments/access`;
     const res = await fetch(url, { cache: "no-store" });
     if (res.ok) {
       const data = await res.json();
-      if (Array.isArray(data) && data.length > 0) {
+      if (Array.isArray(data)) {
         return data;
       }
     }
@@ -61,8 +62,7 @@ export async function fetchTenantDepartmentAccess(tenantId: string): Promise<Dep
     console.warn(`[DeptAccess] Failed to fetch remote department access for '${tenantId}':`, err);
   }
 
-  // Fallback to in-memory/seeded default
-  return DEFAULT_DEPARTMENT_ACCESS;
+  return [];
 }
 
 /**
@@ -183,20 +183,24 @@ export function getUserDepartmentAccess(
  * React Hook for consuming dynamic Department Access in ERP components and shells.
  */
 export function useUserDepartmentAccess(user: { department?: string; role?: string } | null | undefined, tenantSlug?: string) {
-  const [departmentConfigs, setDepartmentConfigs] = useState<DepartmentAccessItem[]>(DEFAULT_DEPARTMENT_ACCESS);
+  const [departmentConfigs, setDepartmentConfigs] = useState<DepartmentAccessItem[]>([]);
   const [isLoading, setIsLoading] = useState(true);
 
-  const activeTenant = tenantSlug || "neweratransports";
+  const activeTenant = (tenantSlug || (typeof window !== "undefined" ? getActiveTenantSlug() : "") || "").trim().toLowerCase();
 
   const loadAccess = useCallback(async () => {
+    if (!activeTenant) {
+      setDepartmentConfigs([]);
+      setIsLoading(false);
+      return;
+    }
     try {
       setIsLoading(true);
       const data = await fetchTenantDepartmentAccess(activeTenant);
-      if (data && data.length > 0) {
-        setDepartmentConfigs(data);
-      }
+      setDepartmentConfigs(Array.isArray(data) ? data : []);
     } catch (err) {
       console.warn("[DeptAccessHook] Error loading access:", err);
+      setDepartmentConfigs([]);
     } finally {
       setIsLoading(false);
     }

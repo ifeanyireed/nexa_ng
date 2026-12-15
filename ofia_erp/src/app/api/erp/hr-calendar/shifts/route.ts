@@ -117,7 +117,7 @@ export async function POST(request: NextRequest) {
         return NextResponse.json({ success: false, error: "employeeId and shiftId are required" }, { status: 400 });
       }
       const shiftRows = await sql`SELECT * FROM hr_shift_definitions WHERE id = ${shiftId} AND LOWER(tenant_slug) = ${tenantSlug} LIMIT 1;`;
-      const empRows = await sql`SELECT id, name, department FROM "User" WHERE id = ${employeeId} AND (LOWER("tenantSlug") = ${tenantSlug} OR "tenantSlug" = '' OR "tenantSlug" IS NULL) LIMIT 1;`;
+      const empRows = await sql`SELECT id, name, department FROM "User" WHERE id = ${employeeId} AND LOWER("tenantSlug") = ${tenantSlug} LIMIT 1;`;
       if (!shiftRows?.length || !empRows?.length) {
         return NextResponse.json({ success: false, error: "Employee or shift definition not found" }, { status: 404 });
       }
@@ -179,7 +179,7 @@ export async function POST(request: NextRequest) {
       }
       const swapRows = await sql`
         SELECT id, name FROM "User"
-        WHERE (LOWER("tenantSlug") = ${tenantSlug} OR "tenantSlug" = '' OR "tenantSlug" IS NULL)
+        WHERE LOWER("tenantSlug") = ${tenantSlug}
           AND id = ${body.swapWithEmployeeId}
         LIMIT 1;
       `;

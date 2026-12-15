@@ -10,6 +10,8 @@ import { NexaButton } from "@/components/nexa/NexaButton";
 import { ErpStatGrid } from "@/components/erp/ErpStatCard";
 import { Building2, Award, TrendingUp, Users, ArrowRight, UserCheck, Sliders } from "lucide-react";
 import { useTenantProvisioning, isUserLineManager } from "@/lib/access-control";
+import { getClientTenantSlug } from "@/lib/accounting-client";
+import { CircularScoreDial } from "@/components/erp/CircularScoreDial";
 import Link from "next/link";
 
 export default function MDDashboard() {
@@ -17,7 +19,9 @@ export default function MDDashboard() {
   const { isModuleProvisioned } = useTenantProvisioning();
   const { reviews, users, cycles, isLoading: isStoreLoading } = useERPStore();
   const [currentUser, setCurrentUser] = useState<User>(() => getSignedInERPUser(users));
-  const [departments, setDepartments] = useState<{ code: string; name: string; costCenter?: string; head?: string }[]>([]);
+  const [departments, setDepartments] = useState<{ code: string; name: string; costCenter?: string; head?: string; departmentGroup?: string }[]>([]);
+  const [departmentGroups, setDepartmentGroups] = useState<{ id: string; name: string; color?: string; departments?: string[] }[]>([]);
+  const [dialView, setDialView] = useState<"grouped" | "departments">("grouped");
   const [isLoadingDepts, setIsLoadingDepts] = useState(true);
 
   const hasHrModule = isModuleProvisioned("hr");
@@ -32,21 +36,39 @@ export default function MDDashboard() {
     }
   }, [users]);
 
-  // Dynamically fetch tenant departments from the database / API
+  // Dynamically fetch tenant departments & groups from the database / API
   useEffect(() => {
     async function loadDepartments() {
       try {
         setIsLoadingDepts(true);
-        const res = await fetch("/api/erp/departments", { cache: "no-store" });
-        if (res.ok) {
-          const data = await res.json();
-          if (Array.isArray(data) && data.length > 0) {
-            setDepartments(data);
-            return;
-          }
+        const slug = getClientTenantSlug();
+        if (!slug) {
+          setDepartments([]);
+          setDepartmentGroups([]);
+          return;
+        }
+        const headers: Record<string, string> = { "x-tenant-slug": slug };
+        const qs = `?tenant=${encodeURIComponent(slug)}`;
+        const [deptRes, grpRes] = await Promise.all([
+          fetch(`/api/erp/departments${qs}`, { headers, cache: "no-store" }),
+          fetch(`/api/erp/department-groups${qs}`, { headers, cache: "no-store" }).catch(() => null),
+        ]);
+        if (deptRes.ok) {
+          const data = await deptRes.json();
+          setDepartments(Array.isArray(data) ? data : []);
+        } else {
+          setDepartments([]);
+        }
+        if (grpRes && grpRes.ok) {
+          const gData = await grpRes.json().catch(() => null);
+          setDepartmentGroups(gData?.success && Array.isArray(gData.groups) ? gData.groups : []);
+        } else {
+          setDepartmentGroups([]);
         }
       } catch (err) {
         console.warn("Could not fetch departments for MD dashboard:", err);
+        setDepartments([]);
+        setDepartmentGroups([]);
       } finally {
         setIsLoadingDepts(false);
       }
@@ -65,7 +87,7 @@ export default function MDDashboard() {
     }
     // Fallback: extract distinct department names dynamically from live users
     const userDepts = Array.from(new Set(users.map(u => getParentDept(u.department)).filter(Boolean)));
-    return userDepts.length > 0 ? userDepts : ["Finance & Accounts", "Fleet Operations & Maintenance", "Systems & IT / ERP", "Human Resources & Talent", "Commercial & Growth", "Executive Directorate"];
+    return userDepts;
   }, [departments, users]);
 
   const deptAverages = activeDepartmentList.map(deptName => {
@@ -83,6 +105,62 @@ export default function MDDashboard() {
       : 0;
     return { name: deptName, average: avg, count: deptRevs.length };
   });
+
+  // Group-level cumulative averages (when Department Groups are configured)
+  const groupDials = useMemo(() => {
+    if (departmentGroups.length === 0) return [];
+    const groupedNames = new Set<string>();
+    const items = departmentGroups.map((g) => {
+      const memberNames =
+        g.departments && g.departments.length > 0
+          ? g.departments
+          : departments
+              .filter((d) => (d.departmentGroup || "").toLowerCase().trim() === g.name.toLowerCase().trim())
+              .map((d) => d.name);
+
+      memberNames.forEach((n) => groupedNames.add(n.toLowerCase().trim()));
+
+      const groupRevs = completedReviews.filter((r) => {
+        const rDept = (r.department || "").toLowerCase().trim();
+        return memberNames.some((mn) => {
+          const target = mn.toLowerCase().trim();
+          return (
+            getParentDept(r.department).toLowerCase() === target ||
+            rDept.includes(target) ||
+            target.includes(rDept)
+          );
+        });
+      });
+
+      const avg = groupRevs.length > 0
+        ? groupRevs.reduce((sum, r) => sum + (r.finalScore || 0), 0) / groupRevs.length
+        : 0;
+
+      return {
+        name: g.name,
+        color: g.color,
+        average: avg,
+        count: groupRevs.length,
+        memberCount: memberNames.length,
+        isGroup: true,
+      };
+    });
+
+    // Append any ungrouped departments so none are hidden
+    for (const d of deptAverages) {
+      if (!groupedNames.has(d.name.toLowerCase().trim())) {
+        items.push({
+          name: d.name,
+          color: undefined,
+          average: d.average,
+          count: d.count,
+          memberCount: 1,
+          isGroup: false,
+        });
+      }
+    }
+    return items;
+  }, [departmentGroups, departments, completedReviews, deptAverages]);
 
   // Top and Bottom Performers
   // Filter by thresholds: Top Rated > 9.0, Needs Development < 5.0
@@ -197,31 +275,58 @@ export default function MDDashboard() {
           /* Company Department Performance Chart (8cols) */
           <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
             
-            {/* Department averages (7cols) */}
+            {/* Department averages circular dials (7cols) */}
             <div className="bg-white rounded-3xl p-6 shadow-sm border border-gray-100 lg:col-span-7 flex flex-col gap-4">
-              <h3 className="font-bold text-slate-800 text-sm">Department Performance Ratings</h3>
-              
-              <div className="space-y-4 py-2">
-                {deptAverages.map((dept) => (
-                  <div
-                    key={dept.name}
-                    onClick={() => router.push(`/md/department/detail?deptId=${encodeURIComponent(dept.name)}`)}
-                    className="p-3 bg-gray-50 rounded-2xl border border-transparent hover:border-gray-200 cursor-pointer transition-all flex flex-col gap-2"
-                  >
-                    <div className="flex justify-between items-center text-xs">
-                      <span className="font-extrabold text-slate-700">{dept.name}</span>
-                      <span className="font-black text-blue-600 bg-blue-50 px-2 py-0.5 rounded">
-                        {dept.average > 0 ? `${dept.average.toFixed(1)} Avg` : "No approved scores"}
-                      </span>
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div>
+                  <h3 className="font-bold text-slate-800 text-sm">Department Performance Dials</h3>
+                  <p className="text-[11px] text-slate-400 font-medium">
+                    Cumulative staff appraisal averages across departments &amp; configured groups
+                  </p>
+                </div>
+                <div className="flex items-center gap-2">
+                  {groupDials.length > 0 && (
+                    <div className="flex items-center p-0.5 rounded-full bg-slate-100 border border-slate-200 text-[10px] font-bold">
+                      <button
+                        type="button"
+                        onClick={() => setDialView("grouped")}
+                        className={`px-2.5 py-1 rounded-full cursor-pointer ${dialView === "grouped" ? "bg-white text-blue-700 shadow-xs" : "text-slate-500"}`}
+                      >
+                        Groups
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setDialView("departments")}
+                        className={`px-2.5 py-1 rounded-full cursor-pointer ${dialView === "departments" ? "bg-white text-blue-700 shadow-xs" : "text-slate-500"}`}
+                      >
+                        Departments
+                      </button>
                     </div>
-                    <div className="w-full bg-gray-200 h-2 rounded-full overflow-hidden">
-                      <div
-                        className="bg-blue-600 h-full rounded-full transition-all duration-500"
-                        style={{ width: `${dept.average * 10}%` }}
-                      />
-                    </div>
-                    <span className="text-[9px] text-slate-400 font-bold uppercase">{dept.count} reviews audited</span>
-                  </div>
+                  )}
+                  <Link href="/erp/admin/departments" className="text-[11px] font-bold text-blue-600 hover:underline">
+                    Configure Groups →
+                  </Link>
+                </div>
+              </div>
+
+              <div className="grid grid-cols-2 sm:grid-cols-3 gap-3.5 py-1">
+                {(dialView === "grouped" && groupDials.length > 0
+                  ? groupDials
+                  : deptAverages.map((d) => ({ ...d, color: undefined, memberCount: 1, isGroup: false }))
+                ).map((item) => (
+                  <CircularScoreDial
+                    key={item.name}
+                    score={item.average}
+                    color={item.color}
+                    label={item.name}
+                    sublabel={`${item.count} ${item.count === 1 ? "review" : "reviews"} audited`}
+                    badgeText={item.isGroup ? `${item.memberCount} depts` : undefined}
+                    onClick={() =>
+                      router.push(
+                        `/erp/md/department/detail?deptId=${encodeURIComponent(item.name)}${item.isGroup ? "&group=1" : ""}`
+                      )
+                    }
+                  />
                 ))}
               </div>
             </div>

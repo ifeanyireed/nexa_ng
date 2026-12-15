@@ -25,9 +25,13 @@ export function MissionControlView({ portalScope }: { portalScope: PortalScope }
       try {
         setLoading(true);
         const res = await strategyFetch("/api/erp/strategy/intelligence");
-        const json = await res.json();
-        if (!res.ok || !json.success) {
-          throw new Error(json.error || "Failed to load Mission Control");
+        const text = await res.text();
+        let json: any = null;
+        try {
+          json = JSON.parse(text);
+        } catch {}
+        if (!res.ok || !json?.success) {
+          throw new Error(json?.error || `Failed to load Mission Control (HTTP ${res.status})`);
         }
         if (active) setData(json.missionControl);
       } catch (e: any) {

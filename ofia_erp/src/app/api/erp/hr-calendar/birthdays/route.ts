@@ -49,7 +49,7 @@ export async function GET(request: NextRequest) {
       const ownRows = await sql`
         SELECT id, name, email, department, date_of_birth, birthday_status, birthday_verified_by, birthday_verified_at
         FROM "User"
-        WHERE (LOWER("tenantSlug") = ${tenantSlug} OR "tenantSlug" = '' OR "tenantSlug" IS NULL)
+        WHERE LOWER("tenantSlug") = ${tenantSlug}
           AND (id = ${actor.id} OR LOWER(email) = ${actor.email || "__none__"})
         LIMIT 1;
       `;
@@ -82,7 +82,7 @@ export async function GET(request: NextRequest) {
     const users = await sql`
       SELECT id, name, email, department, designation, avatar, date_of_birth, birthday_status, birthday_verified_by, birthday_verified_at
       FROM "User"
-      WHERE (LOWER("tenantSlug") = ${tenantSlug} OR "tenantSlug" = '' OR "tenantSlug" IS NULL)
+      WHERE LOWER("tenantSlug") = ${tenantSlug}
       ORDER BY name ASC;
     `;
 
@@ -185,7 +185,7 @@ export async function POST(request: NextRequest) {
     const userRows = await sql`
       SELECT id, name, email, date_of_birth, birthday_status
       FROM "User"
-      WHERE (LOWER("tenantSlug") = ${tenantSlug} OR "tenantSlug" = '' OR "tenantSlug" IS NULL)
+      WHERE LOWER("tenantSlug") = ${tenantSlug}
         AND (id = ${targetId} OR LOWER(email) = ${actor.email || "__none__"})
       LIMIT 1;
     `;
@@ -228,7 +228,7 @@ export async function POST(request: NextRequest) {
     if (newStatus === "pending_verification") {
       const hrRows = await sql`
         SELECT id, email FROM "User"
-        WHERE (LOWER("tenantSlug") = ${tenantSlug} OR "tenantSlug" = '' OR "tenantSlug" IS NULL)
+        WHERE LOWER("tenantSlug") = ${tenantSlug}
           AND LOWER(role) IN ('hr', 'admin')
         LIMIT 3;
       `;
@@ -279,7 +279,7 @@ export async function PATCH(request: NextRequest) {
     const userRows = await sql`
       SELECT id, name, email, date_of_birth, birthday_status
       FROM "User"
-      WHERE (LOWER("tenantSlug") = ${tenantSlug} OR "tenantSlug" = '' OR "tenantSlug" IS NULL)
+      WHERE LOWER("tenantSlug") = ${tenantSlug}
         AND id = ${employeeId}
       LIMIT 1;
     `;

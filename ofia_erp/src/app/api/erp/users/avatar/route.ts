@@ -138,34 +138,17 @@ async function handleAvatarUpdate(request: NextRequest) {
 
     const sql = await getTenantSql(tenantSlug);
 
-    // Update avatar in "User" table
+    // Update avatar in "User" table (strict tenant isolation)
     const result = await sql`
       UPDATE "User"
       SET avatar = ${avatarUrl},
           "updatedAt" = NOW()
-      WHERE (
-        (id = ${userId} OR LOWER(email) = ${email})
-        AND (
-          LOWER("tenantSlug") = ${tenantSlug.toLowerCase()}
-          OR "tenantSlug" = ''
-          OR "tenantSlug" IS NULL
-        )
-      )
+      WHERE (id = ${userId} OR LOWER(email) = ${email})
+        AND LOWER("tenantSlug") = ${tenantSlug.toLowerCase()}
       RETURNING id, name, email, role, department, designation, avatar, company, "tenantSlug";
     `;
 
-    // If no row matched with tenant isolation, attempt fallback lookup by id/email directly
-    let updatedUser = result[0];
-    if (!updatedUser) {
-      const fallbackResult = await sql`
-        UPDATE "User"
-        SET avatar = ${avatarUrl},
-            "updatedAt" = NOW()
-        WHERE id = ${userId} OR LOWER(email) = ${email}
-        RETURNING id, name, email, role, department, designation, avatar, company, "tenantSlug";
-      `;
-      updatedUser = fallbackResult[0];
-    }
+    const updatedUser = result[0];
 
     return NextResponse.json({
       success: true,

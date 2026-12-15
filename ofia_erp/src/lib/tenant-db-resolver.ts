@@ -62,7 +62,12 @@ export async function getTenantDatabaseConfig(tenantSlug: string): Promise<Tenan
 
     if (rows && rows.length > 0) {
       const row = rows[0];
-      const dedicatedUrl = (row.database_url || "").trim() || MASTER_REGISTRY_URL;
+      const dedicatedUrl = (row.database_url || "").trim();
+      if (!dedicatedUrl) {
+        throw new Error(
+          `[ERP DB Resolver] No dedicated database_url configured for tenant '${cleanSlug}' in platform_tenants.`
+        );
+      }
 
       const config: TenantDbConfig = {
         tenantSlug: row.slug || cleanSlug,
@@ -77,19 +82,13 @@ export async function getTenantDatabaseConfig(tenantSlug: string): Promise<Tenan
       return config;
     }
   } catch (err) {
-    console.warn(`[ERP DB Resolver] Lookup failed for tenant '${cleanSlug}' in registry:`, err);
+    console.error(`[ERP DB Resolver] Lookup failed for tenant '${cleanSlug}' in registry:`, err);
+    throw err;
   }
 
-  const dedicatedConfig: TenantDbConfig = {
-    tenantSlug: cleanSlug,
-    dbMode: "DEDICATED",
-    connectionString: MASTER_REGISTRY_URL,
-    isCustom: true,
-    resolvedAt: new Date().toISOString(),
-  };
-
-  dbConfigCache.set(cleanSlug, { config: dedicatedConfig, expiresAt: now + 30000 });
-  return dedicatedConfig;
+  throw new Error(
+    `[ERP DB Resolver] No dedicated database_url configured for tenant '${cleanSlug}' in platform_tenants.`
+  );
 }
 
 /**

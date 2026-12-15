@@ -22,7 +22,7 @@ export async function GET(request: NextRequest) {
     const userRows = await sql`
       SELECT id, name, email, department, designation, avatar, role
       FROM "User"
-      WHERE (LOWER("tenantSlug") = ${tenantSlug} OR "tenantSlug" = '' OR "tenantSlug" IS NULL)
+      WHERE LOWER("tenantSlug") = ${tenantSlug}
       ORDER BY name ASC;
     `;
 

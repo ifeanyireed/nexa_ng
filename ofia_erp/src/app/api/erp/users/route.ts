@@ -19,6 +19,7 @@ export async function GET(request: NextRequest) {
     const emailFilter = searchParams.get("email");
 
     const sql = await getTenantSql(tenantSlug);
+    await sql`ALTER TABLE "User" ADD COLUMN IF NOT EXISTS "departmentGroup" VARCHAR(191) DEFAULT '';`;
 
     const rows = await sql`
       SELECT 
@@ -27,6 +28,7 @@ export async function GET(request: NextRequest) {
         name,
         role,
         COALESCE(department, '') AS department,
+        COALESCE("departmentGroup", '') AS "departmentGroup",
         COALESCE(designation, '') AS designation,
         COALESCE(company, '') AS company,
         COALESCE(location, '') AS location,
@@ -34,11 +36,7 @@ export async function GET(request: NextRequest) {
         COALESCE("tenantSlug", '') AS "tenantSlug",
         COALESCE("assignedPages", '[]'::jsonb) AS "assignedPages"
       FROM "User"
-      WHERE (
-        LOWER("tenantSlug") = ${tenantSlug}
-        OR "tenantSlug" = ''
-        OR "tenantSlug" IS NULL
-      )
+      WHERE LOWER("tenantSlug") = ${tenantSlug}
       ${emailFilter ? sql`AND LOWER(email) = ${emailFilter.trim().toLowerCase()}` : sql``}
       ORDER BY name ASC;
     `;
@@ -49,6 +47,7 @@ export async function GET(request: NextRequest) {
       name: u.name,
       role: u.role,
       department: u.department,
+      departmentGroup: u.departmentGroup || "",
       designation: u.designation,
       company: u.company,
       location: u.location,
@@ -93,6 +92,7 @@ export async function POST(request: NextRequest) {
     const name = (body.name || "").trim();
     const role = (body.role || "employee").trim();
     const department = (body.department || "").trim();
+    const departmentGroup = (body.departmentGroup || "").trim();
     const designation = (body.designation || department || "").trim();
     const company = (body.company || "").trim();
     const location = (body.location || "").trim();
@@ -101,11 +101,12 @@ export async function POST(request: NextRequest) {
     const assignedPagesJson = JSON.stringify(assignedPages);
 
     const sql = await getTenantSql(tenantSlug);
+    await sql`ALTER TABLE "User" ADD COLUMN IF NOT EXISTS "departmentGroup" VARCHAR(191) DEFAULT '';`;
 
     const existing = await sql`
       SELECT id FROM "User"
       WHERE (id = ${id} OR LOWER(email) = ${email})
-        AND (LOWER("tenantSlug") = ${tenantSlug} OR "tenantSlug" = '' OR "tenantSlug" IS NULL)
+        AND LOWER("tenantSlug") = ${tenantSlug}
       LIMIT 1;
     `;
 
@@ -116,6 +117,7 @@ export async function POST(request: NextRequest) {
         SET name = COALESCE(NULLIF(${name}, ''), name),
             role = COALESCE(NULLIF(${role}, ''), role),
             department = COALESCE(NULLIF(${department}, ''), department),
+            "departmentGroup" = ${departmentGroup},
             designation = COALESCE(NULLIF(${designation}, ''), designation),
             company = COALESCE(NULLIF(${company}, ''), company),
             location = COALESCE(NULLIF(${location}, ''), location),
@@ -135,6 +137,7 @@ export async function POST(request: NextRequest) {
           name,
           role,
           department,
+          departmentGroup,
           designation,
           company,
           location,
@@ -149,7 +152,7 @@ export async function POST(request: NextRequest) {
     try {
       const [seatCountRow] = await sql`
         SELECT COUNT(*)::int AS cnt FROM "User"
-        WHERE LOWER("tenantSlug") = ${tenantSlug} OR "tenantSlug" = '' OR "tenantSlug" IS NULL;
+        WHERE LOWER("tenantSlug") = ${tenantSlug};
       `;
       const currentSeats = Number(seatCountRow?.cnt || 0);
       const quota = await enforceTeamSeatQuota(tenantSlug, currentSeats);
@@ -172,9 +175,9 @@ export async function POST(request: NextRequest) {
 
     await sql`
       INSERT INTO "User" (
-        id, email, name, role, department, designation, company, location, avatar, "tenantSlug", "assignedPages", "createdAt", "updatedAt"
+        id, email, name, role, department, "departmentGroup", designation, company, location, avatar, "tenantSlug", "assignedPages", "createdAt", "updatedAt"
       ) VALUES (
-        ${id}, ${email}, ${name}, ${role}, ${department}, ${designation}, ${company}, ${location}, ${avatar}, ${tenantSlug}, ${assignedPagesJson}::jsonb, NOW(), NOW()
+        ${id}, ${email}, ${name}, ${role}, ${department}, ${departmentGroup}, ${designation}, ${company}, ${location}, ${avatar}, ${tenantSlug}, ${assignedPagesJson}::jsonb, NOW(), NOW()
       );
     `;
 
@@ -187,6 +190,7 @@ export async function POST(request: NextRequest) {
         name,
         role,
         department,
+        departmentGroup,
         designation,
         company,
         location,

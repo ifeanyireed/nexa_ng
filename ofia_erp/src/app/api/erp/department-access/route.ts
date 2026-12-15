@@ -28,8 +28,6 @@ export async function GET(request: NextRequest) {
         COALESCE("accessibleTabs", '{}'::jsonb) AS "accessibleTabs"
       FROM "Department"
       WHERE LOWER("tenantSlug") = ${tenantSlug}
-         OR "tenantSlug" = ''
-         OR "tenantSlug" IS NULL
       ORDER BY name ASC;
     `;
 

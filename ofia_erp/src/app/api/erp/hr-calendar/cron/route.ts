@@ -33,7 +33,7 @@ export async function POST(request: NextRequest) {
     const celebrants = await sql`
       SELECT id, name, email, department, date_of_birth
       FROM "User"
-      WHERE (LOWER("tenantSlug") = ${tenantSlug} OR "tenantSlug" = '' OR "tenantSlug" IS NULL)
+      WHERE LOWER("tenantSlug") = ${tenantSlug}
         AND birthday_status = 'approved'
         AND date_of_birth IS NOT NULL
         AND EXTRACT(MONTH FROM date_of_birth) = ${targetMonth}
@@ -51,7 +51,7 @@ export async function POST(request: NextRequest) {
 
     const hrUsers = await sql`
       SELECT id, email, name FROM "User"
-      WHERE (LOWER("tenantSlug") = ${tenantSlug} OR "tenantSlug" = '' OR "tenantSlug" IS NULL)
+      WHERE LOWER("tenantSlug") = ${tenantSlug}
         AND LOWER(role) IN ('hr', 'admin')
       LIMIT 5;
     `;

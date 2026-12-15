@@ -592,7 +592,7 @@ export async function resolveHrActor(
             SELECT id, name, email, role, department, "managerId", "managerName",
                    COALESCE("assignedPages", '[]'::jsonb) AS "assignedPages"
             FROM "User"
-            WHERE (LOWER("tenantSlug") = ${cleanSlug} OR "tenantSlug" = '' OR "tenantSlug" IS NULL)
+            WHERE LOWER("tenantSlug") = ${cleanSlug}
               AND (id = ${rawId} OR LOWER(email) = ${rawEmail || "__none__"})
             LIMIT 1;
           `
@@ -600,7 +600,7 @@ export async function resolveHrActor(
             SELECT id, name, email, role, department, "managerId", "managerName",
                    COALESCE("assignedPages", '[]'::jsonb) AS "assignedPages"
             FROM "User"
-            WHERE (LOWER("tenantSlug") = ${cleanSlug} OR "tenantSlug" = '' OR "tenantSlug" IS NULL)
+            WHERE LOWER("tenantSlug") = ${cleanSlug}
               AND LOWER(email) = ${rawEmail}
             LIMIT 1;
           `;

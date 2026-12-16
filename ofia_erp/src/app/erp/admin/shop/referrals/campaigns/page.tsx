@@ -19,7 +19,7 @@ import { NexaButton } from "@/components/nexa/NexaButton";
 const CAMPAIGNS = [
   { id: "CMP-01", name: "Give ₦5,000 / Get ₦5,000 Referral Double", type: "DUAL_SIDED", referrerReward: "₦5,000 Wallet Credit", refereeDiscount: "₦5,000 Off 1st Booking", trigger: "On 1st Completed Booking", status: "ACTIVE", totalConversions: 84 },
   { id: "CMP-02", name: "Solar Pro 10% Lifetime Rev-Share", type: "RECURRING_REV_SHARE", referrerReward: "10% of Invoice Total", refereeDiscount: "5% Welcome Discount", trigger: "On Every Paid Invoice", status: "ACTIVE", totalConversions: 35 },
-  { id: "CMP-03", name: "Student Ambassador ₦2,500 Bonus", type: "FLAT_FEE", referrerReward: "₦2,500 Cash", refereeDiscount: "Free Onboarding Kit", trigger: "On Tenant Registration", status: "PAUSED", totalConversions: 19 },
+  { id: "CMP-03", name: "Student Ambassador ₦2,500 Bonus", type: "FLAT_FEE", referrerReward: "₦2,500 Cash", refereeDiscount: "Free Onboarding Kit", trigger: "On Workspace Registration", status: "PAUSED", totalConversions: 19 },
 ];
 
 export default function ReferralCampaignsPage() {

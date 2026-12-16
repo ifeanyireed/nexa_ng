@@ -444,7 +444,7 @@ export default function AdminCommandCenterPage() {
                 {tenant?.name || "Enterprise Workspace"} — Provisioned Modules
               </p>
               <p className="text-[10px] text-nexa-text-faint font-medium">
-                Sourced from Postgres RBAC Tenant Provisioning Matrix
+                Sourced from Postgres RBAC Provisioning Matrix
               </p>
             </div>
           </div>

@@ -937,7 +937,7 @@ export default function QuotationsPage() {
             <NexaButton
               variant="secondary"
               onClick={() => handleOpenCoverLetter(null)}
-              title="Open Cover Letter Generator on Tenant Letterhead"
+              title="Open Cover Letter Generator on Company Letterhead"
             >
               <Mail className="w-4 h-4 mr-1.5 text-indigo-500" />
               Cover Letter
@@ -2142,7 +2142,7 @@ export default function QuotationsPage() {
                         handleOpenCoverLetter(previewQuote);
                       }
                     }}
-                    title="Generate executive cover letter on tenant letterhead"
+                    title="Generate executive cover letter on company letterhead"
                   >
                     <Mail className="w-3.5 h-3.5 mr-1.5 text-indigo-500" />
                     Cover Letter
@@ -2173,7 +2173,7 @@ export default function QuotationsPage() {
                 )}
               </div>
             }
-            subtitle="Draft, customize and export official proposal cover letters with live tenant letterhead and corporate footer."
+            subtitle="Draft, customize and export official proposal cover letters with live company letterhead and corporate footer."
           >
             <div className="space-y-6 max-h-[82vh] overflow-y-auto pr-1 p-1">
               <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">

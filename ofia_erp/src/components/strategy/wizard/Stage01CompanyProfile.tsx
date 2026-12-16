@@ -60,7 +60,7 @@ export function Stage01CompanyProfile({
       return;
     }
     if (departments.some((d) => d.code.toUpperCase() === cleanCode || d.name.toLowerCase() === cleanName.toLowerCase())) {
-      setDeptError("A department with this code or name already exists in this tenant.");
+      setDeptError("A department with this code or name already exists in this organization.");
       return;
     }
 
@@ -99,7 +99,7 @@ export function Stage01CompanyProfile({
       return;
     }
     if (staff.some((s) => s.email.toLowerCase() === cleanEmail)) {
-      setUserError("A user with this email already exists in this tenant.");
+      setUserError("A user with this email already exists in this organization.");
       return;
     }
 

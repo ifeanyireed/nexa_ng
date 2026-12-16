@@ -455,57 +455,111 @@ export function Stage02to05Roadmap({
 
     return (
       <div className="space-y-6">
-        {payload.businessLines.length > 0 && (
-          <NexaCard className="p-5">
-            <h3 className="text-sm font-bold text-slate-900 mb-1">Seasonal Quarterly Revenue Distribution</h3>
-            <p className="text-xs text-slate-500 mb-3">
-              Distribute targets seasonally based on launch schedules, school calendars, and market conditions (never forced to equal quarters).
-            </p>
-            <div className="overflow-x-auto">
-              <table className="w-full text-xs">
-                <thead>
-                  <tr className="border-b border-slate-200 text-left text-slate-500">
-                    <th className="py-2 pr-3">Business Line</th>
-                    <th className="py-2 px-2">Q1</th>
-                    <th className="py-2 px-2">Q2</th>
-                    <th className="py-2 px-2">Q3</th>
-                    <th className="py-2 px-2">Q4</th>
-                    <th className="py-2 pl-2 text-right">Annual Target</th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-slate-100">
-                  {payload.businessLines.map((bl, idx) => {
-                    const patchQ = (field: "q1Target" | "q2Target" | "q3Target" | "q4Target", val: number) => {
-                      const copy = [...payload.businessLines];
-                      copy[idx] = { ...copy[idx], [field]: val };
-                      onChange({ ...payload, businessLines: copy });
-                    };
-                    return (
-                      <tr key={bl.id}>
-                        <td className="py-2 pr-3 font-semibold text-slate-800">{bl.name || bl.code || "Unnamed"}</td>
-                        {(["q1Target", "q2Target", "q3Target", "q4Target"] as const).map((qf) => (
-                          <td key={qf} className="py-2 px-2">
-                            <input
-                              type="number"
-                              disabled={!canEdit}
-                              value={bl[qf] || ""}
-                              onChange={(e) => patchQ(qf, Number(e.target.value || 0))}
-                              placeholder="0"
-                              className="w-28 px-2 py-1 rounded-lg border border-slate-200 text-xs"
-                            />
+        {payload.businessLines.length > 0 && (() => {
+          const qFields = ["q1Target", "q2Target", "q3Target", "q4Target"] as const;
+          const qLabels = { q1Target: "Q1", q2Target: "Q2", q3Target: "Q3", q4Target: "Q4" };
+          const qTotals = {
+            q1Target: payload.businessLines.reduce((s, b) => s + Number(b.q1Target || 0), 0),
+            q2Target: payload.businessLines.reduce((s, b) => s + Number(b.q2Target || 0), 0),
+            q3Target: payload.businessLines.reduce((s, b) => s + Number(b.q3Target || 0), 0),
+            q4Target: payload.businessLines.reduce((s, b) => s + Number(b.q4Target || 0), 0),
+          };
+          const totalDistributed = qTotals.q1Target + qTotals.q2Target + qTotals.q3Target + qTotals.q4Target;
+          const totalAnnualTarget = payload.businessLines.reduce((s, b) => s + Number(b.annualTarget || 0), 0);
+          const totalDiff = totalDistributed - totalAnnualTarget;
+          const formatSignedDiff = (diff: number) =>
+            `${diff > 0 ? "+" : "-"}${formatStrategyCurrency(Math.abs(diff), payload.mission.currency)}`;
+
+          return (
+            <NexaCard className="p-5">
+              <h3 className="text-sm font-bold text-slate-900 mb-1">Seasonal Quarterly Revenue Distribution</h3>
+              <p className="text-xs text-slate-500 mb-3">
+                Distribute targets seasonally based on launch schedules, school calendars, and market conditions (never forced to equal quarters).
+              </p>
+              <div className="overflow-x-auto">
+                <table className="w-full text-xs">
+                  <thead>
+                    <tr className="border-b border-slate-200 text-left text-slate-500 align-bottom">
+                      <th className="py-2 pr-3">Business Line</th>
+                      {qFields.map((qf) => (
+                        <th key={qf} className="py-2 px-2">
+                          <div className="font-bold text-slate-700">{qLabels[qf]}</div>
+                          <div className="text-[11px] font-semibold text-indigo-600">
+                            {formatStrategyCurrency(qTotals[qf], payload.mission.currency)}
+                          </div>
+                        </th>
+                      ))}
+                      <th className="py-2 pl-2 text-right">
+                        <div className="font-bold text-slate-700">
+                          Annual Target · {formatStrategyCurrency(totalAnnualTarget, payload.mission.currency)}
+                        </div>
+                        <div
+                          className={`text-[11px] font-semibold ${
+                            Math.abs(totalDiff) < 0.01
+                              ? "text-emerald-600"
+                              : totalDiff > 0
+                              ? "text-rose-600"
+                              : "text-amber-600"
+                          }`}
+                        >
+                          {Math.abs(totalDiff) < 0.01 ? "Balanced" : `Diff: ${formatSignedDiff(totalDiff)}`}
+                        </div>
+                      </th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-slate-100">
+                    {payload.businessLines.map((bl, idx) => {
+                      const patchQ = (field: "q1Target" | "q2Target" | "q3Target" | "q4Target", val: number) => {
+                        const copy = [...payload.businessLines];
+                        copy[idx] = { ...copy[idx], [field]: val };
+                        onChange({ ...payload, businessLines: copy });
+                      };
+                      const rowSum =
+                        Number(bl.q1Target || 0) +
+                        Number(bl.q2Target || 0) +
+                        Number(bl.q3Target || 0) +
+                        Number(bl.q4Target || 0);
+                      const rowDiff = rowSum - Number(bl.annualTarget || 0);
+                      return (
+                        <tr key={bl.id}>
+                          <td className="py-2 pr-3 font-semibold text-slate-800">{bl.name || bl.code || "Unnamed"}</td>
+                          {qFields.map((qf) => (
+                            <td key={qf} className="py-2 px-2">
+                              <input
+                                type="number"
+                                disabled={!canEdit}
+                                value={bl[qf] || ""}
+                                onChange={(e) => patchQ(qf, Number(e.target.value || 0))}
+                                placeholder="0"
+                                className="w-28 px-2 py-1 rounded-lg border border-slate-200 text-xs"
+                              />
+                            </td>
+                          ))}
+                          <td className="py-2 pl-2 text-right">
+                            <div className="font-bold text-slate-900">
+                              {formatStrategyCurrency(bl.annualTarget, payload.mission.currency)}
+                            </div>
+                            <div
+                              className={`text-[11px] font-semibold ${
+                                Math.abs(rowDiff) < 0.01
+                                  ? "text-emerald-600"
+                                  : rowDiff > 0
+                                  ? "text-rose-600"
+                                  : "text-amber-600"
+                              }`}
+                            >
+                              {Math.abs(rowDiff) < 0.01 ? "Balanced" : `Diff: ${formatSignedDiff(rowDiff)}`}
+                            </div>
                           </td>
-                        ))}
-                        <td className="py-2 pl-2 text-right font-bold text-slate-900">
-                          {formatStrategyCurrency(bl.annualTarget, payload.mission.currency)}
-                        </td>
-                      </tr>
-                    );
-                  })}
-                </tbody>
-              </table>
-            </div>
-          </NexaCard>
-        )}
+                        </tr>
+                      );
+                    })}
+                  </tbody>
+                </table>
+              </div>
+            </NexaCard>
+          );
+        })()}
 
         <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
           {quarters.map(({ q, label }) => {

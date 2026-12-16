@@ -10,7 +10,7 @@ export interface WizardStageDef {
 }
 
 export const WIZARD_STAGES: WizardStageDef[] = [
-  { stage: 1, shortTitle: "Company Profile", title: "Company Profile & Planning Period", subtitle: "Verify tenant org structure, planning year, and add missing departments or people." },
+  { stage: 1, shortTitle: "Company Profile", title: "Company Profile & Planning Period", subtitle: "Verify org structure, planning year, and add missing departments or people." },
   { stage: 2, shortTitle: "Annual Mission", title: "Annual Strategic Mission", subtitle: "Define the parent company revenue mission and non-financial strategic objectives." },
   { stage: 3, shortTitle: "Business Lines", title: "Business-Line Objectives & Revenue Allocation", subtitle: "Allocate targets across business lines and product streams." },
   { stage: 4, shortTitle: "Quarterly Roadmap", title: "Quarterly Roadmap", subtitle: "Distribute seasonal targets across Q1–Q4 and flag confirmed deadlines." },

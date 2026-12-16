@@ -934,7 +934,7 @@ export default function InvoicesPage() {
 															value={selectedBankAccountId}
 															onChange={(e) => applyBankAccount(bankAccountsList.find(b => b.id === e.target.value))}
 															className="w-full h-full px-1.5 py-0.5 font-bold text-xs text-slate-900 outline-none bg-white cursor-pointer uppercase"
-															title="Bank accounts are loaded from this tenant's database (Accounting → Bank Accounts)"
+															title="Bank accounts are loaded from your company's database (Accounting → Bank Accounts)"
 														>
 															<option value="">
 																{bankAccountsStatus === "loading"
@@ -960,7 +960,7 @@ export default function InvoicesPage() {
 																type="button"
 																onClick={loadBankAccounts}
 																className="no-print print:hidden shrink-0 p-1 text-blue-600 hover:bg-blue-50 rounded border-none bg-transparent cursor-pointer"
-																title="Retry loading bank accounts from tenant database"
+																title="Retry loading bank accounts from company database"
 															>
 																<IconRefresh className="w-3.5 h-3.5" />
 															</button>

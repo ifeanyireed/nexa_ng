@@ -359,7 +359,7 @@ export default function ProfileEditorPage() {
                          tenantSlug={activeTenant?.slug}
                          aspectRatio="square"
                          placeholder="https://... or upload logo"
-                         helperText="Square company logo uploaded to tenant Cloudinary"
+                         helperText="Square company logo uploaded to cloud storage"
                        />
                     </div>
                     <div className="flex-1 w-full">

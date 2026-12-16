@@ -413,7 +413,7 @@ export function validateSubdomainAvailability(
       normalizedSlug: normalized,
       isAvailable: false,
       category: "TENANT_TAKEN",
-      message: `The subdomain '${normalized}.ofia.ng' and storefront '${normalized}.ofia.shop' are already taken by an existing tenant.`,
+      message: `The subdomain '${normalized}.ofia.ng' and storefront '${normalized}.ofia.shop' are already taken by an existing organization.`,
       workspaceDomain,
       storefrontDomain,
       customShopDomain,

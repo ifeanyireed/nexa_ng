@@ -87,7 +87,7 @@ export function EnterpriseERPLanding() {
   const steps = [
     {
       title: "Provision Workspace",
-      body: "Setup your isolated enterprise tenant on tenant.ofia.ng with custom branding, user roles, and Nigerian tax parameters.",
+      body: "Setup your isolated enterprise workspace on workspace.ofia.ng with custom branding, user roles, and Nigerian tax parameters.",
     },
     {
       title: "Sync Catalog & Warehouses",
@@ -328,7 +328,7 @@ export function EnterpriseERPLanding() {
                 className="bg-white text-[#1A56DB] hover:bg-slate-100 w-full"
                 rightIcon={<ArrowRight className="w-5 h-5" />}
               >
-                Setup Enterprise Tenant
+                Setup Enterprise Workspace
               </NexaButton>
             </Link>
           </div>

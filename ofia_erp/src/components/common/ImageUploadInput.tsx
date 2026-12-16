@@ -101,7 +101,7 @@ export function ImageUploadInput({
       setTimeout(() => setUploadSuccess(false), 4000);
     } catch (err: any) {
       console.error("Cloudinary upload error:", err);
-      setUploadError(err.message || "Failed to upload image to tenant Cloudinary storage.");
+      setUploadError(err.message || "Failed to upload image to cloud storage.");
     } finally {
       setIsUploading(false);
       if (fileInputRef.current) {
@@ -195,7 +195,7 @@ export function ImageUploadInput({
           {isCloudinary && (
             <span className="shrink-0 inline-flex items-center gap-1 text-[10px] font-bold text-emerald-600 bg-emerald-500/10 px-2 py-0.5 rounded-full border border-emerald-500/20">
               <CheckCircle2 className="w-3 h-3" />
-              Tenant Cloudinary
+              Cloud Storage
             </span>
           )}
         </div>
@@ -299,7 +299,7 @@ export function ImageUploadInput({
             {uploadSuccess && (
               <p className="text-[10px] text-emerald-600 font-bold flex items-center gap-1">
                 <CheckCircle2 className="w-3 h-3 shrink-0" />
-                Uploaded successfully to dedicated tenant Cloudinary storage!
+                Uploaded successfully to dedicated cloud storage!
               </p>
             )}
 
@@ -407,7 +407,7 @@ export function ImageUploadInput({
             {uploadSuccess && (
               <p className="text-[10px] text-emerald-600 font-bold flex items-center gap-1">
                 <CheckCircle2 className="w-3 h-3 shrink-0" />
-                Uploaded successfully to dedicated tenant Cloudinary storage!
+                Uploaded successfully to dedicated cloud storage!
               </p>
             )}
 

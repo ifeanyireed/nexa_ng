@@ -41,7 +41,7 @@ export default function ComponentsShowcasePage() {
   return (
     <BusinessShell
       title="Nexa Design System & Components"
-      subtitle="Liquid-glass design tokens, reusable atomic primitives, and multi-tenant UI components."
+      subtitle="Liquid-glass design tokens, reusable atomic primitives, and enterprise UI components."
       action={
         <NexaButton
           size="sm"
@@ -152,7 +152,7 @@ export default function ComponentsShowcasePage() {
               placeholder="e.g. EduSuite Technologies Ltd"
               value={inputValue}
               onChange={(e) => setInputValue(e.target.value)}
-              helperText="Displayed across all public tenant shopfronts."
+              helperText="Displayed across all public shopfronts."
             />
             <NexaInput
               label="Work Email Address"

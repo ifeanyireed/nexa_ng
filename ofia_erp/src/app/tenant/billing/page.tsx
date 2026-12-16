@@ -594,7 +594,7 @@ export default function TenantBillingPage() {
               </div>
             </div>
             <div className="pt-2 border-t border-[var(--nexa-border)] flex items-center justify-between text-[11px]">
-              <span className="text-[var(--nexa-text-muted)]">Unified Tenant License</span>
+              <span className="text-[var(--nexa-text-muted)]">Unified Workspace License</span>
               <Link
                 href="/erp/admin"
                 className="text-[#1A56DB] font-bold inline-flex items-center gap-1 hover:underline"
@@ -1344,7 +1344,7 @@ export default function TenantBillingPage() {
               </div>
               <div>
                 <div className="text-[10px] uppercase font-bold text-[var(--nexa-text-muted)]">
-                  Covered Tenant Properties
+                  Covered Workspace Properties
                 </div>
                 <div className="font-mono font-bold text-[#1A56DB]">
                   {selectedReceipt.tenantSlug}.ofia.ng + {selectedReceipt.tenantSlug}.ofia.shop

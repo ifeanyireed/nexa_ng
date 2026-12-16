@@ -720,7 +720,7 @@ export default function IndividualPersonDossierPage() {
                   </span>
                 </div>
                 <p className="text-nexa-text-secondary">
-                  Lead development on multi-tenant DEDICATED database resolver and Redis caching layers.
+                  Lead development on dedicated enterprise database resolver and Redis caching layers.
                 </p>
               </div>
 

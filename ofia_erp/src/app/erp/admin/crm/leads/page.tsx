@@ -1939,7 +1939,7 @@ export default function CrmLeadsPage() {
             variant="secondary"
             className="gap-2 text-xs"
             onClick={() => handleOpenCoverLetter(null)}
-            title="Generate executive proposal cover letter on official tenant letterhead"
+            title="Generate executive proposal cover letter on official company letterhead"
           >
             <Mail className="w-3.5 h-3.5 text-blue-500" />
             Cover Letter
@@ -3357,7 +3357,7 @@ export default function CrmLeadsPage() {
               )}
             </div>
           }
-          subtitle="Draft, customize and export official proposal cover letters tied to this prospect with live tenant letterhead and corporate footer."
+          subtitle="Draft, customize and export official proposal cover letters tied to this prospect with live company letterhead and corporate footer."
         >
           <div className="space-y-6 max-h-[82vh] overflow-y-auto pr-1 p-1">
             <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">

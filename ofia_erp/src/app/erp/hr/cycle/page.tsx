@@ -485,7 +485,7 @@ export default function ReviewCycleManagement() {
                 <div className="grid grid-cols-2 gap-2 mt-1 max-h-48 overflow-y-auto p-2 border border-[var(--nexa-border)] rounded-xl bg-[var(--nexa-bg-base)]">
                   {depts.length === 0 && !isAddingDept ? (
                     <div className="col-span-2 text-center py-4 text-xs text-[var(--nexa-text-muted)] font-semibold">
-                      No departments configured for this tenant. Click <strong className="text-[#1A56DB]">+ Add Dept</strong> to create one.
+                      No departments configured for this organization. Click <strong className="text-[#1A56DB]">+ Add Dept</strong> to create one.
                     </div>
                   ) : (
                     depts.map(d => (

@@ -202,7 +202,7 @@ export default function VoiceAgentDashboard() {
 
     const activeSlug = (typeof window !== "undefined" ? getActiveTenantSlug() : "") || "";
     if (!activeSlug) {
-      alert("Tenant context is required.");
+      alert("Workspace context is required.");
       return;
     }
 
@@ -687,7 +687,7 @@ export default function VoiceAgentDashboard() {
                   <div className="flex items-center gap-2">
                     <UserCheck className="w-4 h-4 text-[#1A56DB]" />
                     <span className="text-xs font-bold text-[var(--nexa-text-primary)]">
-                      Target Prospect (From Tenant CRM)
+                      Target Prospect (From CRM)
                     </span>
                   </div>
                   {availableLeads.length > 0 && (

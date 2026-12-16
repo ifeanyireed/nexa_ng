@@ -504,7 +504,7 @@ export default function VoiceCallLogsPage() {
                 </span>
                 <div className="flex items-center gap-2">
                   <NexaBadge variant="brand" className="text-[10px] rounded-full">
-                    Tenant Cloudinary Audio
+                    Cloud Audio Storage
                   </NexaBadge>
                   <input
                     type="file"
@@ -529,7 +529,7 @@ export default function VoiceCallLogsPage() {
                 <audio controls src={selectedCall.recordingUrl} className="w-full h-9 rounded-xl" />
               ) : (
                 <p className="text-[11px] text-[var(--nexa-text-muted)] italic">
-                  No audio recording attached to this call session. Upload audio to persist to dedicated tenant storage.
+                  No audio recording attached to this call session. Upload audio to persist to dedicated cloud storage.
                 </p>
               )}
             </div>

@@ -529,7 +529,7 @@ function ERPDepartmentsContent() {
               sub: "MD performance rollup groups",
             },
             {
-              label: "Active Tenant",
+              label: "Active Workspace",
               value: displayTenantName,
               change: "Connected",
               trend: "up",

@@ -59,18 +59,18 @@ export default function EmployeeAcademyPage() {
   // Sample Quiz Questions for Knowledge Check
   const sampleQuizQuestions = [
     {
-      question: "In the Ofia Enterprise architecture, how is tenant data isolation strictly enforced?",
+      question: "In the Ofia Enterprise architecture, how is organization data isolation strictly enforced?",
       options: [
-        "A single shared database with a tenant column filter only",
-        "Strict database-per-tenant isolation using getTenantSql(tenantSlug) and dedicated Neon connections",
+        "A single shared database with an organization column filter only",
+        "Strict database-per-organization isolation using dedicated Neon connections",
         "Public endpoints with client-side local storage routing",
         "Global in-memory cache shared by all corporate instances",
       ],
       correct: 1,
-      explanation: "All enterprise tenants operate in DEDICATED database mode with dynamic resolver resolution.",
+      explanation: "All enterprise organizations operate in DEDICATED database mode with dynamic resolver resolution.",
     },
     {
-      question: "What is the mandatory caching TTL for tenant database configurations to prevent redundant lookups?",
+      question: "What is the mandatory caching TTL for database configurations to prevent redundant lookups?",
       options: ["5 seconds", "60 seconds", "10 minutes", "No caching allowed"],
       correct: 1,
       explanation: "Resolver standard enforces an in-memory 60-second TTL to balance freshness and high performance.",
@@ -431,7 +431,7 @@ export default function EmployeeAcademyPage() {
                     Enterprise Workforce & Tenancy Exam
                   </h3>
                   <p className="text-xs text-slate-500 mt-2 max-w-md mx-auto leading-relaxed">
-                    Test your understanding of multi-tenant database isolation, SLA management, and people operations. Passing score (75%+) records a verified competency to your profile.
+                    Test your understanding of enterprise database isolation, SLA management, and people operations. Passing score (75%+) records a verified competency to your profile.
                   </p>
                 </div>
 
@@ -576,7 +576,7 @@ export default function EmployeeAcademyPage() {
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-5">
             {[
               {
-                title: "Multi-Tenant Cloud Architecture",
+                title: "Enterprise Cloud Architecture",
                 category: "Engineering Track",
                 level: "Advanced",
                 date: "April 2027",

@@ -1141,7 +1141,7 @@ export default function TenantSettingsPage() {
 
   return (
     <ErpAdminShell
-      title="Workspace Settings & Tenant Profile"
+      title="Workspace Settings & Organization Profile"
       subtitle="Manage organization branding, admin contact details, domain DNS routing, and modular extensions."
       action={
         <NexaButton
@@ -1263,7 +1263,7 @@ export default function TenantSettingsPage() {
               <Building2 className="w-4 h-4 text-[#1A56DB]" />
               Organization Profile & Subdomain
             </h3>
-            <NexaBadge variant="brand">{activeTenant?.slug || "Active Tenant"}</NexaBadge>
+            <NexaBadge variant="brand">{activeTenant?.slug || "Active Workspace"}</NexaBadge>
           </div>
 
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
@@ -1282,7 +1282,7 @@ export default function TenantSettingsPage() {
 
             <div className="space-y-1">
               <label className="text-xs font-bold text-[var(--nexa-text-primary)]">
-                Tenant Slug Identifier
+                Workspace Slug Identifier
               </label>
               <input
                 type="text"
@@ -1292,7 +1292,7 @@ export default function TenantSettingsPage() {
                 className="w-full px-3.5 py-2.5 text-xs rounded-xl bg-[var(--nexa-bg-base)] border border-[var(--nexa-border)] outline-none focus:border-[#1A56DB] text-[var(--nexa-text-primary)] font-mono"
               />
               <span className="text-[10px] text-[var(--nexa-text-muted)]">
-                Determines {slug || "tenant"}.ofia.ng and custom domain routing.
+                Determines {slug || "workspace"}.ofia.ng and custom domain routing.
               </span>
             </div>
           </div>
@@ -1308,7 +1308,7 @@ export default function TenantSettingsPage() {
                 <p className="text-[11px] font-mono text-[#1A56DB] font-semibold">
                   {customDomain
                     ? (customDomain.startsWith("http") ? `${customDomain}/login` : `https://${customDomain}/login`)
-                    : `https://${slug || activeTenant?.slug || "tenant"}.ofia.ng/login`}
+                    : `https://${slug || activeTenant?.slug || "workspace"}.ofia.ng/login`}
                 </p>
               </div>
             </div>
@@ -1317,7 +1317,7 @@ export default function TenantSettingsPage() {
               onClick={() => {
                 const url = customDomain
                   ? (customDomain.startsWith("http") ? `${customDomain}/login` : `https://${customDomain}/login`)
-                  : `https://${slug || activeTenant?.slug || "tenant"}.ofia.ng/login`;
+                  : `https://${slug || activeTenant?.slug || "workspace"}.ofia.ng/login`;
                 navigator.clipboard.writeText(url);
                 alert("Login URL copied to clipboard: " + url);
               }}
@@ -1342,7 +1342,7 @@ export default function TenantSettingsPage() {
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-6 pt-2">
             <div className="space-y-2">
               <label className="text-xs font-bold text-[var(--nexa-text-primary)]">
-                Tenant Logo & Favicon
+                Company Logo & Favicon
               </label>
               <div className="border-2 border-dashed border-[var(--nexa-border)] rounded-2xl p-4 flex flex-col items-center justify-center text-center hover:bg-[var(--nexa-bg-base)]/50 transition-colors cursor-pointer group h-[190px] relative">
                 <input 
@@ -1457,7 +1457,7 @@ export default function TenantSettingsPage() {
           </div>
 
           <p className="text-xs text-[var(--nexa-text-muted)] leading-relaxed">
-            Customize the hero headline and subtitle displayed on the left half of your tenant&apos;s split-screen login page (<code className="font-mono text-[11px] text-[#1A56DB]">{slug || "tenant"}.ofia.ng/login</code>).
+            Customize the hero headline and subtitle displayed on the left half of your organization&apos;s split-screen login page (<code className="font-mono text-[11px] text-[#1A56DB]">{slug || "workspace"}.ofia.ng/login</code>).
           </p>
 
           <div className="space-y-4 pt-1">
@@ -1500,7 +1500,7 @@ export default function TenantSettingsPage() {
           <div className="flex items-center justify-between border-b border-[var(--nexa-border)] pb-3">
             <h3 className="font-bold text-sm text-[var(--nexa-text-primary)] flex items-center gap-2">
               <UserCheck className="w-4 h-4 text-emerald-500" />
-              Tenant Primary Admin Contact
+              Primary Admin Contact
             </h3>
             <NexaBadge variant="green">Admin</NexaBadge>
           </div>
@@ -1539,7 +1539,7 @@ export default function TenantSettingsPage() {
           <div className="flex items-center justify-between border-b border-[var(--nexa-border)] pb-3">
             <h3 className="font-bold text-sm text-[var(--nexa-text-primary)] flex items-center gap-2">
               <Sliders className="w-4 h-4 text-[#0E9F6E]" />
-              Modular Tenant Extensions
+              Modular Workspace Extensions
             </h3>
             <NexaBadge variant="green">Active</NexaBadge>
           </div>

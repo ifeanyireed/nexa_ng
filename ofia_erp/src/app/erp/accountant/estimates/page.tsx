@@ -367,7 +367,7 @@ export default function EstimatesPage() {
 						<div className="flex justify-between items-center px-6 py-4 border-b border-gray-100 bg-slate-50/70 shrink-0">
 							<div>
 								<h3 className="font-black text-slate-800 text-sm">Create Quotation</h3>
-								<p className="text-[11px] text-slate-500 font-semibold">Generate a tenant-branded quotation matching invoice format</p>
+								<p className="text-[11px] text-slate-500 font-semibold">Generate a company-branded quotation matching invoice format</p>
 							</div>
 							<div className="flex items-center gap-2">
 								<button

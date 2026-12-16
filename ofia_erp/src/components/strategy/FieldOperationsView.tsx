@@ -287,7 +287,7 @@ export function FieldOperationsView({ portalScope }: { portalScope: PortalScope 
                       <option key={a.id} value={a.id}>{a.full_name}</option>
                     ))}
                   </select>
-                  <input value={actAccountId} onChange={(e) => setActAccountId(e.target.value)} placeholder="Account/Tenant ID" className="px-2 py-1.5 rounded-lg border border-slate-200 bg-white" />
+                  <input value={actAccountId} onChange={(e) => setActAccountId(e.target.value)} placeholder="Account / Organization ID" className="px-2 py-1.5 rounded-lg border border-slate-200 bg-white" />
                   <input value={actAccountName} onChange={(e) => setActAccountName(e.target.value)} placeholder="School / Shop Name" className="px-2 py-1.5 rounded-lg border border-slate-200 bg-white" />
                   <input type="number" value={actAmount} onChange={(e) => setActAmount(e.target.value)} placeholder="Amount ₦" className="px-2 py-1.5 rounded-lg border border-slate-200 bg-white" />
                 </div>

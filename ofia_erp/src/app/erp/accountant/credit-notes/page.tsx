@@ -374,7 +374,7 @@ export default function CreditNotesPage() {
 						<div className="flex justify-between items-center px-6 py-4 border-b border-gray-100 bg-slate-50/70 shrink-0">
 							<div>
 								<h3 className="font-black text-slate-800 text-sm">Issue Credit Note</h3>
-								<p className="text-[11px] text-slate-500 font-semibold">Tenant-branded credit note linked to invoice {selectedInvoiceForNote}</p>
+								<p className="text-[11px] text-slate-500 font-semibold">Company-branded credit note linked to invoice {selectedInvoiceForNote}</p>
 							</div>
 							<div className="flex items-center gap-2">
 								<button

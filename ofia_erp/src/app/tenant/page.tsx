@@ -84,7 +84,7 @@ export default function TenantHubPage() {
 
   return (
     <BusinessShell
-      title="Tenant Administration & Workspace Settings"
+      title="Workspace Administration & Settings"
       subtitle="Manage corporate workspace profile, plan subscriptions, team seat allocations, BYOK AI keys, and active extensions."
       action={
         <div className="flex items-center gap-2.5">
@@ -173,7 +173,7 @@ export default function TenantHubPage() {
         <div className="space-y-4">
           <h2 className="text-base font-black text-[var(--nexa-text-primary)] flex items-center gap-2">
             <Sliders className="w-4 h-4 text-[#1A56DB]" />
-            Active Modular Tenant Extensions (Unified Subscription)
+            Active Modular Workspace Extensions (Unified Subscription)
           </h2>
 
           <div className="grid grid-cols-1 md:grid-cols-2 gap-6">

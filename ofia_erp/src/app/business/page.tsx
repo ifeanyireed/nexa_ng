@@ -96,7 +96,7 @@ export default function BusinessSolutionsPage() {
     },
     {
       question: "Can I cancel or switch plan tiers at any time?",
-      answer: "Yes, absolutely! Subscriptions are billed monthly or annually (with 2 months free on annual plans) via Paystack. You can upgrade, downgrade, or manage modular add-ons anytime from your Tenant Billing Portal."
+      answer: "Yes, absolutely! Subscriptions are billed monthly or annually (with 2 months free on annual plans) via Paystack. You can upgrade, downgrade, or manage modular add-ons anytime from your Workspace Billing Portal."
     }
   ];
 

@@ -159,7 +159,7 @@ export const PLAN_TIERS: Record<PlanTierKey, PlanTierDefinition> = {
     usdEquivalentMonthly: "~$16/mo",
     seatsIncluded: 2,
     extraSeatPriceNGN: 6000,
-    dbIsolation: "Pooled Tenant Schema",
+    dbIsolation: "Dedicated Schema",
     domainEntitlement: "slug.ofia.shop + slug.ofia.ng",
     quotas: {
       leadsLimit: 500,

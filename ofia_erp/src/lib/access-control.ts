@@ -39,7 +39,7 @@ export interface RoleInfo {
 export const ERP_ROLES: RoleInfo[] = [
   {
     key: "admin",
-    label: "Tenant Administrator",
+    label: "Workspace Administrator",
     badge: "Super Admin",
     description: "Full master privilege across all business modules, financial ledgers, and permissions.",
     color: "#0069FF",
@@ -414,7 +414,7 @@ export const ASSIGNABLE_PAGES: AssignablePage[] = [
   {
     key: "overview",
     label: "Admin Command Center",
-    description: "Master tenant administrative dashboard, system health, and operations pulse.",
+    description: "Master administrative dashboard, system health, and operations pulse.",
     route: "/erp/admin",
     category: "Operations",
   },
@@ -1166,7 +1166,7 @@ export interface RoleCapability {
 export const ROLE_CAPABILITIES: Record<RoleKey, RoleCapability> = {
   admin: {
     key: "admin",
-    label: "Tenant Administrator",
+    label: "Workspace Administrator",
     controlPanels: ["overview", "ai", "crm", "marketplace", "shop", "mobility", "dispatch", "dispatch_ops", "accounting", "hr", "workforce", "strategy", "users", "departments"],
     portals: ["employee", "manager", "md"],
     homeRoute: "/erp/admin",

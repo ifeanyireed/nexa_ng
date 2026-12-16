@@ -75,7 +75,7 @@ export default function TalentAcademyLmsPage() {
   const [certPersonId, setCertPersonId] = useState("");
   const [certCourseId, setCertCourseId] = useState("");
   const [certGrade, setCertGrade] = useState("Distinction (95%)");
-  const [certCompetencies, setCertCompetencies] = useState("Enterprise Systems Architecture, Multi-Tenant Security");
+  const [certCompetencies, setCertCompetencies] = useState("Enterprise Systems Architecture, Cloud Security");
 
   // Copy hash feedback
   const [copiedHash, setCopiedHash] = useState<string | null>(null);

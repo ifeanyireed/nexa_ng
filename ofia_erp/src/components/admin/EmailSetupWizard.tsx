@@ -151,7 +151,7 @@ export const EmailSetupWizard: React.FC<EmailSetupWizardProps> = ({
               <div className="text-xs space-y-1">
                 <span className="font-bold">Step 1: Select your Platform Driver</span>
                 <p className="text-[var(--nexa-text-secondary)] leading-relaxed">
-                  Ofia AI uses this relay engine for all outbound cold emails, daily briefing alerts, and tenant onboarding before custom domains are connected.
+                  Ofia AI uses this relay engine for all outbound cold emails, daily briefing alerts, and organization onboarding before custom domains are connected.
                 </p>
               </div>
             </div>

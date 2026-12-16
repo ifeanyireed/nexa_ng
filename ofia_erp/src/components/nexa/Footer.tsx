@@ -28,7 +28,7 @@ export const Footer = () => {
               <span className="text-xl font-bold text-display">Ofia ERP</span>
             </div>
             <p className="text-nexa-text-secondary text-sm mb-6 leading-relaxed">
-              The unified multi-tenant enterprise business operating system for African trade.
+              The unified enterprise business operating system for African trade.
             </p>
             <div className="flex gap-4">
               {socials.map((social, i) => (

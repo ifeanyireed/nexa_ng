@@ -69,7 +69,7 @@ export const AdminShell = ({ children }: AdminShellProps) => {
   const navItems = [
     { label: "Platform Overview", href: "/admin", icon: ShieldAlert },
     { label: "Platform Email & Limits", href: "/admin/email", icon: Mail, badge: "Global" },
-    { label: "Tenant Organizations", href: "/admin/organizations", icon: Building2, badge: "240" },
+    { label: "Organizations", href: "/admin/organizations", icon: Building2, badge: "240" },
     { label: "User Directory", href: "/admin/users", icon: Users, badge: "1.4k" },
     { label: "Feature Flags", href: "/admin/features", icon: ToggleLeft, badge: "6 Active" },
     { label: "AI Agents & Health", href: "/admin/swarm", icon: Activity, badge: "15 Agents", alert: false },
@@ -90,7 +90,7 @@ export const AdminShell = ({ children }: AdminShellProps) => {
         <div className="fixed top-4 left-1/2 -translate-x-1/2 z-50 px-5 py-2.5 rounded-2xl bg-[#E02424] text-white font-bold text-xs shadow-2xl flex items-center gap-2 animate-bounce">
           <Power className="w-4 h-4" />
           {isGlobalCircuitBreakerArmed
-            ? "EMERGENCY: Global Agent Circuit Breaker ARMED. Outbound sending paused across all tenants!"
+            ? "EMERGENCY: Global Agent Circuit Breaker ARMED. Outbound sending paused across all organizations!"
             : "NORMAL: Global Agent Circuit Breaker disarmed. Autonomous agents resumed."}
         </div>
       )}
@@ -176,7 +176,7 @@ export const AdminShell = ({ children }: AdminShellProps) => {
               className="flex items-center justify-center gap-2 p-2.5 rounded-xl border border-[var(--nexa-border)] bg-[var(--nexa-bg-surface)] hover:border-[#1A56DB]/40 text-xs font-bold text-[#1A56DB] dark:text-[#60A5FA] transition-all group"
             >
               <ArrowLeft className="w-3.5 h-3.5 group-hover:-translate-x-0.5 transition-transform" />
-              {isSidebarOpen && <span>Switch to Tenant View</span>}
+              {isSidebarOpen && <span>Switch to Workspace View</span>}
             </Link>
           </div>
 

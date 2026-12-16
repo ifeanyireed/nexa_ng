@@ -215,12 +215,12 @@ export default function ReportsBusinessIntelligencePage() {
               Statutory & Regulatory Audit Verification
             </h3>
             <p className="text-xs text-nexa-text-secondary">
-              Ensures multi-tenant defense-in-depth isolation and Nigerian Data Protection Act compliance.
+              Ensures defense-in-depth database isolation and Nigerian Data Protection Act compliance.
             </p>
             <div className="space-y-2.5 text-xs">
               <div className="p-3 rounded-lg bg-emerald-500/10 border border-emerald-500/30 flex items-center justify-between text-emerald-300">
                 <span className="flex items-center gap-2">
-                  <CheckCircle2 className="w-4 h-4" /> Tenant DEDICATED Database Isolation
+                  <CheckCircle2 className="w-4 h-4" /> DEDICATED Database Isolation
                 </span>
                 <span className="font-mono font-bold text-[10px]">ENFORCED</span>
               </div>

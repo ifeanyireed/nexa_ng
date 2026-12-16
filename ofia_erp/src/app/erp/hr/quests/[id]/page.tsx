@@ -2234,7 +2234,7 @@ export default function QuestCommandDeskPage() {
                     Select Staff Pool · {staffPoolTeam.name}
                   </h3>
                   <p className="text-xs text-slate-500">
-                    Assign, transfer, or remove staff members from the active tenant directory into this squad.
+                    Assign, transfer, or remove staff members from the active staff directory into this squad.
                   </p>
                 </div>
               </div>

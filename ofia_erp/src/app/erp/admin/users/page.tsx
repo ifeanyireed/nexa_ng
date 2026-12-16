@@ -308,7 +308,7 @@ function UserManagementContent() {
     if (!target) return;
     const activeSlug = activeTenant?.slug || getActiveTenantSlug() || "";
     if (!activeSlug) {
-      showToast("Active tenant workspace is required");
+      showToast("Active workspace is required");
       return;
     }
     const newPages = target.assignedPages && target.assignedPages.length > 0
@@ -922,7 +922,7 @@ function UserManagementContent() {
                 </h2>
                 <p className="text-xs text-[var(--nexa-text-secondary)]">
                   {editingStaffUser
-                    ? `Modify staff record for tenant workspace '${displayTenantName}' in Postgres.`
+                    ? `Modify staff record for workspace '${displayTenantName}' in Postgres.`
                     : `Onboard a new user into '${displayTenantName}' and configure their access role in database.`}
                 </p>
               </div>
@@ -1013,7 +1013,7 @@ function UserManagementContent() {
                       className="w-full px-3.5 py-2 text-xs rounded-xl bg-[var(--nexa-bg-base)] border border-[var(--nexa-border)] outline-none focus:border-[#1A56DB] text-[var(--nexa-text-primary)] cursor-pointer"
                     >
                       <option value="" disabled>
-                        -- Select Tenant Department / Role --
+                        -- Select Department / Role --
                       </option>
                       {formDepartment && !tenantDepartments.includes(formDepartment) && (
                         <option value={formDepartment}>
@@ -1120,7 +1120,7 @@ function UserManagementContent() {
 
                 <div className="space-y-1">
                   <label className="text-xs font-bold text-[var(--nexa-text-primary)]">
-                    Tenant Organization
+                    Organization
                   </label>
                   <input
                     type="text"
@@ -1155,7 +1155,7 @@ function UserManagementContent() {
                     </label>
                     <span className="text-[10px] font-semibold text-[var(--nexa-text-muted)]">
                       {isProvisioningLoading
-                        ? "Syncing tenant modules..."
+                        ? "Syncing workspace modules..."
                         : `${formAssignedPages.length} of ${filteredAssignablePages.length} available`}
                     </span>
                   </div>
@@ -1498,7 +1498,7 @@ export default function UserManagementPage() {
       <div className="min-h-screen flex items-center justify-center p-8 text-center text-xs text-[var(--nexa-text-muted)] bg-[var(--nexa-bg-base)]">
         <div className="flex flex-col items-center gap-2">
           <RefreshCw className="w-5 h-5 animate-spin text-[#1A56DB]" />
-          <span>Loading tenant user directory...</span>
+          <span>Loading user directory...</span>
         </div>
       </div>
     );
@@ -1509,7 +1509,7 @@ export default function UserManagementPage() {
       <div className="min-h-screen flex items-center justify-center p-8 text-center text-xs text-[var(--nexa-text-muted)] bg-[var(--nexa-bg-base)]">
         <div className="flex flex-col items-center gap-2">
           <RefreshCw className="w-5 h-5 animate-spin text-[#1A56DB]" />
-          <span>Loading tenant user directory...</span>
+          <span>Loading user directory...</span>
         </div>
       </div>
     }>

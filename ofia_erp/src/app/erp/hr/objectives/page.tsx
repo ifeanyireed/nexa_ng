@@ -706,7 +706,7 @@ export default function ObjectiveManagement() {
                   <div className="grid grid-cols-2 gap-2 mt-1">
                     {depts.length === 0 && !isAddingDept ? (
                       <p className="col-span-2 text-slate-400 text-xs py-2 italic text-center">
-                        No departments registered for this tenant. Click &ldquo;+&rdquo; below to add one.
+                        No departments registered for this organization. Click &ldquo;+&rdquo; below to add one.
                       </p>
                     ) : (
                       depts.map(d => (

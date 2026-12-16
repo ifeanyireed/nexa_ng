@@ -109,7 +109,7 @@ export default function HrBirthdaysPage() {
   return (
     <BusinessShell
       title="Birthday Management & Verification"
-      subtitle="Verify employee date-of-birth submissions, view monthly birthdays, and customize tenant birthday emails."
+      subtitle="Verify employee date-of-birth submissions, view monthly birthdays, and customize company birthday emails."
     >
       {feedback && (
         <div className={`mb-4 p-3 rounded-lg text-sm font-medium border ${feedback.type === "ok" ? "bg-emerald-50 border-emerald-200 text-emerald-800" : "bg-rose-50 border-rose-200 text-rose-800"}`}>

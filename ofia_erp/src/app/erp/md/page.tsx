@@ -8,7 +8,7 @@ import { NexaCard } from "@/components/nexa/NexaCard";
 import { NexaBadge } from "@/components/nexa/NexaBadge";
 import { NexaButton } from "@/components/nexa/NexaButton";
 import { ErpStatGrid } from "@/components/erp/ErpStatCard";
-import { Building2, Award, TrendingUp, Users, ArrowRight, UserCheck, Sliders } from "lucide-react";
+import { Building2, Award, TrendingUp, Users, ArrowUpRight, UserCheck, Sliders } from "lucide-react";
 import { useTenantProvisioning, isUserLineManager } from "@/lib/access-control";
 import { getClientTenantSlug } from "@/lib/accounting-client";
 import { CircularScoreDial } from "@/components/erp/CircularScoreDial";
@@ -80,10 +80,19 @@ export default function MDDashboard() {
   const completedReviews = reviews.filter(r => r.status === "HR Approved");
 
   // Dynamically compute Department Performance Ratings
-  // If API returns departments, use them; otherwise extract unique departments dynamically from live users
+  // If API returns departments, use them (filtering out empty departments with 0 staff); otherwise extract unique departments dynamically from live users
   const activeDepartmentList = useMemo(() => {
     if (departments.length > 0) {
-      return departments.map(d => d.name);
+      return departments
+        .filter((d) => {
+          const dName = d.name.toLowerCase().trim();
+          const dCode = (d.code || "").toLowerCase().trim();
+          return users.some((u) => {
+            const uDept = (u.department || "").toLowerCase().trim();
+            return !!uDept && (uDept === dName || (!!dCode && uDept === dCode));
+          });
+        })
+        .map((d) => d.name);
     }
     // Fallback: extract distinct department names dynamically from live users
     const userDepts = Array.from(new Set(users.map(u => getParentDept(u.department)).filter(Boolean)));
@@ -109,44 +118,48 @@ export default function MDDashboard() {
   // Group-level cumulative averages (when Department Groups are configured)
   const groupDials = useMemo(() => {
     if (departmentGroups.length === 0) return [];
+    const activeDeptSet = new Set(activeDepartmentList.map((n) => n.toLowerCase().trim()));
     const groupedNames = new Set<string>();
-    const items = departmentGroups.map((g) => {
-      const memberNames =
-        g.departments && g.departments.length > 0
-          ? g.departments
-          : departments
-              .filter((d) => (d.departmentGroup || "").toLowerCase().trim() === g.name.toLowerCase().trim())
-              .map((d) => d.name);
+    const items = departmentGroups
+      .map((g) => {
+        const rawMemberNames =
+          g.departments && g.departments.length > 0
+            ? g.departments
+            : departments
+                .filter((d) => (d.departmentGroup || "").toLowerCase().trim() === g.name.toLowerCase().trim())
+                .map((d) => d.name);
 
-      memberNames.forEach((n) => groupedNames.add(n.toLowerCase().trim()));
+        const memberNames = rawMemberNames.filter((n) => activeDeptSet.has(n.toLowerCase().trim()));
+        memberNames.forEach((n) => groupedNames.add(n.toLowerCase().trim()));
 
-      const groupRevs = completedReviews.filter((r) => {
-        const rDept = (r.department || "").toLowerCase().trim();
-        return memberNames.some((mn) => {
-          const target = mn.toLowerCase().trim();
-          return (
-            getParentDept(r.department).toLowerCase() === target ||
-            rDept.includes(target) ||
-            target.includes(rDept)
-          );
+        const groupRevs = completedReviews.filter((r) => {
+          const rDept = (r.department || "").toLowerCase().trim();
+          return memberNames.some((mn) => {
+            const target = mn.toLowerCase().trim();
+            return (
+              getParentDept(r.department).toLowerCase() === target ||
+              rDept.includes(target) ||
+              target.includes(rDept)
+            );
+          });
         });
-      });
 
-      const avg = groupRevs.length > 0
-        ? groupRevs.reduce((sum, r) => sum + (r.finalScore || 0), 0) / groupRevs.length
-        : 0;
+        const avg = groupRevs.length > 0
+          ? groupRevs.reduce((sum, r) => sum + (r.finalScore || 0), 0) / groupRevs.length
+          : 0;
 
-      return {
-        name: g.name,
-        color: g.color,
-        average: avg,
-        count: groupRevs.length,
-        memberCount: memberNames.length,
-        isGroup: true,
-      };
-    });
+        return {
+          name: g.name,
+          color: g.color,
+          average: avg,
+          count: groupRevs.length,
+          memberCount: memberNames.length,
+          isGroup: true,
+        };
+      })
+      .filter((item) => item.memberCount > 0);
 
-    // Append any ungrouped departments so none are hidden
+    // Append any ungrouped active departments so none are hidden
     for (const d of deptAverages) {
       if (!groupedNames.has(d.name.toLowerCase().trim())) {
         items.push({
@@ -160,7 +173,7 @@ export default function MDDashboard() {
       }
     }
     return items;
-  }, [departmentGroups, departments, completedReviews, deptAverages]);
+  }, [departmentGroups, departments, activeDepartmentList, completedReviews, deptAverages]);
 
   // Top and Bottom Performers
   // Filter by thresholds: Top Rated > 9.0, Needs Development < 5.0
@@ -204,9 +217,9 @@ export default function MDDashboard() {
             </div>
             <button
               onClick={() => router.push("/erp/manager")}
-              className="px-4 py-2 bg-purple-600 hover:bg-purple-700 text-white text-xs font-bold rounded-xl transition-all shadow-sm cursor-pointer shrink-0"
+              className="px-4 py-2 bg-purple-600 hover:bg-purple-700 text-white text-xs font-bold rounded-xl transition-all shadow-sm cursor-pointer shrink-0 inline-flex items-center gap-1"
             >
-              Open Manager Review Desk →
+              Manager Review Desk <ArrowUpRight className="w-3.5 h-3.5" />
             </button>
           </div>
         )}

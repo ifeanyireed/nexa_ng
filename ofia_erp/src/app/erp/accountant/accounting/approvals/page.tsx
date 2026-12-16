@@ -10,9 +10,9 @@ import {
   IconFileSpreadsheet,
   IconCurrencyDollar,
   IconTarget,
-  IconArrowRight,
   IconShieldCheck,
 } from "@tabler/icons-react";
+import { ArrowUpRight } from "lucide-react";
 
 type ApprovalCategory = "All" | "Invoices" | "Journals" | "Expenses" | "Budgets";
 
@@ -110,7 +110,7 @@ export default function ChiefAccountantApprovalsPage() {
             <IconFileSpreadsheet className="w-4 h-4 text-purple-600" />
           </div>
           <p className="text-sm font-black text-blue-600 mt-2 inline-flex items-center gap-1">
-            Open Maker-Checker Queue <IconArrowRight className="w-3.5 h-3.5" />
+            Maker-Checker Queue <ArrowUpRight className="w-3.5 h-3.5" />
           </p>
           <p className="text-[11px] text-slate-500 font-semibold mt-0.5">Approve & post to ledger</p>
         </Link>
@@ -124,7 +124,7 @@ export default function ChiefAccountantApprovalsPage() {
             <IconTarget className="w-4 h-4 text-amber-600" />
           </div>
           <p className="text-sm font-black text-blue-600 mt-2 inline-flex items-center gap-1">
-            Open Budget Consolidation <IconArrowRight className="w-3.5 h-3.5" />
+            Budget Consolidation <ArrowUpRight className="w-3.5 h-3.5" />
           </p>
           <p className="text-[11px] text-slate-500 font-semibold mt-0.5">Proposals & revisions</p>
         </Link>

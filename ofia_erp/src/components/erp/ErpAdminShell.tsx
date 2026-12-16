@@ -4,6 +4,7 @@ import React, { useState, useEffect, useRef, useMemo, useCallback } from "react"
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { RoleGuard } from "@/components/auth/RoleGuard";
+import { AnnualMissionWizardModal } from "@/components/strategy/wizard/AnnualMissionWizardModal";
 import {
   LayoutDashboard,
   Bot,
@@ -225,6 +226,7 @@ export function ErpAdminShell({
   const [userId, setUserId] = useState<string>("");
   const [userAssignedPages, setUserAssignedPages] = useState<string[]>([]);
   const [isAvatarModalOpen, setIsAvatarModalOpen] = useState<boolean>(false);
+  const [isMissionWizardOpen, setIsMissionWizardOpen] = useState<boolean>(false);
 
   const isEffectiveLoading = !isShellReady || Boolean(isLoading);
 
@@ -1108,6 +1110,7 @@ export function ErpAdminShell({
         { label: "Operations Inbox", href: "/erp/strategy/inbox", icon: <Activity className="w-3.5 h-3.5" /> },
         { label: "Strategic Roadmap", href: "/erp/strategy/roadmap", icon: <TrendingUp className="w-3.5 h-3.5" /> },
         { label: "Mission Calendar", href: "/erp/strategy/calendar", icon: <Calendar className="w-3.5 h-3.5" /> },
+        { label: "Campaign Operations", href: "/erp/strategy/campaigns", icon: <Activity className="w-3.5 h-3.5" /> },
         { label: "Departments", href: "/erp/strategy/departments", icon: <Building2 className="w-3.5 h-3.5" /> },
         { label: "Deliverables", href: "/erp/strategy/deliverables", icon: <CheckSquare className="w-3.5 h-3.5" /> },
         { label: "Checkpoints", href: "/erp/strategy/checkpoints", icon: <FileCheck2 className="w-3.5 h-3.5" /> },
@@ -2225,7 +2228,7 @@ export function ErpAdminShell({
           ) : (
             <>
               {/* HEADER TITLE & ACTIONS (IF PROVIDED) */}
-              {(title || action) && (
+              {(title || subtitle || action || (pathname.startsWith("/erp/strategy") && !pathname.startsWith("/erp/strategy/roadmap/wizard"))) && (
                 <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
                   <div>
                     {title && (
@@ -2239,7 +2242,21 @@ export function ErpAdminShell({
                       </p>
                     )}
                   </div>
-                  {action && <div className="shrink-0 flex items-center gap-2.5">{action}</div>}
+                  {(action || (pathname.startsWith("/erp/strategy") && !pathname.startsWith("/erp/strategy/roadmap/wizard"))) && (
+                    <div className="shrink-0 flex items-center gap-2.5">
+                      {action}
+                      {pathname.startsWith("/erp/strategy") && !pathname.startsWith("/erp/strategy/roadmap/wizard") && (
+                        <button
+                          type="button"
+                          onClick={() => setIsMissionWizardOpen(true)}
+                          className="inline-flex items-center gap-1.5 px-4 py-2 rounded-full bg-nexa-brand text-white text-xs font-bold hover:bg-nexa-brand/90 shadow-sm transition-colors cursor-pointer"
+                        >
+                          <Target className="w-3.5 h-3.5" />
+                          Mission Setup Wizard
+                        </button>
+                      )}
+                    </div>
+                  )}
                 </div>
               )}
 
@@ -2505,6 +2522,12 @@ export function ErpAdminShell({
         }}
         onAvatarUpdated={(newAvatar) => setUserAvatar(newAvatar)}
         tenantSlug={currentTenant?.slug || extractSubdomainOrParam() || undefined}
+      />
+
+      {/* FLOATING ANNUAL MISSION SETUP WIZARD MODAL */}
+      <AnnualMissionWizardModal
+        isOpen={isMissionWizardOpen}
+        onClose={() => setIsMissionWizardOpen(false)}
       />
     </div>
   );

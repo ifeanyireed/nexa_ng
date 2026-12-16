@@ -28,6 +28,16 @@ export function isExecutive(actor: StrategyActor): boolean {
   return isMDOrAdmin(actor) || isGM(actor);
 }
 
+export function isMarketingLead(actor: StrategyActor): boolean {
+  const r = actor.role.toLowerCase().trim();
+  return r === "marketer" || r === "marketing_manager" || actor.assignedPages.includes("crm");
+}
+
+export function isFinanceRole(actor: StrategyActor): boolean {
+  const r = actor.role.toLowerCase().trim();
+  return r === "accountant" || r === "accounts_payable" || r === "accounts_receivable" || r === "finance";
+}
+
 export function canManageDepartment(actor: StrategyActor, departmentCode: string): boolean {
   if (isExecutive(actor)) return true;
   const r = actor.role.toLowerCase().trim();
@@ -772,6 +782,236 @@ export async function ensureStrategyTables(sql: any, tenantSlug: string) {
   `;
   await sql`CREATE INDEX IF NOT EXISTS idx_strategy_notif_disp_tenant_created ON strategy_notification_dispatches(LOWER(tenant_slug), created_at DESC);`;
 
+  // Additive columns for 11-Stage Annual Mission Setup Wizard & Campaign Integration
+  await sql`ALTER TABLE strategy_annual_missions ADD COLUMN IF NOT EXISTS plan_mode VARCHAR(32) NOT NULL DEFAULT 'initial_setup';`;
+  await sql`ALTER TABLE strategy_annual_missions ADD COLUMN IF NOT EXISTS period_start_date DATE DEFAULT NULL;`;
+  await sql`ALTER TABLE strategy_annual_missions ADD COLUMN IF NOT EXISTS period_end_date DATE DEFAULT NULL;`;
+  await sql`ALTER TABLE strategy_annual_missions ADD COLUMN IF NOT EXISTS measurement_source VARCHAR(128) NOT NULL DEFAULT 'accounting_verified_collections';`;
+  await sql`ALTER TABLE strategy_annual_missions ADD COLUMN IF NOT EXISTS allow_unallocated_balance BOOLEAN NOT NULL DEFAULT FALSE;`;
+  await sql`ALTER TABLE strategy_annual_missions ADD COLUMN IF NOT EXISTS published_version_snapshot JSONB DEFAULT NULL;`;
+  await sql`ALTER TABLE strategy_annual_missions ADD COLUMN IF NOT EXISTS activated_by VARCHAR(191) DEFAULT '';`;
+  await sql`ALTER TABLE strategy_annual_missions ADD COLUMN IF NOT EXISTS activated_at TIMESTAMPTZ DEFAULT NULL;`;
+
+  await sql`ALTER TABLE strategy_business_lines ADD COLUMN IF NOT EXISTS description TEXT DEFAULT '';`;
+  await sql`ALTER TABLE strategy_business_lines ADD COLUMN IF NOT EXISTS revenue_streams JSONB NOT NULL DEFAULT '[]'::jsonb;`;
+  await sql`ALTER TABLE strategy_business_lines ADD COLUMN IF NOT EXISTS supporting_departments JSONB NOT NULL DEFAULT '[]'::jsonb;`;
+  await sql`ALTER TABLE strategy_business_lines ADD COLUMN IF NOT EXISTS product_categories JSONB NOT NULL DEFAULT '[]'::jsonb;`;
+  await sql`ALTER TABLE strategy_business_lines ADD COLUMN IF NOT EXISTS revenue_measurement_source VARCHAR(128) NOT NULL DEFAULT 'accounting_verified_collections';`;
+
+  await sql`ALTER TABLE strategy_objectives ADD COLUMN IF NOT EXISTS description TEXT DEFAULT '';`;
+  await sql`ALTER TABLE strategy_objectives ADD COLUMN IF NOT EXISTS start_date DATE DEFAULT NULL;`;
+  await sql`ALTER TABLE strategy_objectives ADD COLUMN IF NOT EXISTS end_date DATE DEFAULT NULL;`;
+  await sql`ALTER TABLE strategy_objectives ADD COLUMN IF NOT EXISTS measurement_source VARCHAR(128) DEFAULT '';`;
+  await sql`ALTER TABLE strategy_objectives ADD COLUMN IF NOT EXISTS priority VARCHAR(16) NOT NULL DEFAULT 'medium';`;
+  await sql`ALTER TABLE strategy_objectives ADD COLUMN IF NOT EXISTS supporting_evidence JSONB NOT NULL DEFAULT '[]'::jsonb;`;
+
+  await sql`ALTER TABLE strategy_milestones ADD COLUMN IF NOT EXISTS objective_id VARCHAR(191) DEFAULT '';`;
+  await sql`ALTER TABLE strategy_milestones ADD COLUMN IF NOT EXISTS expected_outcome TEXT DEFAULT '';`;
+  await sql`ALTER TABLE strategy_milestones ADD COLUMN IF NOT EXISTS target_value NUMERIC(18, 2) NOT NULL DEFAULT 0;`;
+  await sql`ALTER TABLE strategy_milestones ADD COLUMN IF NOT EXISTS supporting_departments JSONB NOT NULL DEFAULT '[]'::jsonb;`;
+  await sql`ALTER TABLE strategy_milestones ADD COLUMN IF NOT EXISTS acceptance_criteria TEXT DEFAULT '';`;
+  await sql`ALTER TABLE strategy_milestones ADD COLUMN IF NOT EXISTS is_confirmed_deadline BOOLEAN NOT NULL DEFAULT FALSE;`;
+
+  await sql`ALTER TABLE strategy_deliverables ADD COLUMN IF NOT EXISTS monthly_deliverable_id VARCHAR(191) DEFAULT '';`;
+  await sql`ALTER TABLE strategy_deliverables ADD COLUMN IF NOT EXISTS campaign_id VARCHAR(191) DEFAULT '';`;
+  await sql`ALTER TABLE strategy_deliverables ADD COLUMN IF NOT EXISTS evidence_requirements TEXT DEFAULT '';`;
+  await sql`ALTER TABLE strategy_deliverables ADD COLUMN IF NOT EXISTS rejection_reason TEXT DEFAULT '';`;
+  await sql`ALTER TABLE strategy_deliverables ADD COLUMN IF NOT EXISTS employee_acknowledged_at TIMESTAMPTZ DEFAULT NULL;`;
+
+  await sql`
+    CREATE TABLE IF NOT EXISTS strategy_wizard_drafts (
+      id VARCHAR(191) PRIMARY KEY,
+      tenant_slug VARCHAR(191) NOT NULL,
+      tenant_id VARCHAR(191) DEFAULT '',
+      mission_id VARCHAR(191) DEFAULT '',
+      fiscal_year INT NOT NULL,
+      plan_mode VARCHAR(32) NOT NULL DEFAULT 'initial_setup',
+      current_stage INT NOT NULL DEFAULT 1,
+      completed_stages JSONB NOT NULL DEFAULT '[]'::jsonb,
+      delegated_departments JSONB NOT NULL DEFAULT '{}'::jsonb,
+      draft_payload JSONB NOT NULL DEFAULT '{}'::jsonb,
+      last_saved_by VARCHAR(191) DEFAULT '',
+      status VARCHAR(32) NOT NULL DEFAULT 'draft',
+      created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+      updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+    );
+  `;
+  await sql`CREATE INDEX IF NOT EXISTS idx_strategy_wizard_tenant_status ON strategy_wizard_drafts(LOWER(tenant_slug), status);`;
+  await sql`CREATE INDEX IF NOT EXISTS idx_strategy_wizard_tenant_created ON strategy_wizard_drafts(LOWER(tenant_slug), created_at DESC);`;
+
+  await sql`
+    CREATE TABLE IF NOT EXISTS strategy_monthly_deliverables (
+      id VARCHAR(191) PRIMARY KEY,
+      tenant_slug VARCHAR(191) NOT NULL,
+      tenant_id VARCHAR(191) DEFAULT '',
+      department_mission_id VARCHAR(191) NOT NULL DEFAULT '',
+      department_code VARCHAR(64) NOT NULL,
+      campaign_id VARCHAR(191) DEFAULT '',
+      period_year INT NOT NULL,
+      period_month INT NOT NULL,
+      title VARCHAR(255) NOT NULL,
+      description TEXT DEFAULT '',
+      deliverable_type VARCHAR(32) NOT NULL DEFAULT 'quantitative',
+      recurrence_type VARCHAR(32) NOT NULL DEFAULT 'one_time',
+      target_value NUMERIC(18, 2) NOT NULL DEFAULT 0,
+      unit VARCHAR(64) DEFAULT '',
+      weight NUMERIC(5, 2) NOT NULL DEFAULT 0,
+      suggested_owner_id VARCHAR(191) DEFAULT '',
+      reviewer_id VARCHAR(191) DEFAULT '',
+      due_date DATE DEFAULT NULL,
+      acceptance_criteria TEXT DEFAULT '',
+      evidence_requirements TEXT DEFAULT '',
+      dependencies JSONB NOT NULL DEFAULT '[]'::jsonb,
+      priority VARCHAR(16) NOT NULL DEFAULT 'medium',
+      delegated_to_dept_head BOOLEAN NOT NULL DEFAULT FALSE,
+      proposal_status VARCHAR(32) NOT NULL DEFAULT 'draft',
+      created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+      updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+    );
+  `;
+  await sql`CREATE INDEX IF NOT EXISTS idx_strategy_mdeliv_tenant_dept ON strategy_monthly_deliverables(LOWER(tenant_slug), department_code, period_year, period_month);`;
+
+  await sql`
+    CREATE TABLE IF NOT EXISTS strategy_plan_approvals (
+      id VARCHAR(191) PRIMARY KEY,
+      tenant_slug VARCHAR(191) NOT NULL,
+      tenant_id VARCHAR(191) DEFAULT '',
+      mission_id VARCHAR(191) NOT NULL DEFAULT '',
+      wizard_draft_id VARCHAR(191) DEFAULT '',
+      submitted_by_id VARCHAR(191) NOT NULL,
+      submitted_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+      reviewer_id VARCHAR(191) DEFAULT '',
+      decision VARCHAR(32) NOT NULL DEFAULT 'pending',
+      checklist_snapshot JSONB NOT NULL DEFAULT '{}'::jsonb,
+      decision_notes TEXT DEFAULT '',
+      decided_at TIMESTAMPTZ DEFAULT NULL,
+      created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+      updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+    );
+  `;
+  await sql`CREATE INDEX IF NOT EXISTS idx_strategy_approvals_tenant_mission ON strategy_plan_approvals(LOWER(tenant_slug), mission_id);`;
+
+  await sql`
+    CREATE TABLE IF NOT EXISTS strategy_plan_amendments (
+      id VARCHAR(191) PRIMARY KEY,
+      tenant_slug VARCHAR(191) NOT NULL,
+      tenant_id VARCHAR(191) DEFAULT '',
+      mission_id VARCHAR(191) NOT NULL,
+      entity_type VARCHAR(64) NOT NULL,
+      entity_id VARCHAR(191) NOT NULL,
+      field_name VARCHAR(128) NOT NULL,
+      previous_value JSONB DEFAULT NULL,
+      new_value JSONB DEFAULT NULL,
+      changed_by_id VARCHAR(191) NOT NULL,
+      changed_by_name VARCHAR(255) DEFAULT '',
+      reason TEXT NOT NULL DEFAULT '',
+      approval_status VARCHAR(32) NOT NULL DEFAULT 'pending',
+      approved_by_id VARCHAR(191) DEFAULT '',
+      approved_at TIMESTAMPTZ DEFAULT NULL,
+      created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+      updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+    );
+  `;
+  await sql`CREATE INDEX IF NOT EXISTS idx_strategy_amendments_tenant_mission ON strategy_plan_amendments(LOWER(tenant_slug), mission_id, created_at DESC);`;
+
+  await sql`
+    CREATE TABLE IF NOT EXISTS strategy_campaign_categories (
+      id VARCHAR(191) PRIMARY KEY,
+      tenant_slug VARCHAR(191) NOT NULL,
+      tenant_id VARCHAR(191) DEFAULT '',
+      code VARCHAR(64) NOT NULL,
+      name VARCHAR(191) NOT NULL,
+      description TEXT DEFAULT '',
+      color_token VARCHAR(32) NOT NULL DEFAULT 'indigo',
+      is_active BOOLEAN NOT NULL DEFAULT TRUE,
+      created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+      updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+      UNIQUE(tenant_slug, code)
+    );
+  `;
+  await sql`CREATE INDEX IF NOT EXISTS idx_strategy_camp_cat_tenant ON strategy_campaign_categories(LOWER(tenant_slug), is_active);`;
+
+  await sql`
+    CREATE TABLE IF NOT EXISTS strategy_campaigns (
+      id VARCHAR(191) PRIMARY KEY,
+      tenant_slug VARCHAR(191) NOT NULL,
+      tenant_id VARCHAR(191) DEFAULT '',
+      mission_id VARCHAR(191) DEFAULT '',
+      business_line_id VARCHAR(191) DEFAULT '',
+      objective_id VARCHAR(191) DEFAULT '',
+      quarter INT DEFAULT NULL,
+      reference_number VARCHAR(64) DEFAULT '',
+      name VARCHAR(255) NOT NULL,
+      category_id VARCHAR(191) DEFAULT '',
+      description TEXT DEFAULT '',
+      promoted_product_service VARCHAR(255) DEFAULT '',
+      owner_id VARCHAR(191) DEFAULT '',
+      owner_name VARCHAR(255) DEFAULT '',
+      supporting_departments JSONB NOT NULL DEFAULT '[]'::jsonb,
+      planning_year INT NOT NULL DEFAULT 0,
+      expected_kpi_contribution TEXT DEFAULT '',
+      target_audience TEXT DEFAULT '',
+      target_segment VARCHAR(255) DEFAULT '',
+      geographic_territory VARCHAR(255) DEFAULT '',
+      priority VARCHAR(16) NOT NULL DEFAULT 'medium',
+      customer_problem TEXT DEFAULT '',
+      value_proposition TEXT DEFAULT '',
+      offer TEXT DEFAULT '',
+      desired_action TEXT DEFAULT '',
+      landing_page_url TEXT DEFAULT '',
+      cta VARCHAR(255) DEFAULT '',
+      primary_objective TEXT DEFAULT '',
+      expected_reach NUMERIC(18, 2) NOT NULL DEFAULT 0,
+      lead_target NUMERIC(18, 2) NOT NULL DEFAULT 0,
+      qualified_lead_target NUMERIC(18, 2) NOT NULL DEFAULT 0,
+      conversion_target NUMERIC(18, 2) NOT NULL DEFAULT 0,
+      acquisition_target NUMERIC(18, 2) NOT NULL DEFAULT 0,
+      revenue_target NUMERIC(18, 2) NOT NULL DEFAULT 0,
+      other_kpis JSONB NOT NULL DEFAULT '[]'::jsonb,
+      channels JSONB NOT NULL DEFAULT '[]'::jsonb,
+      pre_launch_start_date DATE DEFAULT NULL,
+      start_date DATE DEFAULT NULL,
+      launch_date DATE DEFAULT NULL,
+      end_date DATE DEFAULT NULL,
+      content_publication_dates JSONB NOT NULL DEFAULT '[]'::jsonb,
+      reporting_date DATE DEFAULT NULL,
+      evaluation_date DATE DEFAULT NULL,
+      proposed_budget NUMERIC(18, 2) NOT NULL DEFAULT 0,
+      approved_budget NUMERIC(18, 2) NOT NULL DEFAULT 0,
+      committed_expenditure NUMERIC(18, 2) NOT NULL DEFAULT 0,
+      actual_expenditure NUMERIC(18, 2) NOT NULL DEFAULT 0,
+      channel_budget_allocation JSONB NOT NULL DEFAULT '{}'::jsonb,
+      budget_approval_status VARCHAR(32) NOT NULL DEFAULT 'pending',
+      budget_approved_by VARCHAR(191) DEFAULT '',
+      budget_approved_at TIMESTAMPTZ DEFAULT NULL,
+      crm_campaign_id VARCHAR(191) DEFAULT '',
+      attribution_method VARCHAR(64) NOT NULL DEFAULT 'unattributed',
+      status VARCHAR(32) NOT NULL DEFAULT 'draft',
+      created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+      updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+    );
+  `;
+  await sql`CREATE INDEX IF NOT EXISTS idx_strategy_campaigns_tenant_status ON strategy_campaigns(LOWER(tenant_slug), status);`;
+  await sql`CREATE INDEX IF NOT EXISTS idx_strategy_campaigns_tenant_bl ON strategy_campaigns(LOWER(tenant_slug), business_line_id);`;
+
+  await sql`
+    CREATE TABLE IF NOT EXISTS strategy_campaign_milestones (
+      id VARCHAR(191) PRIMARY KEY,
+      tenant_slug VARCHAR(191) NOT NULL,
+      tenant_id VARCHAR(191) DEFAULT '',
+      campaign_id VARCHAR(191) NOT NULL,
+      milestone_id VARCHAR(191) DEFAULT '',
+      milestone_type VARCHAR(64) NOT NULL DEFAULT 'milestone',
+      title VARCHAR(255) NOT NULL,
+      due_date DATE DEFAULT NULL,
+      owner_id VARCHAR(191) DEFAULT '',
+      status VARCHAR(32) NOT NULL DEFAULT 'planned',
+      created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+      updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+    );
+  `;
+  await sql`CREATE INDEX IF NOT EXISTS idx_strategy_camp_ms_tenant_camp ON strategy_campaign_milestones(LOWER(tenant_slug), campaign_id);`;
+
   initializedStrategyTenants.add(key);
 }
 
@@ -948,4 +1188,96 @@ export async function fetchApprovedLeaveDays(
   } catch {
     return 0;
   }
+}
+
+const DEFAULT_CAMPAIGN_CATEGORIES = [
+  { code: "product_launch", name: "Product and service launches", color: "indigo" },
+  { code: "customer_acquisition", name: "Customer acquisition", color: "emerald" },
+  { code: "lead_generation", name: "Lead generation", color: "blue" },
+  { code: "sales_promotions", name: "Sales promotions", color: "amber" },
+  { code: "brand_awareness", name: "Brand awareness", color: "purple" },
+  { code: "content_marketing", name: "Content marketing", color: "cyan" },
+  { code: "customer_retention", name: "Customer retention", color: "teal" },
+  { code: "customer_reactivation", name: "Customer reactivation", color: "orange" },
+  { code: "referral_campaigns", name: "Referral campaigns", color: "pink" },
+  { code: "seasonal_promotions", name: "Seasonal campaigns", color: "rose" },
+  { code: "events_partnerships", name: "Events and partnerships", color: "violet" },
+  { code: "public_relations", name: "Public relations", color: "slate" },
+  { code: "customer_education", name: "Customer education", color: "sky" },
+];
+
+export async function ensureDefaultCampaignCategories(sql: any, tenantSlug: string) {
+  try {
+    const existing = await sql`
+      SELECT id FROM strategy_campaign_categories
+      WHERE LOWER(tenant_slug) = ${tenantSlug}
+      LIMIT 1;
+    `;
+    if (existing.length === 0) {
+      for (const cat of DEFAULT_CAMPAIGN_CATEGORIES) {
+        const id = `ccat-${cat.code}`;
+        await sql`
+          INSERT INTO strategy_campaign_categories (id, tenant_slug, code, name, color_token, is_active)
+          VALUES (${id}, ${tenantSlug}, ${cat.code}, ${cat.name}, ${cat.color}, TRUE)
+          ON CONFLICT (tenant_slug, code) DO NOTHING;
+        `;
+      }
+    }
+    return await sql`
+      SELECT * FROM strategy_campaign_categories
+      WHERE LOWER(tenant_slug) = ${tenantSlug}
+      ORDER BY name ASC;
+    `;
+  } catch {
+    return [];
+  }
+}
+
+export async function fetchHrSchedulingOverlay(sql: any, tenantSlug: string, year?: number) {
+  const targetYear = year || new Date().getFullYear();
+  let publicHolidays: Array<{ id: string; title: string; startDate: string; endDate: string; category: string }> = [];
+  let approvedLeaves: Array<{ employeeId: string; startDate: string; endDate: string; days: number }> = [];
+
+  try {
+    const holidayRows = await sql`
+      SELECT id, title, TO_CHAR(start_date, 'YYYY-MM-DD') AS start_date, TO_CHAR(end_date, 'YYYY-MM-DD') AS end_date, COALESCE(category, 'public_holiday') AS category
+      FROM hr_calendar_events
+      WHERE LOWER(tenant_slug) = ${tenantSlug}
+        AND plan_year = ${targetYear}
+        AND (LOWER(COALESCE(visibility, '')) = 'public_holiday' OR LOWER(COALESCE(category, '')) IN ('public_holiday', 'non_working_day', 'holiday'))
+      ORDER BY start_date ASC;
+    `;
+    publicHolidays = holidayRows.map((h: any) => ({
+      id: String(h.id),
+      title: String(h.title || "Non-working Day"),
+      startDate: String(h.start_date || ""),
+      endDate: String(h.end_date || h.start_date || ""),
+      category: String(h.category || "public_holiday"),
+    }));
+  } catch {
+    // HR calendar table may not be initialized yet
+  }
+
+  try {
+    // Intentionally omit leave reason/notes so confidential HR leave reasons are never exposed
+    const leaveRows = await sql`
+      SELECT employee_id, TO_CHAR(start_date, 'YYYY-MM-DD') AS start_date, TO_CHAR(end_date, 'YYYY-MM-DD') AS end_date, COALESCE(days_requested, 1) AS days_requested
+      FROM hr_leave_requests
+      WHERE LOWER(tenant_slug) = ${tenantSlug}
+        AND LOWER(status) = 'approved'
+        AND EXTRACT(YEAR FROM start_date) <= ${targetYear}
+        AND EXTRACT(YEAR FROM end_date) >= ${targetYear}
+      ORDER BY start_date ASC;
+    `;
+    approvedLeaves = leaveRows.map((l: any) => ({
+      employeeId: String(l.employee_id || ""),
+      startDate: String(l.start_date || ""),
+      endDate: String(l.end_date || l.start_date || ""),
+      days: Number(l.days_requested || 1),
+    }));
+  } catch {
+    // HR leave table may not be initialized yet
+  }
+
+  return { publicHolidays, approvedLeaves };
 }

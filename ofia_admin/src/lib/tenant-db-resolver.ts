@@ -1051,6 +1051,110 @@ export async function bootstrapDedicatedTenantSchema(connectionString: string): 
         UNIQUE(tenant_slug, employee_id, period_year, period_month)
       );
       CREATE INDEX IF NOT EXISTS idx_strategy_chk_tenant_status ON strategy_monthly_checkpoints(LOWER(tenant_slug), status);
+
+      CREATE TABLE IF NOT EXISTS strategy_wizard_drafts (
+        id VARCHAR(191) PRIMARY KEY,
+        tenant_slug VARCHAR(191) NOT NULL,
+        tenant_id VARCHAR(191) DEFAULT '',
+        mission_id VARCHAR(191) DEFAULT '',
+        fiscal_year INT NOT NULL,
+        plan_mode VARCHAR(32) NOT NULL DEFAULT 'initial_setup',
+        current_stage INT NOT NULL DEFAULT 1,
+        completed_stages JSONB NOT NULL DEFAULT '[]'::jsonb,
+        delegated_departments JSONB NOT NULL DEFAULT '{}'::jsonb,
+        draft_payload JSONB NOT NULL DEFAULT '{}'::jsonb,
+        last_saved_by VARCHAR(191) DEFAULT '',
+        status VARCHAR(32) NOT NULL DEFAULT 'draft',
+        created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+        updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+      );
+      CREATE INDEX IF NOT EXISTS idx_strategy_wizard_tenant_status ON strategy_wizard_drafts(LOWER(tenant_slug), status);
+
+      CREATE TABLE IF NOT EXISTS strategy_monthly_deliverables (
+        id VARCHAR(191) PRIMARY KEY,
+        tenant_slug VARCHAR(191) NOT NULL,
+        tenant_id VARCHAR(191) DEFAULT '',
+        department_mission_id VARCHAR(191) NOT NULL DEFAULT '',
+        department_code VARCHAR(64) NOT NULL,
+        campaign_id VARCHAR(191) DEFAULT '',
+        period_year INT NOT NULL,
+        period_month INT NOT NULL,
+        title VARCHAR(255) NOT NULL,
+        proposal_status VARCHAR(32) NOT NULL DEFAULT 'draft',
+        created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+        updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+      );
+      CREATE INDEX IF NOT EXISTS idx_strategy_mdeliv_tenant_dept ON strategy_monthly_deliverables(LOWER(tenant_slug), department_code, period_year, period_month);
+
+      CREATE TABLE IF NOT EXISTS strategy_plan_approvals (
+        id VARCHAR(191) PRIMARY KEY,
+        tenant_slug VARCHAR(191) NOT NULL,
+        tenant_id VARCHAR(191) DEFAULT '',
+        mission_id VARCHAR(191) NOT NULL DEFAULT '',
+        wizard_draft_id VARCHAR(191) DEFAULT '',
+        submitted_by_id VARCHAR(191) NOT NULL,
+        decision VARCHAR(32) NOT NULL DEFAULT 'pending',
+        created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+        updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+      );
+      CREATE INDEX IF NOT EXISTS idx_strategy_approvals_tenant_mission ON strategy_plan_approvals(LOWER(tenant_slug), mission_id);
+
+      CREATE TABLE IF NOT EXISTS strategy_plan_amendments (
+        id VARCHAR(191) PRIMARY KEY,
+        tenant_slug VARCHAR(191) NOT NULL,
+        tenant_id VARCHAR(191) DEFAULT '',
+        mission_id VARCHAR(191) NOT NULL,
+        entity_type VARCHAR(64) NOT NULL,
+        entity_id VARCHAR(191) NOT NULL,
+        field_name VARCHAR(128) NOT NULL,
+        previous_value JSONB DEFAULT NULL,
+        new_value JSONB DEFAULT NULL,
+        changed_by_id VARCHAR(191) NOT NULL,
+        reason TEXT NOT NULL DEFAULT '',
+        approval_status VARCHAR(32) NOT NULL DEFAULT 'pending',
+        created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+        updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+      );
+      CREATE INDEX IF NOT EXISTS idx_strategy_amendments_tenant_mission ON strategy_plan_amendments(LOWER(tenant_slug), mission_id, created_at DESC);
+
+      CREATE TABLE IF NOT EXISTS strategy_campaign_categories (
+        id VARCHAR(191) PRIMARY KEY,
+        tenant_slug VARCHAR(191) NOT NULL,
+        tenant_id VARCHAR(191) DEFAULT '',
+        code VARCHAR(64) NOT NULL,
+        name VARCHAR(191) NOT NULL,
+        is_active BOOLEAN NOT NULL DEFAULT TRUE,
+        created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+        updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+        UNIQUE(tenant_slug, code)
+      );
+      CREATE INDEX IF NOT EXISTS idx_strategy_camp_cat_tenant ON strategy_campaign_categories(LOWER(tenant_slug), is_active);
+
+      CREATE TABLE IF NOT EXISTS strategy_campaigns (
+        id VARCHAR(191) PRIMARY KEY,
+        tenant_slug VARCHAR(191) NOT NULL,
+        tenant_id VARCHAR(191) DEFAULT '',
+        mission_id VARCHAR(191) DEFAULT '',
+        business_line_id VARCHAR(191) DEFAULT '',
+        name VARCHAR(255) NOT NULL,
+        status VARCHAR(32) NOT NULL DEFAULT 'draft',
+        created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+        updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+      );
+      CREATE INDEX IF NOT EXISTS idx_strategy_campaigns_tenant_status ON strategy_campaigns(LOWER(tenant_slug), status);
+
+      CREATE TABLE IF NOT EXISTS strategy_campaign_milestones (
+        id VARCHAR(191) PRIMARY KEY,
+        tenant_slug VARCHAR(191) NOT NULL,
+        tenant_id VARCHAR(191) DEFAULT '',
+        campaign_id VARCHAR(191) NOT NULL,
+        title VARCHAR(255) NOT NULL,
+        due_date DATE DEFAULT NULL,
+        status VARCHAR(32) NOT NULL DEFAULT 'planned',
+        created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+        updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+      );
+      CREATE INDEX IF NOT EXISTS idx_strategy_camp_ms_tenant_camp ON strategy_campaign_milestones(LOWER(tenant_slug), campaign_id);
     `;
 
     return {

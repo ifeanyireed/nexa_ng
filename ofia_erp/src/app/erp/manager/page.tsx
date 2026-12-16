@@ -10,7 +10,7 @@ import { NexaBadge } from "@/components/nexa/NexaBadge";
 import { NexaButton } from "@/components/nexa/NexaButton";
 import { ErpStatGrid } from "@/components/erp/ErpStatCard";
 import { OperationsInboxWidget } from "@/components/strategy/OperationsInboxView";
-import { Users, Star, Clock, CheckCircle2, ArrowRight, UserCheck } from "lucide-react";
+import { Users, Star, Clock, CheckCircle2, ArrowUpRight, UserCheck } from "lucide-react";
 import { useTenantProvisioning } from "@/lib/access-control";
 
 export default function ManagerDashboard() {
@@ -123,9 +123,9 @@ export default function ManagerDashboard() {
           </div>
           <button
             onClick={() => router.push("/erp/employee")}
-            className="px-4 py-2 bg-blue-600 hover:bg-blue-700 text-white text-xs font-bold rounded-xl transition-all shadow-sm cursor-pointer shrink-0"
+            className="px-4 py-2 bg-blue-600 hover:bg-blue-700 text-white text-xs font-bold rounded-xl transition-all shadow-sm cursor-pointer shrink-0 inline-flex items-center gap-1"
           >
-            Open My Employee Portal →
+            My Employee Portal <ArrowUpRight className="w-3.5 h-3.5" />
           </button>
         </div>
 

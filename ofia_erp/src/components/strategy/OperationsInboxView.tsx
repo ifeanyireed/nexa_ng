@@ -6,7 +6,7 @@ import { strategyFetch } from "@/lib/strategy-client";
 import { NexaCard } from "@/components/nexa/NexaCard";
 import { NexaBadge } from "@/components/nexa/NexaBadge";
 import { NexaButton } from "@/components/nexa/NexaButton";
-import { ArrowRight, Inbox } from "lucide-react";
+import { ArrowUpRight, Inbox } from "lucide-react";
 import type { PortalScope } from "./MissionControlView";
 
 export function OperationsInboxWidget({ portalScope }: { portalScope: PortalScope }) {
@@ -114,8 +114,8 @@ export function OperationsInboxView({ portalScope }: { portalScope: PortalScope 
               <h4 className="text-sm font-bold text-slate-900">{b.label}</h4>
               <div className="flex items-center gap-2">
                 <NexaBadge variant={b.count > 0 ? "warning" : "neutral"}>{b.count}</NexaBadge>
-                <Link href={getBucketHref(b.key)} className="text-[11px] font-bold text-indigo-600 hover:underline">
-                  Open →
+                <Link href={getBucketHref(b.key)} aria-label={`Open ${b.label}`} title="Open" className="text-indigo-600 hover:text-indigo-800 inline-flex items-center">
+                  <ArrowUpRight className="w-4 h-4" />
                 </Link>
               </div>
             </div>
@@ -170,8 +170,8 @@ export function OperationsInboxView({ portalScope }: { portalScope: PortalScope 
                           Submit
                         </NexaButton>
                       )}
-                      <Link href={getBucketHref(b.key)} className="text-slate-400 hover:text-indigo-600">
-                        <ArrowRight className="w-3.5 h-3.5" />
+                      <Link href={getBucketHref(b.key)} aria-label="Open" title="Open" className="text-slate-400 hover:text-indigo-600">
+                        <ArrowUpRight className="w-3.5 h-3.5" />
                       </Link>
                     </div>
                   </li>

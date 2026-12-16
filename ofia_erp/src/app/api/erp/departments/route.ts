@@ -7,26 +7,29 @@ export const dynamic = "force-dynamic";
 async function ensureDepartmentSchema(sql: any) {
   await sql`
     CREATE TABLE IF NOT EXISTS "Department" (
-      code VARCHAR(191) PRIMARY KEY,
+      code VARCHAR(191) NOT NULL,
       name VARCHAR(255) NOT NULL,
       head VARCHAR(255) DEFAULT '',
       "headCount" INT DEFAULT 0,
       budget VARCHAR(128) DEFAULT '',
       "costCenter" VARCHAR(128) DEFAULT '',
       "departmentGroup" VARCHAR(191) DEFAULT '',
-      "tenantSlug" VARCHAR(191) DEFAULT '',
+      "tenantSlug" VARCHAR(191) NOT NULL DEFAULT '',
       "accessiblePages" JSONB DEFAULT '[]'::jsonb,
       "accessibleTabs" JSONB DEFAULT '{}'::jsonb,
       "createdAt" TIMESTAMPTZ DEFAULT NOW(),
-      "updatedAt" TIMESTAMPTZ DEFAULT NOW()
+      "updatedAt" TIMESTAMPTZ DEFAULT NOW(),
+      PRIMARY KEY (code, "tenantSlug")
     );
   `;
   await sql`ALTER TABLE "Department" ADD COLUMN IF NOT EXISTS "departmentGroup" VARCHAR(191) DEFAULT '';`;
+  await sql`ALTER TABLE "Department" ADD COLUMN IF NOT EXISTS "createdAt" TIMESTAMPTZ DEFAULT NOW();`;
+  await sql`ALTER TABLE "Department" ADD COLUMN IF NOT EXISTS "updatedAt" TIMESTAMPTZ DEFAULT NOW();`;
 }
 
 export async function GET(request: NextRequest) {
   const tenantSlug = getValidatedTenantSlug(request);
-  if (!tenantSlug) {
+  if (!tenantSlug || tenantSlug === "default") {
     return NextResponse.json(
       { success: false, error: "tenant parameter is required for multi-tenant isolation" },
       { status: 400 }
@@ -75,7 +78,7 @@ export async function GET(request: NextRequest) {
 export async function POST(request: NextRequest) {
   const body = await request.json().catch(() => ({}));
   const tenantSlug = getValidatedTenantSlug(request, body);
-  if (!tenantSlug) {
+  if (!tenantSlug || tenantSlug === "default") {
     return NextResponse.json(
       { success: false, error: "tenant parameter is required for multi-tenant isolation" },
       { status: 400 }
@@ -101,22 +104,35 @@ export async function POST(request: NextRequest) {
     const costCenter = String(body.costCenter || "").trim();
     const departmentGroup = String(body.departmentGroup || "").trim();
 
-    await sql`
-      INSERT INTO "Department" (
-        code, name, head, "headCount", budget, "costCenter", "departmentGroup", "tenantSlug", "createdAt", "updatedAt"
-      ) VALUES (
-        ${code}, ${name}, ${head}, ${headCount}, ${budget}, ${costCenter}, ${departmentGroup}, ${tenantSlug}, NOW(), NOW()
-      )
-      ON CONFLICT (code) DO UPDATE SET
-        name = EXCLUDED.name,
-        head = EXCLUDED.head,
-        "headCount" = EXCLUDED."headCount",
-        budget = EXCLUDED.budget,
-        "costCenter" = EXCLUDED."costCenter",
-        "departmentGroup" = EXCLUDED."departmentGroup",
-        "tenantSlug" = ${tenantSlug},
-        "updatedAt" = NOW();
+    const existing = await sql`
+      SELECT code FROM "Department"
+      WHERE code = ${code}
+        AND LOWER("tenantSlug") = ${tenantSlug}
+      LIMIT 1;
     `;
+
+    if (existing.length > 0) {
+      await sql`
+        UPDATE "Department"
+        SET name = ${name},
+            head = ${head},
+            "headCount" = ${headCount},
+            budget = ${budget},
+            "costCenter" = ${costCenter},
+            "departmentGroup" = ${departmentGroup},
+            "updatedAt" = NOW()
+        WHERE code = ${code}
+          AND LOWER("tenantSlug") = ${tenantSlug};
+      `;
+    } else {
+      await sql`
+        INSERT INTO "Department" (
+          code, name, head, "headCount", budget, "costCenter", "departmentGroup", "tenantSlug", "createdAt", "updatedAt"
+        ) VALUES (
+          ${code}, ${name}, ${head}, ${headCount}, ${budget}, ${costCenter}, ${departmentGroup}, ${tenantSlug}, NOW(), NOW()
+        );
+      `;
+    }
 
     return NextResponse.json({
       success: true,
@@ -134,7 +150,7 @@ export const PUT = POST;
 
 export async function DELETE(request: NextRequest) {
   const tenantSlug = getValidatedTenantSlug(request);
-  if (!tenantSlug) {
+  if (!tenantSlug || tenantSlug === "default") {
     return NextResponse.json(
       { success: false, error: "tenant parameter is required for multi-tenant isolation" },
       { status: 400 }

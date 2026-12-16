@@ -6,7 +6,7 @@ import { formatStrategyCurrency, strategyFetch } from "@/lib/strategy-client";
 import { NexaCard } from "@/components/nexa/NexaCard";
 import { NexaBadge } from "@/components/nexa/NexaBadge";
 import { ErpStatGrid } from "@/components/erp/ErpStatCard";
-import { Target, TrendingUp, AlertTriangle, CheckCircle2, Clock, ArrowRight, Calendar } from "lucide-react";
+import { Target, TrendingUp, AlertTriangle, CheckCircle2, Clock, ArrowUpRight, Calendar } from "lucide-react";
 
 export type PortalScope = "gm" | "md" | "manager" | "employee" | "hr";
 
@@ -131,7 +131,7 @@ export function MissionControlView({ portalScope }: { portalScope: PortalScope }
               href="/erp/strategy/inbox"
               className="text-xs font-bold text-indigo-600 hover:underline inline-flex items-center gap-1"
             >
-              My Operations Inbox <ArrowRight className="w-3.5 h-3.5" />
+              My Operations Inbox <ArrowUpRight className="w-3.5 h-3.5" />
             </Link>
           )}
         </div>
@@ -175,8 +175,8 @@ export function MissionControlView({ portalScope }: { portalScope: PortalScope }
               <h3 className="text-base font-bold text-slate-900">Business-Line Targets & Collections</h3>
               <p className="text-xs text-slate-500">Click any business line to drill into departments and execution.</p>
             </div>
-            <Link href="/erp/strategy/roadmap" className="text-xs font-bold text-indigo-600 hover:underline">
-              Manage Roadmap →
+            <Link href="/erp/strategy/roadmap" className="text-xs font-bold text-indigo-600 hover:underline inline-flex items-center gap-1">
+              Manage Roadmap <ArrowUpRight className="w-3.5 h-3.5" />
             </Link>
           </div>
           {businessLines.length === 0 ? (
@@ -225,8 +225,8 @@ export function MissionControlView({ portalScope }: { portalScope: PortalScope }
               <h3 className="text-base font-bold text-slate-900">Department Execution Scorecards</h3>
               <p className="text-xs text-slate-500">Click a department row to drill down to employees.</p>
             </div>
-            <Link href="/erp/strategy/departments" className="text-xs font-bold text-indigo-600 hover:underline">
-              View Departments →
+            <Link href="/erp/strategy/departments" className="text-xs font-bold text-indigo-600 hover:underline inline-flex items-center gap-1">
+              View Departments <ArrowUpRight className="w-3.5 h-3.5" />
             </Link>
           </div>
           {filteredDepartments.length === 0 ? (
@@ -329,8 +329,8 @@ export function MissionControlView({ portalScope }: { portalScope: PortalScope }
             <h3 className="text-base font-bold text-slate-900">
               Assignments {selectedEmployee ? `— ${selectedEmployee.ownerName}` : ""}
             </h3>
-            <Link href="/erp/strategy/deliverables" className="text-xs font-bold text-indigo-600 hover:underline">
-              Open Deliverables Workspace →
+            <Link href="/erp/strategy/deliverables" className="text-xs font-bold text-indigo-600 hover:underline inline-flex items-center gap-1">
+              Deliverables Workspace <ArrowUpRight className="w-3.5 h-3.5" />
             </Link>
           </div>
           {assignments.length === 0 ? (
@@ -360,8 +360,8 @@ export function MissionControlView({ portalScope }: { portalScope: PortalScope }
         <NexaCard className="p-5">
           <div className="flex items-center justify-between mb-3">
             <h3 className="text-sm font-bold text-slate-900">Monthly Revenue Pacing</h3>
-            <Link href="/erp/strategy/roadmap" className="text-xs font-bold text-indigo-600 hover:underline">
-              Targets →
+            <Link href="/erp/strategy/roadmap" className="text-xs font-bold text-indigo-600 hover:underline inline-flex items-center gap-1">
+              Targets <ArrowUpRight className="w-3.5 h-3.5" />
             </Link>
           </div>
           {(mc.monthlyTargets || []).length === 0 ? (
@@ -386,8 +386,8 @@ export function MissionControlView({ portalScope }: { portalScope: PortalScope }
               <Calendar className="w-4 h-4 text-indigo-600" />
               <h3 className="text-sm font-bold text-slate-900">Upcoming Milestones (30 Days)</h3>
             </div>
-            <Link href="/erp/strategy/calendar" className="text-xs font-bold text-indigo-600 hover:underline">
-              Mission Calendar →
+            <Link href="/erp/strategy/calendar" className="text-xs font-bold text-indigo-600 hover:underline inline-flex items-center gap-1">
+              Mission Calendar <ArrowUpRight className="w-3.5 h-3.5" />
             </Link>
           </div>
           {(mc.upcomingMilestones || []).length === 0 ? (

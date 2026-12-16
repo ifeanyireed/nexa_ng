@@ -1,6 +1,7 @@
 "use client";
 
 import React, { useEffect, useState } from "react";
+import { AnnualMissionWizardModal } from "./wizard/AnnualMissionWizardModal";
 import {
   fetchStrategyDirectory,
   formatStrategyCurrency,
@@ -23,6 +24,7 @@ export function StrategicRoadmapView({ portalScope }: { portalScope: PortalScope
   });
   const [staff, setStaff] = useState<StrategyStaffMember[]>([]);
   const [loading, setLoading] = useState(true);
+  const [isOngoingWizardOpen, setIsOngoingWizardOpen] = useState(false);
   const [msg, setMsg] = useState("");
   const [saving, setSaving] = useState(false);
 
@@ -249,24 +251,46 @@ export function StrategicRoadmapView({ portalScope }: { portalScope: PortalScope
 
   return (
     <div className="space-y-6">
-      <div className="flex flex-wrap gap-2">
-        {[
-          { id: "roadmap", label: "Annual Strategic Roadmap" },
-          { id: "financial", label: "Business-Line Allocations" },
-          { id: "objectives", label: "Quarterly Objectives" },
-          { id: "monthly", label: "Monthly Targets" },
-        ].map((t) => (
-          <button
-            key={t.id}
-            onClick={() => setTab(t.id as any)}
-            className={`px-4 py-2 rounded-xl text-xs font-bold ${
-              tab === t.id ? "bg-indigo-600 text-white" : "bg-white border border-slate-200 text-slate-700"
-            }`}
-          >
-            {t.label}
-          </button>
-        ))}
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div className="flex flex-wrap gap-2">
+          {[
+            { id: "roadmap", label: "Annual Strategic Roadmap" },
+            { id: "financial", label: "Business-Line Allocations" },
+            { id: "objectives", label: "Quarterly Objectives" },
+            { id: "monthly", label: "Monthly Targets" },
+          ].map((t) => (
+            <button
+              key={t.id}
+              onClick={() => setTab(t.id as any)}
+              className={`px-4 py-2 rounded-xl text-xs font-bold ${
+                tab === t.id ? "bg-indigo-600 text-white" : "bg-white border border-slate-200 text-slate-700"
+              }`}
+            >
+              {t.label}
+            </button>
+          ))}
+        </div>
+        {canEdit && (
+          <div className="flex flex-wrap gap-2">
+            <button
+              type="button"
+              onClick={() => setIsOngoingWizardOpen(true)}
+              className="px-4 py-2 rounded-full bg-white border border-slate-200 text-slate-700 text-xs font-bold hover:bg-slate-50 transition-colors cursor-pointer"
+            >
+              Ongoing Plan Management
+            </button>
+          </div>
+        )}
       </div>
+
+      <AnnualMissionWizardModal
+        isOpen={isOngoingWizardOpen}
+        initialMode="ongoing_management"
+        onClose={() => {
+          setIsOngoingWizardOpen(false);
+          load();
+        }}
+      />
 
       {msg && (
         <div className="p-3 rounded-xl bg-rose-50 border border-rose-200 text-xs font-semibold text-rose-700">

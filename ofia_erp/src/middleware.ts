@@ -188,7 +188,11 @@ function isRouteAllowedForRole(role: string, pathname: string, assignedPages: st
   }
 
   if (normalized === "manager") {
-    return pathname.startsWith("/erp/manager") || pathname.startsWith("/erp/employee");
+    return (
+      pathname.startsWith("/erp/manager") ||
+      pathname.startsWith("/erp/employee") ||
+      pathname.startsWith("/erp/strategy/roadmap/wizard")
+    );
   }
 
   if (normalized === "md") {
@@ -229,6 +233,7 @@ function isRouteAllowedForRole(role: string, pathname: string, assignedPages: st
     return (
       pathname.startsWith("/erp/accountant") ||
       pathname.startsWith("/erp/employee") ||
+      pathname.startsWith("/erp/strategy/campaigns") ||
       pathname.startsWith("/billing") ||
       pathname.startsWith("/expense") ||
       pathname.startsWith("/accounting") ||
@@ -241,6 +246,8 @@ function isRouteAllowedForRole(role: string, pathname: string, assignedPages: st
     return (
       pathname.startsWith("/erp/marketer") ||
       pathname.startsWith("/erp/employee") ||
+      pathname.startsWith("/erp/strategy/roadmap/wizard") ||
+      pathname.startsWith("/erp/strategy/campaigns") ||
       pathname.startsWith("/erp/admin/crm") ||
       pathname.startsWith("/erp/admin/ai")
     );

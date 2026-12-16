@@ -14,6 +14,7 @@ import {
   DollarSign,
   BarChart3,
   ArrowRight,
+  ArrowUpRight,
   TrendingUp,
   ShieldCheck,
   Building2,
@@ -308,8 +309,8 @@ export default function WorkforceCommandCenter() {
                       {mod.metricValue}
                     </span>
                   </div>
-                  <span className="text-xs font-semibold text-blue-500 flex items-center gap-1 group-hover:translate-x-1 transition-transform">
-                    Open <ArrowRight className="w-3.5 h-3.5" />
+                  <span aria-label={`Open ${mod.title}`} title="Open" className="text-xs font-semibold text-blue-500 flex items-center gap-1 group-hover:translate-x-0.5 group-hover:-translate-y-0.5 transition-transform">
+                    <ArrowUpRight className="w-4 h-4" />
                   </span>
                 </div>
               </Link>

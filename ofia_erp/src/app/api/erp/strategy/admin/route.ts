@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import {
+  ensureDefaultCampaignCategories,
   isExecutive,
   recordStrategyAudit,
   resolveStrategyActor,
@@ -22,6 +23,7 @@ export async function GET(request: Request) {
       notificationRules,
       notificationDispatches,
       auditLogs,
+      campaignCategories,
     ] = await Promise.all([
       sql`SELECT * FROM strategy_mission_templates WHERE LOWER(tenant_slug) = ${tenantSlug} ORDER BY created_at DESC;`,
       sql`SELECT * FROM strategy_deliverable_templates WHERE LOWER(tenant_slug) = ${tenantSlug} ORDER BY created_at DESC;`,
@@ -30,6 +32,7 @@ export async function GET(request: Request) {
       sql`SELECT * FROM strategy_notification_rules WHERE LOWER(tenant_slug) = ${tenantSlug} ORDER BY created_at DESC;`,
       sql`SELECT * FROM strategy_notification_dispatches WHERE LOWER(tenant_slug) = ${tenantSlug} ORDER BY created_at DESC LIMIT 50;`,
       sql`SELECT * FROM strategy_audit_log WHERE LOWER(tenant_slug) = ${tenantSlug} ORDER BY created_at DESC LIMIT 100;`,
+      ensureDefaultCampaignCategories(sql, tenantSlug),
     ]);
 
     return NextResponse.json({
@@ -41,6 +44,7 @@ export async function GET(request: Request) {
       notificationRules,
       notificationDispatches,
       auditLogs,
+      campaignCategories,
     });
   } catch (err: any) {
     return NextResponse.json(
@@ -103,6 +107,15 @@ export async function POST(request: Request) {
           ${JSON.stringify(body.recipientRoles || ["manager"])}::jsonb
         );
       `;
+    } else if (kind === "campaign_category") {
+      const name = String(body.name || "").trim();
+      const code = String(body.code || name.toLowerCase().replace(/[^a-z0-9]+/g, "_")).slice(0, 64);
+      if (!name) return NextResponse.json({ success: false, error: "Category name is required" }, { status: 400 });
+      await sql`
+        INSERT INTO strategy_campaign_categories (id, tenant_slug, code, name, description, color_token, is_active)
+        VALUES (${id}, ${tenantSlug}, ${code}, ${name}, ${String(body.description || "")}, ${String(body.colorToken || "indigo")}, TRUE)
+        ON CONFLICT (tenant_slug, code) DO UPDATE SET name = EXCLUDED.name, description = EXCLUDED.description, is_active = TRUE, updated_at = NOW();
+      `;
     } else {
       return NextResponse.json({ success: false, error: "Unsupported kind" }, { status: 400 });
     }
@@ -151,6 +164,8 @@ export async function DELETE(request: Request) {
       await sql`DELETE FROM strategy_approval_workflows WHERE LOWER(tenant_slug) = ${tenantSlug} AND id = ${id};`;
     } else if (kind === "notification_rule") {
       await sql`DELETE FROM strategy_notification_rules WHERE LOWER(tenant_slug) = ${tenantSlug} AND id = ${id};`;
+    } else if (kind === "campaign_category") {
+      await sql`DELETE FROM strategy_campaign_categories WHERE LOWER(tenant_slug) = ${tenantSlug} AND id = ${id};`;
     } else {
       return NextResponse.json({ success: false, error: "Unsupported delete kind" }, { status: 400 });
     }

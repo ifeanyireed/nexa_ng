@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import {
   canManageDepartment,
+  fetchHrSchedulingOverlay,
   isExecutive,
   recordStrategyAudit,
   resolveStrategyActor,
@@ -15,11 +16,21 @@ export async function GET(request: Request) {
   const { tenantSlug, sql } = ctx;
 
   try {
-    const milestones = await sql`
-      SELECT * FROM strategy_milestones
-      WHERE LOWER(tenant_slug) = ${tenantSlug}
-      ORDER BY start_date ASC, due_date ASC;
-    `;
+    const url = new URL(request.url);
+    const year = Number(url.searchParams.get("year") || new Date().getFullYear());
+    const [milestones, campaignMilestones, hrOverlay] = await Promise.all([
+      sql`
+        SELECT * FROM strategy_milestones
+        WHERE LOWER(tenant_slug) = ${tenantSlug}
+        ORDER BY start_date ASC, due_date ASC;
+      `,
+      sql`
+        SELECT * FROM strategy_campaign_milestones
+        WHERE LOWER(tenant_slug) = ${tenantSlug}
+        ORDER BY due_date ASC NULLS LAST;
+      `,
+      fetchHrSchedulingOverlay(sql, tenantSlug, year),
+    ]);
 
     const byId = new Map<string, any>(milestones.map((m: any) => [m.id, m]));
     const dependencyWarnings: any[] = [];
@@ -66,6 +77,8 @@ export async function GET(request: Request) {
     return NextResponse.json({
       success: true,
       milestones,
+      campaignMilestones,
+      hrOverlay,
       dependencyWarnings,
       conflictAlerts,
     });

@@ -274,8 +274,10 @@ function ERPDepartmentsContent() {
     try {
       setIsSaving(true);
       const slug = activeTenant?.slug || "";
-      const res = await fetch("/api/erp/department-groups", {
-        method: editingGroup ? "PATCH" : "POST",
+      const res = await fetch(
+        slug ? `/api/erp/department-groups?tenant=${encodeURIComponent(slug)}` : "/api/erp/department-groups",
+        {
+          method: editingGroup ? "PATCH" : "POST",
         headers: {
           "Content-Type": "application/json",
           ...(slug ? { "x-tenant-slug": slug } : {}),
@@ -304,10 +306,13 @@ function ERPDepartmentsContent() {
 
   const handleDeleteGroup = async (group: DepartmentGroupItem) => {
     const slug = activeTenant?.slug || "";
-    await fetch(`/api/erp/department-groups?id=${encodeURIComponent(group.id)}`, {
-      method: "DELETE",
-      headers: slug ? { "x-tenant-slug": slug } : {},
-    });
+    await fetch(
+      `/api/erp/department-groups?id=${encodeURIComponent(group.id)}${slug ? `&tenant=${encodeURIComponent(slug)}` : ""}`,
+      {
+        method: "DELETE",
+        headers: slug ? { "x-tenant-slug": slug } : {},
+      }
+    );
     showToast(`Group '${group.name}' removed.`);
     await fetchDepartmentData();
   };
@@ -318,26 +323,31 @@ function ERPDepartmentsContent() {
 
     try {
       setIsSaving(true);
+      const slug = activeTenant?.slug || "";
       const payload: DepartmentItem = {
         code: formCode.toUpperCase().trim(),
         name: formName.trim(),
         head: formHead.trim() || "Pending Appointment",
-        headCount: editingDept ? editingDept.headCount : 1,
+        headCount: editingDept ? editingDept.headCount : 0,
         departmentGroup: formGroup.trim(),
-        tenantSlug: activeTenant?.slug || undefined,
+        tenantSlug: slug || undefined,
       };
 
-      const res = await fetch("/api/erp/departments", {
-        method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-          ...(activeTenant?.slug ? { "x-tenant-slug": activeTenant.slug } : {}),
-        },
-        body: JSON.stringify(payload),
-      });
+      const res = await fetch(
+        slug ? `/api/erp/departments?tenant=${encodeURIComponent(slug)}` : "/api/erp/departments",
+        {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+            ...(slug ? { "x-tenant-slug": slug } : {}),
+          },
+          body: JSON.stringify(payload),
+        }
+      );
 
+      const resJson = await res.json().catch(() => ({}));
       if (!res.ok) {
-        throw new Error("Failed to persist department update");
+        throw new Error(resJson?.error || "Failed to persist department update");
       }
 
       showToast(
@@ -347,24 +357,9 @@ function ERPDepartmentsContent() {
       );
       setIsFormModalOpen(false);
       await fetchDepartmentData();
-    } catch (err) {
+    } catch (err: any) {
       console.error("Error saving department:", err);
-      // Optimistic local state update
-      const updatedItem: DepartmentItem = {
-        code: formCode.toUpperCase().trim(),
-        name: formName.trim(),
-        head: formHead.trim() || "Pending Appointment",
-        headCount: editingDept ? editingDept.headCount : 1,
-        departmentGroup: formGroup.trim(),
-      };
-
-      if (editingDept) {
-        setDepartments((prev) => prev.map((d) => (d.code === editingDept.code ? updatedItem : d)));
-      } else {
-        setDepartments((prev) => [...prev, updatedItem]);
-      }
-      setIsFormModalOpen(false);
-      showToast(`Department division '${formName}' saved!`);
+      showToast(err?.message || "Failed to persist department update");
     } finally {
       setIsSaving(false);
     }
@@ -373,12 +368,16 @@ function ERPDepartmentsContent() {
   const handleDeleteDepartment = async (dept: DepartmentItem) => {
     try {
       setIsSaving(true);
-      const res = await fetch(`/api/erp/departments?code=${encodeURIComponent(dept.code)}`, {
-        method: "DELETE",
-        headers: {
-          ...(activeTenant?.slug ? { "x-tenant-slug": activeTenant.slug } : {}),
-        },
-      });
+      const slug = activeTenant?.slug || "";
+      const res = await fetch(
+        `/api/erp/departments?code=${encodeURIComponent(dept.code)}${slug ? `&tenant=${encodeURIComponent(slug)}` : ""}`,
+        {
+          method: "DELETE",
+          headers: {
+            ...(slug ? { "x-tenant-slug": slug } : {}),
+          },
+        }
+      );
 
       setDepartments((prev) => prev.filter((d) => d.code !== dept.code));
       setDeletingDept(null);
@@ -409,8 +408,7 @@ function ERPDepartmentsContent() {
         (d.departmentGroup || "").toLowerCase().includes(q);
       const matchesGroup =
         groupFilter === "" || (d.departmentGroup || "") === groupFilter;
-      const hasUsers = (d.headCount || 0) > 0;
-      return hasUsers && matchesSearch && matchesGroup;
+      return matchesSearch && matchesGroup;
     });
   }, [departments, search, groupFilter]);
 

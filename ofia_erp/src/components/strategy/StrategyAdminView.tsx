@@ -12,10 +12,11 @@ import { NexaButton } from "@/components/nexa/NexaButton";
 import type { PortalScope } from "./MissionControlView";
 
 export function StrategyAdminView({ portalScope }: { portalScope: PortalScope }) {
-  const [tab, setTab] = useState<"missions" | "deliverables" | "scoring" | "workflows" | "notifications" | "audit">("scoring");
+  const [tab, setTab] = useState<"missions" | "deliverables" | "categories" | "scoring" | "workflows" | "notifications" | "audit">("scoring");
   const [data, setData] = useState<any>({
     missionTemplates: [],
     deliverableTemplates: [],
+    campaignCategories: [],
     scoringPolicies: [],
     approvalWorkflows: [],
     notificationRules: [],
@@ -43,6 +44,8 @@ export function StrategyAdminView({ portalScope }: { portalScope: PortalScope })
   const [wfHours, setWfHours] = useState("48");
   const [nrEvent, setNrEvent] = useState("deliverable_overdue");
   const [nrHours, setNrHours] = useState("24");
+  const [catName, setCatName] = useState("");
+  const [catDesc, setCatDesc] = useState("");
   const [auditSearch, setAuditSearch] = useState("");
 
   const load = async () => {
@@ -114,6 +117,7 @@ export function StrategyAdminView({ portalScope }: { portalScope: PortalScope })
         {[
           { id: "missions", label: "Mission Templates" },
           { id: "deliverables", label: "Deliverable Templates" },
+          { id: "categories", label: "Campaign Categories" },
           { id: "scoring", label: "Scoring Policies" },
           { id: "workflows", label: "Approval Workflows" },
           { id: "notifications", label: "Notification Rules" },
@@ -139,6 +143,38 @@ export function StrategyAdminView({ portalScope }: { portalScope: PortalScope })
         <p className="text-xs font-bold text-slate-800 capitalize">
           Strategy Administration — {tab} ({portalScope})
         </p>
+
+        {tab === "categories" && (
+          <div className="space-y-4">
+            <form
+              onSubmit={(e) => {
+                e.preventDefault();
+                if (!catName.trim()) return;
+                createConfig(
+                  { kind: "campaign_category", name: catName.trim(), description: catDesc.trim() },
+                  () => {
+                    setCatName("");
+                    setCatDesc("");
+                  }
+                );
+              }}
+              className="grid grid-cols-1 md:grid-cols-3 gap-2.5"
+            >
+              <input value={catName} onChange={(e) => setCatName(e.target.value)} placeholder="New campaign category name" className="px-3 py-2 rounded-xl border border-slate-200 text-xs" />
+              <input value={catDesc} onChange={(e) => setCatDesc(e.target.value)} placeholder="Category description (optional)" className="px-3 py-2 rounded-xl border border-slate-200 text-xs" />
+              <NexaButton type="submit" disabled={saving}>Add Category</NexaButton>
+            </form>
+            {(data.campaignCategories || []).map((c: any) => (
+              <div key={c.id} className="p-3 rounded-xl border border-slate-200 flex items-center justify-between text-xs">
+                <div>
+                  <span className="font-bold text-slate-800">{c.name}</span>
+                  <span className="ml-2 text-slate-400">({c.code})</span>
+                </div>
+                <button onClick={() => deleteConfig("campaign_category", c.id)} className="text-rose-500">Delete</button>
+              </div>
+            ))}
+          </div>
+        )}
 
         {tab === "missions" && (
           <div className="space-y-4">

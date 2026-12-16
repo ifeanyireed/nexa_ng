@@ -1,6 +1,7 @@
 "use client";
 
 import React, { useEffect, useState } from "react";
+import { ArrowUpRight } from "lucide-react";
 import {
   fetchStrategyDirectory,
   strategyFetch,
@@ -635,8 +636,8 @@ export function DeliverablesWorkspaceView({ portalScope }: { portalScope: Portal
                 <div key={ev.id} className="p-2 rounded-lg bg-slate-50 border border-slate-100 flex items-center justify-between">
                   <span className="truncate">{ev.file_name || ev.link_url || ev.crm_record_ref}</span>
                   {(ev.file_url || ev.link_url) && (
-                    <a href={ev.file_url || ev.link_url} target="_blank" rel="noreferrer" className="text-indigo-600 font-semibold hover:underline ml-2">
-                      Open
+                    <a href={ev.file_url || ev.link_url} target="_blank" rel="noreferrer" aria-label="Open evidence" title="Open" className="text-indigo-600 hover:text-indigo-800 ml-2 inline-flex items-center">
+                      <ArrowUpRight className="w-4 h-4" />
                     </a>
                   )}
                 </div>

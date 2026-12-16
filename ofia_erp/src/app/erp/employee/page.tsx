@@ -21,6 +21,7 @@ import {
   Trophy,
   CheckCircle2,
   ArrowRight,
+  ArrowUpRight,
   Store,
   Briefcase,
   Calendar,
@@ -265,9 +266,9 @@ export default function EmployeeDashboard() {
             </div>
             <button
               onClick={() => router.push("/erp/admin/shop/pos")}
-              className="px-4 py-2 bg-white text-emerald-700 font-bold rounded-xl text-xs hover:bg-emerald-50 transition-colors cursor-pointer shrink-0"
+              className="px-4 py-2 bg-white text-emerald-700 font-bold rounded-xl text-xs hover:bg-emerald-50 transition-colors cursor-pointer shrink-0 inline-flex items-center gap-1"
             >
-              Open POS Register →
+              POS Register <ArrowUpRight className="w-3.5 h-3.5" />
             </button>
           </div>
         )}

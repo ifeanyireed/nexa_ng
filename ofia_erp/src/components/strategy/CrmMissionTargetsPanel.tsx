@@ -5,7 +5,7 @@ import Link from "next/link";
 import { strategyFetch } from "@/lib/strategy-client";
 import { NexaCard } from "@/components/nexa/NexaCard";
 import { NexaBadge } from "@/components/nexa/NexaBadge";
-import { Target, ArrowRight } from "lucide-react";
+import { Target, ArrowUpRight } from "lucide-react";
 
 export function CrmMissionTargetsPanel() {
   const [deliverables, setDeliverables] = useState<any[]>([]);
@@ -44,7 +44,7 @@ export function CrmMissionTargetsPanel() {
           <h3 className="text-sm font-bold text-slate-900">Mission-Linked Sales & Campaign Targets</h3>
         </div>
         <Link href="/erp/strategy/deliverables" className="text-xs font-bold text-indigo-600 hover:underline inline-flex items-center gap-1">
-          Strategy & Ops <ArrowRight className="w-3.5 h-3.5" />
+          Strategy & Ops <ArrowUpRight className="w-3.5 h-3.5" />
         </Link>
       </div>
       <div className="grid grid-cols-1 md:grid-cols-2 gap-2.5">

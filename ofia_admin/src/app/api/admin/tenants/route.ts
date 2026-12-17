@@ -3,7 +3,12 @@ import { MASTER_CONNECTION_STRING, getTenantSql, invalidateTenantDbCache } from 
 import { INITIAL_TENANTS } from "@/lib/admin-data";
 import { alignTenantModules, getDefaultModulesForVertical } from "@/lib/tenant-module-aligner";
 import { ensureDefaultTenantAdmin } from "@/lib/tenant-admin-provisioner";
-import { registerDomainOnEdge, isCustomDomain } from "@/lib/domain-edge-manager";
+import {
+  registerDomainOnEdge,
+  removeDomainFromEdge,
+  cleanDomainInput,
+  isCustomDomain,
+} from "@/lib/domain-edge-manager";
 import { ensureInfrastructureRegistry } from "@/lib/provisioning/infrastructure-registry";
 import { neon } from "@neondatabase/serverless";
 
@@ -116,9 +121,10 @@ export async function POST(request: NextRequest) {
     }
 
     const cleanSlug = slug.toLowerCase().trim();
+    const cleanedDomain = domain ? cleanDomainInput(domain) : "";
     const effectiveDomain =
-      domain && !domain.endsWith(".ofia.ng") && !domain.endsWith(".ofia.shop")
-        ? domain.trim()
+      cleanedDomain && isCustomDomain(cleanedDomain)
+        ? cleanedDomain
         : `${cleanSlug}.ofia.ng`;
     const id = body.id || `org-${Date.now()}`;
     const effectiveDbMode = "DEDICATED";
@@ -195,15 +201,17 @@ export async function POST(request: NextRequest) {
     }
 
     // Automatically register custom domain on edge infrastructure (e.g. Vercel)
+    let edgeRegistration: { success: boolean; message: string; data?: any } | null = null;
     if (isCustomDomain(effectiveDomain)) {
       try {
-        await registerDomainOnEdge(effectiveDomain);
+        edgeRegistration = await registerDomainOnEdge(effectiveDomain);
       } catch (domErr: any) {
         console.warn(`[Tenant API] Automatic custom domain registration warning for '${effectiveDomain}':`, domErr.message);
+        edgeRegistration = { success: false, message: domErr.message };
       }
     }
 
-    return NextResponse.json({ success: true, tenant });
+    return NextResponse.json({ success: true, tenant, edgeRegistration });
   } catch (err: any) {
     return NextResponse.json(
       { success: false, error: "Failed to create tenant: " + err.message },
@@ -235,9 +243,30 @@ export async function PUT(request: NextRequest) {
     const hasMrr = body.mrr !== undefined && body.mrr !== null;
     const mrr = hasMrr ? Number(body.mrr) : null;
 
+    const existingRows = await sql`
+      SELECT id, slug, domain FROM platform_tenants
+      WHERE id = ${rawId} OR LOWER(slug) = ${rawId.toLowerCase()}
+      LIMIT 1;
+    `;
+    if (!existingRows || existingRows.length === 0) {
+      return NextResponse.json(
+        { success: false, error: `Tenant workspace '${rawId}' not found` },
+        { status: 404 }
+      );
+    }
+    const existingTenant = existingRows[0];
+    const previousDomain = (existingTenant.domain || "").trim();
+
     const newSlug = body.slug ? body.slug.toLowerCase().trim() : null;
-    let newDomain = body.domain ? body.domain.trim() : null;
-    if (newSlug && (!newDomain || newDomain.endsWith(".ofia.ng") || newDomain.endsWith(".ofia.shop"))) {
+    let newDomain: string | null = null;
+    if (body.domain !== undefined) {
+      const cleaned = cleanDomainInput(String(body.domain || ""));
+      if (cleaned && isCustomDomain(cleaned)) {
+        newDomain = cleaned;
+      } else {
+        newDomain = `${newSlug || existingTenant.slug}.ofia.ng`;
+      }
+    } else if (newSlug && (!previousDomain || !isCustomDomain(previousDomain))) {
       newDomain = `${newSlug}.ofia.ng`;
     }
 
@@ -305,18 +334,35 @@ export async function PUT(request: NextRequest) {
       console.warn(`[Tenant API] Admin user sync note for '${targetSlug}':`, adminErr.message);
     }
 
+    // Clean up old custom domain on Vercel edge if replaced or reverted to platform subdomain
+    if (
+      previousDomain &&
+      isCustomDomain(previousDomain) &&
+      cleanDomainInput(previousDomain) !== cleanDomainInput(updated.domain || "")
+    ) {
+      try {
+        await removeDomainFromEdge(previousDomain);
+      } catch (remErr: any) {
+        console.warn(`[Tenant API] Old custom domain removal warning for '${previousDomain}':`, remErr.message);
+      }
+      invalidateTenantDbCache(previousDomain);
+    }
+
     // Automatically sync custom domain with edge infrastructure (e.g. Vercel)
+    let edgeRegistration: { success: boolean; message: string; data?: any } | null = null;
     if (updated.domain && isCustomDomain(updated.domain)) {
       try {
-        await registerDomainOnEdge(updated.domain);
+        edgeRegistration = await registerDomainOnEdge(updated.domain);
       } catch (domErr: any) {
         console.warn(`[Tenant API] Custom domain edge registration warning for '${updated.domain}':`, domErr.message);
+        edgeRegistration = { success: false, message: domErr.message };
       }
+      invalidateTenantDbCache(updated.domain);
     }
 
     invalidateTenantDbCache(targetSlug);
 
-    return NextResponse.json({ success: true, tenant: updated });
+    return NextResponse.json({ success: true, tenant: updated, edgeRegistration });
   } catch (err: any) {
     return NextResponse.json({ success: false, error: err.message }, { status: 500 });
   }
@@ -356,6 +402,15 @@ export async function DELETE(request: NextRequest) {
       DELETE FROM platform_tenants
       WHERE id = ${target.id};
     `;
+
+    if (target.domain && isCustomDomain(target.domain)) {
+      try {
+        await removeDomainFromEdge(target.domain);
+      } catch (remErr: any) {
+        console.warn(`[Tenant API] Custom domain removal warning on delete for '${target.domain}':`, remErr.message);
+      }
+      invalidateTenantDbCache(target.domain);
+    }
 
     invalidateTenantDbCache(target.slug);
 

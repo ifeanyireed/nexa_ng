@@ -33,6 +33,7 @@ import {
   DEFAULT_TENANT_BRANDING,
 } from "@/lib/tenant-context";
 import { detectImageBrightness } from "@/lib/image-brightness";
+import { isCustomDomain } from "@/lib/domain-utils";
 
 
 export interface LoginPageProps {
@@ -116,6 +117,14 @@ export default function LoginPage({ initialTenantSlug, searchParams }: LoginPage
 
   // Prevent hydration mismatch by suppressing client-only derived tenant data until mounted
   const activeTenant = isMounted ? hookActiveTenant : undefined;
+
+  React.useEffect(() => {
+    if (typeof window !== "undefined" && activeTenant?.slug) {
+      localStorage.setItem("tenant_slug", activeTenant.slug);
+      localStorage.setItem("nexa_tenant_slug", activeTenant.slug);
+      localStorage.setItem("tenant_slug_host", window.location.hostname.toLowerCase());
+    }
+  }, [activeTenant?.slug]);
 
   const resolvedSlug =
     rawPropSlug ||
@@ -298,6 +307,7 @@ export default function LoginPage({ initialTenantSlug, searchParams }: LoginPage
       try {
         const userRes = await fetch(`/api/erp/users?email=${encodeURIComponent(normalizedEmail)}`, {
           cache: "no-store",
+          headers: resolvedSlug ? { "x-tenant-slug": resolvedSlug } : undefined,
         });
         if (userRes.ok) {
           const dbUser = await userRes.json();
@@ -327,8 +337,12 @@ export default function LoginPage({ initialTenantSlug, searchParams }: LoginPage
         localStorage.setItem("nexa_user_email", normalizedEmail);
         localStorage.setItem("nexa_user_role", resolvedRole);
         localStorage.setItem("nexa_user_name", resolvedName);
-        if (emailDomain) {
-          localStorage.setItem("nexa_org_id", emailDomain);
+        const effectiveSlug = activeTenant?.slug || resolvedSlug || emailDomain;
+        if (effectiveSlug) {
+          localStorage.setItem("nexa_org_id", effectiveSlug);
+          localStorage.setItem("nexa_tenant_slug", effectiveSlug);
+          localStorage.setItem("tenant_slug", effectiveSlug);
+          localStorage.setItem("tenant_slug_host", window.location.hostname.toLowerCase());
         }
         localStorage.setItem(
           "erp_current_user",
@@ -469,15 +483,18 @@ export default function LoginPage({ initialTenantSlug, searchParams }: LoginPage
       localStorage.setItem("nexa_org_id", targetTenantSlug);
     }
 
-    // 2. If on general erp.domain.ng -> route to tenant_slug.domain.ng
+    // 2. If on general erp.domain.ng -> route to tenant_slug.domain.ng (never redirect away from a custom domain)
     if (typeof window !== "undefined" && targetTenantSlug && !tenantSlug) {
       const host = window.location.host.toLowerCase();
-      const protocol = window.location.protocol;
-      const cleanHost = host.replace(/^erp\./i, "").replace(/^www\./i, "");
+      const hostnameOnly = window.location.hostname.toLowerCase();
+      if (!isCustomDomain(hostnameOnly)) {
+        const protocol = window.location.protocol;
+        const cleanHost = host.replace(/^erp\./i, "").replace(/^www\./i, "");
 
-      if (cleanHost && !cleanHost.startsWith(targetTenantSlug)) {
-        window.location.href = `${protocol}//${targetTenantSlug}.${cleanHost}${destination}`;
-        return;
+        if (cleanHost && !cleanHost.startsWith(targetTenantSlug)) {
+          window.location.href = `${protocol}//${targetTenantSlug}.${cleanHost}${destination}`;
+          return;
+        }
       }
     }
 

@@ -49,6 +49,7 @@ export async function getTenantDatabaseConfig(tenantSlug: string): Promise<Tenan
 
   try {
     const strippedDomain = cleanSlug.replace(/^www\./, "");
+    const wwwDomain = `www.${strippedDomain}`;
     const rows = await registrySql`
       SELECT slug, vertical, db_mode, database_url, is_custom_db
       FROM platform_tenants
@@ -56,6 +57,7 @@ export async function getTenantDatabaseConfig(tenantSlug: string): Promise<Tenan
          OR REPLACE(LOWER(slug), '-', '') = REPLACE(${cleanSlug}, '-', '')
          OR LOWER(domain) = ${cleanSlug}
          OR LOWER(domain) = ${strippedDomain}
+         OR LOWER(domain) = ${wwwDomain}
          OR REPLACE(REPLACE(LOWER(domain), 'https://', ''), 'http://', '') = ${strippedDomain}
       LIMIT 1;
     `;
@@ -79,6 +81,9 @@ export async function getTenantDatabaseConfig(tenantSlug: string): Promise<Tenan
       };
 
       dbConfigCache.set(cleanSlug, { config, expiresAt: now + 60000 });
+      if (config.tenantSlug && config.tenantSlug !== cleanSlug) {
+        dbConfigCache.set(config.tenantSlug.toLowerCase(), { config, expiresAt: now + 60000 });
+      }
       return config;
     }
   } catch (err) {
@@ -109,6 +114,11 @@ export async function getTenantSql(tenantSlug: string): Promise<any> {
   }
 
   return clientPool.get(connStr);
+}
+
+export async function resolveCanonicalTenantSlug(slugOrDomain: string): Promise<string> {
+  const config = await getTenantDatabaseConfig(slugOrDomain);
+  return config.tenantSlug;
 }
 
 export function invalidateTenantDbCache(tenantSlug: string) {

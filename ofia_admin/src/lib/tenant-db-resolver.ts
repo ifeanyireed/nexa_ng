@@ -74,6 +74,7 @@ async function ensurePlatformTenantsTable() {
       );
     `;
     await sql`CREATE INDEX IF NOT EXISTS idx_platform_tenants_slug ON platform_tenants(LOWER(slug));`;
+    await sql`CREATE INDEX IF NOT EXISTS idx_platform_tenants_domain ON platform_tenants(LOWER(domain));`;
     isSchemaInitialized = true;
   } catch (err) {
     console.warn("[Tenant DB Resolver] Warning initializing platform_tenants table:", err);
@@ -179,12 +180,17 @@ export async function getTenantSql(tenantSlug: string): Promise<any> {
  */
 export function invalidateTenantDbCache(tenantSlug: string) {
   const cleanSlug = (tenantSlug || "").toLowerCase().trim();
-  dbConfigCache.delete(cleanSlug);
-  // Invalidate shared Redis cache across all services & storefronts
-  const storefrontKey = buildGlobalKey("storefront", "tenant_db", cleanSlug);
-  const adminKey = buildGlobalKey("admin", "tenant_db", cleanSlug);
-  redisDel(storefrontKey).catch(() => {});
-  redisDel(adminKey).catch(() => {});
+  if (!cleanSlug) return;
+  const stripped = cleanSlug.replace(/^www\./, "");
+  const variants = new Set([cleanSlug, stripped, `www.${stripped}`]);
+  for (const key of variants) {
+    dbConfigCache.delete(key);
+    // Invalidate shared Redis cache across all services & storefronts
+    const storefrontKey = buildGlobalKey("storefront", "tenant_db", key);
+    const adminKey = buildGlobalKey("admin", "tenant_db", key);
+    redisDel(storefrontKey).catch(() => {});
+    redisDel(adminKey).catch(() => {});
+  }
 }
 
 /**

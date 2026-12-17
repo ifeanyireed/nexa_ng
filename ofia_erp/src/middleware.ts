@@ -1,4 +1,56 @@
 import { NextResponse, type NextRequest } from "next/server";
+import { neon } from "@neondatabase/serverless";
+
+const customDomainCache = new Map<
+  string,
+  { slug: string; vertical?: string; expiresAt: number }
+>();
+
+async function resolveCustomDomainTenant(
+  cleanHost: string
+): Promise<{ slug: string; vertical?: string } | null> {
+  const now = Date.now();
+  const cached = customDomainCache.get(cleanHost);
+  if (cached && cached.expiresAt > now) {
+    return { slug: cached.slug, vertical: cached.vertical };
+  }
+
+  const dbUrl =
+    process.env.DATABASE_URL ||
+    process.env.POSTGRES_URL ||
+    process.env.NEON_DATABASE_URL ||
+    "";
+  if (!dbUrl) return null;
+
+  try {
+    const stripped = cleanHost.replace(/^www\./, "");
+    const wwwVariant = `www.${stripped}`;
+    const sql = neon(dbUrl);
+    const rows = await sql`
+      SELECT slug, vertical
+      FROM platform_tenants
+      WHERE LOWER(domain) = ${cleanHost}
+         OR LOWER(domain) = ${stripped}
+         OR LOWER(domain) = ${wwwVariant}
+         OR REPLACE(REPLACE(LOWER(domain), 'https://', ''), 'http://', '') = ${stripped}
+      LIMIT 1;
+    `;
+    if (rows && rows.length > 0 && rows[0].slug) {
+      const resolved = {
+        slug: String(rows[0].slug).toLowerCase().trim(),
+        vertical: rows[0].vertical ? String(rows[0].vertical) : undefined,
+      };
+      customDomainCache.set(cleanHost, {
+        ...resolved,
+        expiresAt: now + 60_000,
+      });
+      return resolved;
+    }
+  } catch (err) {
+    console.warn("[ERP Middleware] Custom domain lookup failed:", err);
+  }
+  return null;
+}
 
 const RESERVED_SUBDOMAINS = new Set([
   "www",
@@ -296,7 +348,7 @@ function isRouteAllowedForRole(role: string, pathname: string, assignedPages: st
   return false;
 }
 
-export function middleware(request: NextRequest) {
+export async function middleware(request: NextRequest) {
   const { pathname, search } = request.nextUrl;
   const host =
     request.headers.get("x-forwarded-host") || request.headers.get("host") || "";
@@ -316,6 +368,7 @@ export function middleware(request: NextRequest) {
 
   // 2. Identify Tenant from Host Header (Subdomain or Custom Domain)
   let resolvedTenantSlug = "";
+  let resolvedVertical = "";
   let isCustom = false;
 
   const rootDomain = (process.env.NEXT_PUBLIC_ROOT_DOMAIN || "ofia.ng").toLowerCase().trim();
@@ -346,6 +399,7 @@ export function middleware(request: NextRequest) {
     }
   } else if (
     cleanHost &&
+    cleanHost !== rootDomain &&
     cleanHost !== "ofia.ng" &&
     cleanHost !== "ofia.shop" &&
     cleanHost !== "localhost" &&
@@ -353,9 +407,17 @@ export function middleware(request: NextRequest) {
     !cleanHost.includes("onrender.com") &&
     !cleanHost.includes("vercel.app")
   ) {
-    // Fully custom domain: e.g. erp.neweratransports.com
+    // Fully custom domain: e.g. erp.clientbrand.com -> resolve to canonical slug
     isCustom = true;
-    resolvedTenantSlug = cleanHost;
+    const customMatch = await resolveCustomDomainTenant(cleanHost);
+    if (customMatch?.slug) {
+      resolvedTenantSlug = customMatch.slug;
+      if (customMatch.vertical) {
+        resolvedVertical = customMatch.vertical;
+      }
+    } else {
+      resolvedTenantSlug = cleanHost;
+    }
   }
 
   // Fallback to query param if explicitly passed in dev/testing (e.g. ?tenant=neweratransports)
@@ -400,6 +462,9 @@ export function middleware(request: NextRequest) {
     requestHeaders.set("x-tenant-host", cleanHost);
     if (isCustom) {
       requestHeaders.set("x-tenant-custom-domain", cleanHost);
+    }
+    if (resolvedVertical) {
+      requestHeaders.set("x-tenant-vertical", resolvedVertical);
     }
   }
   if (authToken) {

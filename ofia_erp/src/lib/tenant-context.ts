@@ -2,6 +2,7 @@
 
 import { useState, useEffect, useCallback } from "react";
 import { slugToTenantName } from "./tenant-utils";
+import { cleanDomainInput, isCustomDomain } from "./domain-utils";
 
 export interface DatabaseTenant {
   id: string;
@@ -29,6 +30,7 @@ export interface DatabaseTenant {
 let cachedTenants: DatabaseTenant[] | null = null;
 let lastFetchTime = 0;
 const CACHE_TTL_MS = 30_000; // 30 seconds
+const resolvedTenantCache = new Map<string, { tenant: DatabaseTenant | null; expiresAt: number }>();
 
 /**
  * Formats a slug dynamically (e.g. "acme-corp" -> "Acme Corp")
@@ -55,29 +57,49 @@ export function extractSubdomainOrParam(searchParamSlug?: string | null): string
       urlParams.get("org_id");
     if (param) return param.toLowerCase().trim();
 
-    // 2. Check Hostname Subdomain
-    const host = window.location.host.toLowerCase();
-    const hostParts = host.split(":")[0].split(".");
-    const isLocal = host.includes("localhost") || host.includes("127.0.0.1");
-    let sub = "";
-
-    if (isLocal && hostParts.length > 1 && hostParts[0] !== "localhost" && hostParts[0] !== "www") {
-      sub = hostParts[0];
-    } else if (!isLocal && hostParts.length > 2) {
-      sub = hostParts[0];
+    // 2. If canonical tenant slug was already resolved and cached for this exact hostname, use it
+    const currentHostname = window.location.hostname.toLowerCase();
+    const storedHost = localStorage.getItem("tenant_slug_host");
+    const hostMatchedSlug =
+      localStorage.getItem("nexa_tenant_slug") || localStorage.getItem("tenant_slug");
+    if (
+      storedHost === currentHostname &&
+      hostMatchedSlug &&
+      !["www", "ofia", "app", "nexa", "erp", "admin"].includes(hostMatchedSlug.toLowerCase())
+    ) {
+      return hostMatchedSlug.toLowerCase().trim();
     }
 
-    if (sub && sub !== "erp" && sub !== "admin" && sub !== "www" && sub !== "app") {
-      return sub.toLowerCase().trim();
-    }
+    // 3. Check Hostname Subdomain or Custom Domain
+    const cleanHost = cleanDomainInput(window.location.host);
+    const rootDomain = (process.env.NEXT_PUBLIC_ROOT_DOMAIN || "ofia.ng")
+      .toLowerCase()
+      .trim()
+      .replace(/^erp\./, "");
+    const isLocal =
+      cleanHost === "localhost" ||
+      cleanHost.endsWith(".localhost") ||
+      cleanHost.startsWith("127.0.0.1");
 
-    // 3. Check for custom domain host (e.g. neweratransports.com)
-    const cleanHost = host.split(":")[0].replace(/^www\./, "");
-    if (cleanHost && cleanHost !== "ofia.ng" && cleanHost !== "localhost" && cleanHost !== "127.0.0.1") {
-      const customPrefix = cleanHost.split(".")[0];
-      if (customPrefix && !["erp", "admin", "app", "www"].includes(customPrefix)) {
-        return customPrefix.toLowerCase().trim();
+    if (cleanHost.endsWith(".localhost")) {
+      const sub = cleanHost.replace(/\.localhost$/, "").split(".")[0];
+      if (sub && !["erp", "admin", "www", "app"].includes(sub)) {
+        return sub;
       }
+    } else if (
+      cleanHost.endsWith(".ofia.ng") ||
+      cleanHost.endsWith(".ofia.shop") ||
+      cleanHost.endsWith(`.${rootDomain}`) ||
+      cleanHost.endsWith(".nip.io") ||
+      cleanHost.endsWith(".sslip.io")
+    ) {
+      const sub = cleanHost.split(".")[0];
+      if (sub && !["erp", "admin", "www", "app", "ofia"].includes(sub)) {
+        return sub;
+      }
+    } else if (!isLocal && isCustomDomain(cleanHost)) {
+      // Return full custom domain (e.g. portal.clientbrand.com) so backend/API resolves it by domain
+      return cleanHost;
     }
 
     // 4. Check active tenant persisted in localStorage
@@ -180,6 +202,53 @@ export function applyTenantBranding(tenant: DatabaseTenant | null | undefined) {
       document.title = `${tenant.name} — ${pagePart} | Ofia ERP`;
     }
   }
+}
+
+export async function fetchResolvedTenant(
+  domainOrSlug: string,
+  forceRefresh = false
+): Promise<DatabaseTenant | null> {
+  const cleanKey = cleanDomainInput(domainOrSlug || "");
+  if (!cleanKey) return null;
+
+  const now = Date.now();
+  const cached = resolvedTenantCache.get(cleanKey);
+  if (!forceRefresh && cached && cached.expiresAt > now) {
+    return cached.tenant;
+  }
+
+  try {
+    const res = await fetch(
+      `/api/tenant/resolve?domain=${encodeURIComponent(cleanKey)}`,
+      { cache: "no-store" }
+    );
+    if (res.ok) {
+      const data = await res.json();
+      if (data?.success && data?.tenant) {
+        const t = data.tenant as DatabaseTenant;
+        const normalized: DatabaseTenant = {
+          ...t,
+          company: t.company || t.name,
+          favicon: t.favicon || t.logo || "",
+        };
+        resolvedTenantCache.set(cleanKey, {
+          tenant: normalized,
+          expiresAt: now + CACHE_TTL_MS,
+        });
+        if (normalized.slug) {
+          resolvedTenantCache.set(normalized.slug.toLowerCase(), {
+            tenant: normalized,
+            expiresAt: now + CACHE_TTL_MS,
+          });
+        }
+        return normalized;
+      }
+    }
+  } catch (err) {
+    console.warn("Authoritative tenant resolve error:", err);
+  }
+
+  return null;
 }
 
 /**
@@ -400,12 +469,19 @@ export function resolveTenantFromList(
   // 1. If tenants are available from the database, match against them
   if (tenants && tenants.length > 0) {
     if (targetSlug) {
-      const found = tenants.find(
-        (t) =>
+      const cleanTarget = cleanDomainInput(targetSlug);
+      const strippedTarget = cleanTarget.replace(/^www\./, "");
+      const found = tenants.find((t) => {
+        const cleanTenantDomain = cleanDomainInput(t.domain || "");
+        const strippedTenantDomain = cleanTenantDomain.replace(/^www\./, "");
+        return (
           t.slug.toLowerCase() === targetSlug ||
           t.id.toLowerCase() === targetSlug ||
+          (cleanTenantDomain && cleanTenantDomain === cleanTarget) ||
+          (strippedTenantDomain && strippedTenantDomain === strippedTarget) ||
           t.name.toLowerCase().replace(/[^a-z0-9]/g, "") === targetSlug.replace(/[^a-z0-9]/g, "")
-      );
+        );
+      });
       if (found) {
         const savedLogo =
           typeof window !== "undefined"
@@ -674,9 +750,39 @@ export function useActiveTenant(userEmail?: string | null, searchParamSlug?: str
   const loadTenants = useCallback(async (force = false) => {
     setIsLoading(true);
     try {
-      const list = await fetchDatabaseTenants(force);
+      const hostOrParam =
+        searchParamSlug ||
+        (typeof window !== "undefined" && isCustomDomain(window.location.hostname)
+          ? cleanDomainInput(window.location.hostname)
+          : extractSubdomainOrParam(searchParamSlug));
+
+      const [list, authoritative] = await Promise.all([
+        fetchDatabaseTenants(force),
+        hostOrParam ? fetchResolvedTenant(hostOrParam, force) : Promise.resolve(null),
+      ]);
+
       setTenants(list);
-      const active = resolveTenantFromList(list, userEmail, searchParamSlug);
+      let active = resolveTenantFromList(list, userEmail, authoritative?.slug || searchParamSlug);
+
+      if (authoritative) {
+        active = {
+          ...active,
+          ...authoritative,
+          logo: authoritative.logo || active.logo,
+          favicon: authoritative.favicon || authoritative.logo || active.favicon || active.logo,
+          loginImage: authoritative.loginImage || active.loginImage,
+          heroTitle: authoritative.heroTitle || active.heroTitle,
+          heroSubtitle: authoritative.heroSubtitle || active.heroSubtitle,
+          domain: authoritative.domain || active.domain,
+        };
+      }
+
+      if (typeof window !== "undefined" && active?.slug) {
+        localStorage.setItem("nexa_tenant_slug", active.slug);
+        localStorage.setItem("tenant_slug", active.slug);
+        localStorage.setItem("tenant_slug_host", window.location.hostname.toLowerCase());
+      }
+
       setActiveTenant(active);
     } catch (e) {
       console.error("Error loading tenants:", e);

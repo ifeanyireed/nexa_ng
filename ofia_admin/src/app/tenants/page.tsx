@@ -252,9 +252,14 @@ function TenantManagementContent() {
 
   // Focused Tenant Domain DNS state
   const [isCheckingFocusedDomainDns, setIsCheckingFocusedDomainDns] = useState(false);
+  const [isSyncingFocusedDomainEdge, setIsSyncingFocusedDomainEdge] = useState(false);
   const [focusedDomainDnsResult, setFocusedDomainDnsResult] = useState<DomainVerificationResult | null>(null);
   const [focusedDomainCopied, setFocusedDomainCopied] = useState<string | null>(null);
   const [showFocusedDnsRecordsGuide, setShowFocusedDnsRecordsGuide] = useState(false);
+
+  useEffect(() => {
+    setFocusedDomainDnsResult(null);
+  }, [selectedTenantId]);
   const [editTenantOwnerName, setEditTenantOwnerName] = useState("");
   const [editTenantOwnerEmail, setEditTenantOwnerEmail] = useState("");
   const [editTenantPlanTier, setEditTenantPlanTier] = useState<TenantOrg["planTier"]>("GROWTH");
@@ -1273,6 +1278,11 @@ function TenantManagementContent() {
     setProvisionResult(null);
     setLogoUploadError(null);
     setLoginImageUploadError(null);
+    setEditDomainDnsResult(null);
+    setShowEditDnsRecordsGuide(false);
+    if (isCustomDomain(t.domain)) {
+      handleCheckDomainDns(t.domain, "edit");
+    }
   };
 
   // Test custom database connection
@@ -1465,10 +1475,16 @@ function TenantManagementContent() {
         throw new Error(errJson.error || `HTTP ${res.status}`);
       }
 
+      const saveData = await res.json().catch(() => ({}));
+
       // 2. Sync to microservices
       await GTM_API.updateAdminOrganization(selectedTenantForEdit.id, updatedData).catch(() => null);
 
-      showToast(`⚡ ${editTenantName}: Profile and Database-Per-Tenant architecture saved!`);
+      const edgeNote =
+        isCustomDomain(editTenantDomain) && saveData?.edgeRegistration?.message
+          ? ` (${saveData.edgeRegistration.message})`
+          : "";
+      showToast(`⚡ ${editTenantName}: Profile and Database-Per-Tenant architecture saved!${edgeNote}`);
 
       // Update local state directly with updatedData
       setTenants((prev) =>
@@ -1678,7 +1694,13 @@ function TenantManagementContent() {
         cloudinary_url: newCloudinaryUrl.trim(),
       }).catch(() => null);
 
-      showToast(`Tenant '${newOrgName}' successfully created & saved to Postgres!`);
+      showToast(
+        `Tenant '${newOrgName}' successfully created & saved to Postgres!${
+          isCustomDomain(domain) && createData?.edgeRegistration?.message
+            ? ` (${createData.edgeRegistration.message})`
+            : ""
+        }`
+      );
       setTenants([newTenant, ...tenants]);
       setIsNewTenantModalOpen(false);
       setSelectedTenantId(newTenant.id);
@@ -1698,6 +1720,31 @@ function TenantManagementContent() {
       alert("Failed to create tenant: " + (err.message || "Network error"));
     } finally {
       setIsSavingDb(false);
+    }
+  };
+
+  // Sync custom domain to Vercel edge infrastructure
+  const handleSyncDomainToEdge = async (domainToSync: string) => {
+    const clean = (domainToSync || "").trim().toLowerCase();
+    if (!clean) return;
+    setIsSyncingFocusedDomainEdge(true);
+    try {
+      const res = await fetch("/api/admin/domains", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ domain: clean }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (data.success) {
+        showToast(data.message || `Domain '${clean}' synced to Vercel edge.`);
+        await handleCheckDomainDns(clean, "focused");
+      } else {
+        showToast(`⚠️ Edge sync warning: ${data.message || data.error || "Unable to register domain"}`);
+      }
+    } catch (err: any) {
+      showToast(`⚠️ Edge sync error: ${err.message}`);
+    } finally {
+      setIsSyncingFocusedDomainEdge(false);
     }
   };
 
@@ -2396,17 +2443,28 @@ function TenantManagementContent() {
                         </div>
                       </div>
 
-                      <div className="flex items-center gap-2">
+                      <div className="flex items-center gap-2 flex-wrap">
                         {isCustomDomain(focusedTenant.domain) && (
-                          <button
-                            type="button"
-                            onClick={() => handleCheckDomainDns(focusedTenant.domain, "focused")}
-                            disabled={isCheckingFocusedDomainDns}
-                            className="px-3 py-1.5 rounded-xl bg-[#1A56DB] text-white text-xs font-bold hover:bg-[#1545B0] transition-colors cursor-pointer flex items-center gap-1.5 shadow-xs disabled:opacity-50"
-                          >
-                            <RefreshCw className={`w-3.5 h-3.5 ${isCheckingFocusedDomainDns ? "animate-spin" : ""}`} />
-                            <span>{isCheckingFocusedDomainDns ? "Verifying DNS..." : "Verify Live DNS"}</span>
-                          </button>
+                          <>
+                            <button
+                              type="button"
+                              onClick={() => handleCheckDomainDns(focusedTenant.domain, "focused")}
+                              disabled={isCheckingFocusedDomainDns}
+                              className="px-3 py-1.5 rounded-xl bg-[#1A56DB] text-white text-xs font-bold hover:bg-[#1545B0] transition-colors cursor-pointer flex items-center gap-1.5 shadow-xs disabled:opacity-50"
+                            >
+                              <RefreshCw className={`w-3.5 h-3.5 ${isCheckingFocusedDomainDns ? "animate-spin" : ""}`} />
+                              <span>{isCheckingFocusedDomainDns ? "Verifying DNS..." : "Verify Live DNS"}</span>
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => handleSyncDomainToEdge(focusedTenant.domain)}
+                              disabled={isSyncingFocusedDomainEdge}
+                              className="px-3 py-1.5 rounded-xl border border-emerald-500/30 bg-emerald-500/10 text-emerald-700 dark:text-emerald-300 text-xs font-bold hover:bg-emerald-500/20 transition-colors cursor-pointer flex items-center gap-1.5 disabled:opacity-50"
+                            >
+                              <Globe className={`w-3.5 h-3.5 ${isSyncingFocusedDomainEdge ? "animate-spin" : ""}`} />
+                              <span>{isSyncingFocusedDomainEdge ? "Syncing..." : "Sync to Edge"}</span>
+                            </button>
+                          </>
                         )}
                         <button
                           type="button"
@@ -2704,9 +2762,16 @@ function TenantManagementContent() {
                                 ? "Invalid Domain Format"
                                 : "DNS Propagation Pending"}
                             </span>
-                            <span className="text-[10px] font-mono px-2 py-0.5 rounded bg-black/10 dark:bg-white/10">
-                              Checked via Google &amp; Cloudflare DNS
-                            </span>
+                            <div className="flex items-center gap-1.5">
+                              {focusedDomainDnsResult.vercelVerified && (
+                                <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-emerald-500/20 text-emerald-700 dark:text-emerald-300 border border-emerald-500/30">
+                                  Vercel Verified
+                                </span>
+                              )}
+                              <span className="text-[10px] font-mono px-2 py-0.5 rounded bg-black/10 dark:bg-white/10">
+                                Checked via Google &amp; Cloudflare DNS
+                              </span>
+                            </div>
                           </div>
                           <p className="text-[11px] opacity-90">{focusedDomainDnsResult.message}</p>
                           <div className="font-mono text-[10px] pt-1 flex items-center gap-3 text-[var(--nexa-text-muted)] flex-wrap">
@@ -3849,6 +3914,7 @@ function TenantManagementContent() {
               onChange={(e) => {
                 const val = e.target.value;
                 setNewOrgDomain(val);
+                setNewDomainDnsResult(null);
                 if (val.includes(".ofia.")) {
                   const sub = val.split(".")[0];
                   setNewOrgSlug(normalizeSubdomainSlug(sub));
@@ -3957,17 +4023,47 @@ function TenantManagementContent() {
                       ) : (
                         <AlertCircle className="w-3.5 h-3.5 shrink-0 mt-0.5" />
                       )}
-                      <div className="space-y-0.5">
-                        <span className="font-bold text-[11px]">
-                          {newDomainDnsResult.status === "PROPAGATED"
-                            ? "DNS Propagated & Active"
-                            : newDomainDnsResult.status === "MISCONFIGURED"
-                            ? "DNS Misconfigured"
-                            : newDomainDnsResult.status === "INVALID_DOMAIN"
-                            ? "Invalid Domain Format"
-                            : "DNS Propagation Pending"}
-                        </span>
+                      <div className="space-y-1 flex-1">
+                        <div className="flex items-center justify-between gap-2 flex-wrap">
+                          <span className="font-bold text-[11px]">
+                            {newDomainDnsResult.status === "PROPAGATED"
+                              ? "DNS Propagated & Active"
+                              : newDomainDnsResult.status === "MISCONFIGURED"
+                              ? "DNS Misconfigured"
+                              : newDomainDnsResult.status === "INVALID_DOMAIN"
+                              ? "Invalid Domain Format"
+                              : "DNS Propagation Pending"}
+                          </span>
+                          {newDomainDnsResult.vercelVerified && (
+                            <span className="text-[10px] font-bold bg-emerald-500/20 text-emerald-700 dark:text-emerald-300 px-2 py-0.5 rounded-full">
+                              Vercel Verified
+                            </span>
+                          )}
+                        </div>
                         <p className="text-[10px] opacity-90">{newDomainDnsResult.message}</p>
+                        {newDomainDnsResult.suggestedDomain && (
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setNewOrgDomain(newDomainDnsResult.suggestedDomain!);
+                              handleCheckDomainDns(newDomainDnsResult.suggestedDomain!, false);
+                            }}
+                            className="mt-1 inline-flex items-center gap-1 px-2 py-0.5 rounded bg-white/80 dark:bg-black/40 border border-rose-300 text-rose-700 dark:text-rose-300 font-bold text-[10px] cursor-pointer hover:bg-rose-100"
+                          >
+                            Fix to {newDomainDnsResult.suggestedDomain}
+                          </button>
+                        )}
+                        {newDomainDnsResult.detected &&
+                          (newDomainDnsResult.detected.cname?.length > 0 || newDomainDnsResult.detected.a?.length > 0) && (
+                            <div className="pt-1 font-mono text-[10px] opacity-80 space-y-0.5">
+                              {newDomainDnsResult.detected.cname?.length > 0 && (
+                                <div>Detected CNAME: {newDomainDnsResult.detected.cname.join(", ")}</div>
+                              )}
+                              {newDomainDnsResult.detected.a?.length > 0 && (
+                                <div>Detected A: {newDomainDnsResult.detected.a.join(", ")}</div>
+                              )}
+                            </div>
+                          )}
                       </div>
                     </div>
                   )}
@@ -4413,13 +4509,30 @@ function TenantManagementContent() {
 
           <div className="grid grid-cols-2 gap-3">
             <div className="space-y-1.5">
-              <label className="text-xs font-bold text-[var(--nexa-text-primary)]">
-                Primary Custom Domain *
-              </label>
+              <div className="flex items-center justify-between gap-2">
+                <label className="text-xs font-bold text-[var(--nexa-text-primary)]">
+                  Primary Custom Domain *
+                </label>
+                {isCustomDomain(editTenantDomain) && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setEditTenantDomain(`${editTenantSlug || "workspace"}.ofia.ng`);
+                      setEditDomainDnsResult(null);
+                    }}
+                    className="text-[10px] font-bold text-rose-600 hover:underline cursor-pointer"
+                  >
+                    Revert to Default Subdomain
+                  </button>
+                )}
+              </div>
               <input
                 type="text"
                 value={editTenantDomain}
-                onChange={(e) => setEditTenantDomain(e.target.value)}
+                onChange={(e) => {
+                  setEditTenantDomain(e.target.value);
+                  setEditDomainDnsResult(null);
+                }}
                 className="w-full px-3.5 py-2 bg-[var(--nexa-bg-base)] border border-[var(--nexa-border)] rounded-xl text-xs font-mono outline-none focus:border-[#1A56DB]"
               />
             </div>
@@ -4512,17 +4625,47 @@ function TenantManagementContent() {
                     ) : (
                       <AlertCircle className="w-3.5 h-3.5 shrink-0 mt-0.5" />
                     )}
-                    <div className="space-y-0.5">
-                      <span className="font-bold text-[11px]">
-                        {editDomainDnsResult.status === "PROPAGATED"
-                          ? "DNS Propagated & Active"
-                          : editDomainDnsResult.status === "MISCONFIGURED"
-                          ? "DNS Misconfigured"
-                          : editDomainDnsResult.status === "INVALID_DOMAIN"
-                          ? "Invalid Domain Format"
-                          : "DNS Propagation Pending"}
-                      </span>
+                    <div className="space-y-1 flex-1">
+                      <div className="flex items-center justify-between gap-2 flex-wrap">
+                        <span className="font-bold text-[11px]">
+                          {editDomainDnsResult.status === "PROPAGATED"
+                            ? "DNS Propagated & Active"
+                            : editDomainDnsResult.status === "MISCONFIGURED"
+                            ? "DNS Misconfigured"
+                            : editDomainDnsResult.status === "INVALID_DOMAIN"
+                            ? "Invalid Domain Format"
+                            : "DNS Propagation Pending"}
+                        </span>
+                        {editDomainDnsResult.vercelVerified && (
+                          <span className="text-[10px] font-bold bg-emerald-500/20 text-emerald-700 dark:text-emerald-300 px-2 py-0.5 rounded-full">
+                            Vercel Verified
+                          </span>
+                        )}
+                      </div>
                       <p className="text-[10px] opacity-90">{editDomainDnsResult.message}</p>
+                      {editDomainDnsResult.suggestedDomain && (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setEditTenantDomain(editDomainDnsResult.suggestedDomain!);
+                            handleCheckDomainDns(editDomainDnsResult.suggestedDomain!, "edit");
+                          }}
+                          className="mt-1 inline-flex items-center gap-1 px-2 py-0.5 rounded bg-white/80 dark:bg-black/40 border border-rose-300 text-rose-700 dark:text-rose-300 font-bold text-[10px] cursor-pointer hover:bg-rose-100"
+                        >
+                          Fix to {editDomainDnsResult.suggestedDomain}
+                        </button>
+                      )}
+                      {editDomainDnsResult.detected &&
+                        (editDomainDnsResult.detected.cname?.length > 0 || editDomainDnsResult.detected.a?.length > 0) && (
+                          <div className="pt-1 font-mono text-[10px] opacity-80 space-y-0.5">
+                            {editDomainDnsResult.detected.cname?.length > 0 && (
+                              <div>Detected CNAME: {editDomainDnsResult.detected.cname.join(", ")}</div>
+                            )}
+                            {editDomainDnsResult.detected.a?.length > 0 && (
+                              <div>Detected A: {editDomainDnsResult.detected.a.join(", ")}</div>
+                            )}
+                          </div>
+                        )}
                     </div>
                   </div>
                 )}

@@ -1,17 +1,12 @@
 import { NextResponse } from "next/server";
 import { Resolver } from "dns/promises";
+import {
+  cleanDomainInput,
+  getExpectedDnsRecord,
+  isValidDomainFormat,
+} from "@/lib/domain-utils";
 
 export const dynamic = "force-dynamic";
-
-function cleanDomainInput(raw: string): string {
-  return raw
-    .trim()
-    .toLowerCase()
-    .replace(/^https?:\/\//i, "")
-    .replace(/\/.*$/, "")
-    .replace(/:\d+$/, "")
-    .replace(/^www\./i, "");
-}
 
 export async function GET(request: Request) {
   const { searchParams } = new URL(request.url);
@@ -31,20 +26,36 @@ export async function GET(request: Request) {
       domain,
       suggestedDomain: suggested,
       verified: false,
+      propagated: false,
+      vercelVerified: false,
+      vercelMisconfigured: null,
       status: "INVALID_DOMAIN",
+      expected: getExpectedDnsRecord(suggested),
+      detected: { cname: [], a: [] },
       message: `Invalid domain format ('@' found). Did you mean '${suggested}'?`,
       cnameRecords: [],
       ipRecords: [],
     });
   }
 
-  const parts = domain.split(".");
-  const isSubdomain = parts.length > 2;
-  const expected = {
-    type: isSubdomain ? "CNAME" : "A",
-    host: isSubdomain ? parts.slice(0, -2).join(".") : "@",
-    value: isSubdomain ? "cname.vercel-dns.com" : "76.76.21.21",
-  };
+  if (!isValidDomainFormat(domain)) {
+    return NextResponse.json({
+      success: false,
+      domain,
+      verified: false,
+      propagated: false,
+      vercelVerified: false,
+      vercelMisconfigured: null,
+      status: "INVALID_DOMAIN",
+      expected: getExpectedDnsRecord(domain),
+      detected: { cname: [], a: [] },
+      message: "Invalid hostname format. Enter a valid domain such as portal.yourbrand.com or yourbrand.com.",
+      cnameRecords: [],
+      ipRecords: [],
+    });
+  }
+
+  const expected = getExpectedDnsRecord(domain);
 
   try {
     // 1. Resolve DNS via public upstream DNS servers to bypass local cache
@@ -70,8 +81,8 @@ export async function GET(request: Request) {
       (c) =>
         c === "cname.vercel-dns.com" ||
         c.endsWith(".vercel-dns.com") ||
-        c.includes("cname.ofia.ng") ||
-        c.includes("ofia.ng")
+        c === "cname.ofia.ng" ||
+        c.endsWith(".ofia.ng")
     );
 
     const isAMatch = aRecords.some(
@@ -80,7 +91,8 @@ export async function GET(request: Request) {
 
     // 2. Check Vercel edge verification if environment token configured
     const VERCEL_TOKEN = process.env.VERCEL_API_TOKEN;
-    const targetProjectId = process.env.VERCEL_PROJECT_ID || process.env.VERCEL_ERP_PROJECT_ID;
+    const targetProjectId =
+      process.env.VERCEL_ERP_PROJECT_ID || process.env.VERCEL_PROJECT_ID;
     const VERCEL_TEAM_ID = process.env.VERCEL_TEAM_ID;
 
     let vercelVerified = false;
@@ -121,24 +133,35 @@ export async function GET(request: Request) {
     if (isVerified) {
       status = "PROPAGATED";
       message = isCnameMatch
-        ? `DNS CNAME successfully pointing to ${cnameRecords.join(", ")}`
+        ? `DNS verified! CNAME correctly points to ${cnameRecords.join(", ")}.`
         : isAMatch
-        ? `DNS A record successfully pointing to ${aRecords.join(", ")}`
-        : "Domain verified and active on edge.";
+        ? `DNS verified! A record correctly points to ${aRecords.join(", ")}.`
+        : "Domain is verified and active on edge.";
     } else if (hasAnyRecords) {
       status = "MISCONFIGURED";
-      message = `DNS resolves (${cnameRecords.length ? `CNAME: ${cnameRecords.join(", ")}` : `A: ${aRecords.join(", ")}`}), but does not point to ${expected.value} yet.`;
+      const found = [
+        cnameRecords.length ? `CNAME: ${cnameRecords.join(", ")}` : "",
+        aRecords.length ? `A: ${aRecords.join(", ")}` : "",
+      ]
+        .filter(Boolean)
+        .join(" | ");
+      message = `DNS resolves (${found}), but does not point to ${expected.value} yet. (Note: If using Cloudflare proxy, set SSL to Full/Strict or switch to DNS-only gray cloud).`;
     } else {
       status = "PENDING";
-      message = `No active ${expected.type} record detected for ${domain}. Point ${expected.host} to ${expected.value} at your domain registrar.`;
+      message = `No active ${expected.type} record detected for ${domain}. Add ${expected.type} (${expected.host} → ${expected.value}) at your DNS provider.`;
     }
 
     return NextResponse.json({
       success: true,
       domain,
       verified: isVerified,
+      propagated: isVerified,
       status,
       expected,
+      detected: {
+        cname: cnameRecords,
+        a: aRecords,
+      },
       cnameRecords,
       ipRecords: aRecords,
       vercelVerified,
@@ -150,7 +173,12 @@ export async function GET(request: Request) {
       success: false,
       domain,
       verified: false,
+      propagated: false,
+      vercelVerified: false,
+      vercelMisconfigured: null,
       status: "PENDING",
+      expected,
+      detected: { cname: [], a: [] },
       message: "DNS lookup failed: " + err.message,
       cnameRecords: [],
       ipRecords: [],

@@ -19,13 +19,32 @@ export function getValidatedTenantSlug(request: Request, body?: any): string {
     }
   } catch {}
 
-  // 4. Host or x-forwarded-host subdomain extraction (e.g. workspace.ofia.ng)
+  // 4. Host or x-forwarded-host subdomain or custom domain extraction
   const host = request.headers.get("x-forwarded-host") || request.headers.get("host") || "";
-  if (host && host.includes(".")) {
-    const parts = host.split(":")[0].split(".");
-    const sub = parts[0].toLowerCase().trim();
-    if (sub && !["www", "admin", "app", "api", "localhost", "ofia", "vercel"].includes(sub)) {
-      return sub;
+  if (host) {
+    const cleanHost = host.split(":")[0].toLowerCase().trim();
+    const isPlatformSubdomain =
+      cleanHost.endsWith(".ofia.ng") ||
+      cleanHost.endsWith(".ofia.shop") ||
+      cleanHost.endsWith(".localhost") ||
+      cleanHost.endsWith(".nip.io") ||
+      cleanHost.endsWith(".sslip.io");
+
+    if (isPlatformSubdomain) {
+      const sub = cleanHost.split(".")[0];
+      if (sub && !["www", "admin", "app", "api", "localhost", "ofia", "vercel", "erp"].includes(sub)) {
+        return sub;
+      }
+    } else if (
+      cleanHost &&
+      cleanHost !== "ofia.ng" &&
+      cleanHost !== "ofia.shop" &&
+      cleanHost !== "localhost" &&
+      cleanHost !== "127.0.0.1" &&
+      !cleanHost.endsWith(".vercel.app") &&
+      !cleanHost.endsWith(".onrender.com")
+    ) {
+      return cleanHost;
     }
   }
 

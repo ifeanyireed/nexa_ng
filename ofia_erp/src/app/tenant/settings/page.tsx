@@ -41,6 +41,9 @@ import {
   PhoneForwarded,
   Volume2,
   Clock,
+  ChevronDown,
+  ChevronUp,
+  AlertTriangle,
 } from "lucide-react";
 import { ErpAdminShell } from "@/components/erp/ErpAdminShell";
 import { NexaCard } from "@/components/nexa/NexaCard";
@@ -49,6 +52,11 @@ import { NexaButton } from "@/components/nexa/NexaButton";
 import { NexaInput } from "@/components/nexa/NexaInput";
 import { useAuth } from "@/components/nexa/AuthContext";
 import { useActiveTenant, applyTenantBranding, DEFAULT_TENANT_BRANDING } from "@/lib/tenant-context";
+import {
+  isCustomDomain,
+  getExpectedDnsRecord,
+  type DomainVerificationResult,
+} from "@/lib/domain-utils";
 
 export interface SenderProfileItem {
   id: string;
@@ -165,26 +173,35 @@ export default function TenantSettingsPage() {
   const [isTestingAiChannel, setIsTestingAiChannel] = useState(false);
   // Custom Domain Live DNS Verification States
   const [isCheckingDns, setIsCheckingDns] = useState(false);
-  const [dnsVerified, setDnsVerified] = useState<boolean | null>(null);
-  const [dnsMessage, setDnsMessage] = useState("");
+  const [dnsCheckResult, setDnsCheckResult] = useState<DomainVerificationResult | null>(null);
+  const [showDnsConfig, setShowDnsConfig] = useState(false);
+  const [copiedDnsField, setCopiedDnsField] = useState<string | null>(null);
 
   const handleVerifyDns = async (domainToTest?: string) => {
-    const dom = domainToTest || customDomain;
-    if (!dom || !dom.trim()) {
-      setDnsMessage("Please enter a custom domain host first.");
-      setDnsVerified(false);
+    const dom = (domainToTest || customDomain || "").trim().toLowerCase();
+    if (!dom) {
+      setDnsCheckResult(null);
       return;
     }
     setIsCheckingDns(true);
-    setDnsMessage("");
     try {
-      const res = await fetch(`/api/erp/domain/verify?domain=${encodeURIComponent(dom.trim())}`);
+      const res = await fetch(`/api/erp/domain/verify?domain=${encodeURIComponent(dom)}`, {
+        cache: "no-store",
+      });
       const data = await res.json();
-      setDnsVerified(Boolean(data.verified));
-      setDnsMessage(data.message || (data.verified ? "Domain CNAME verified." : "DNS check failed."));
+      setDnsCheckResult(data);
     } catch (e: any) {
-      setDnsVerified(false);
-      setDnsMessage("DNS check failed: " + e.message);
+      setDnsCheckResult({
+        success: false,
+        domain: dom,
+        status: "PENDING",
+        propagated: false,
+        vercelVerified: false,
+        vercelMisconfigured: null,
+        expected: getExpectedDnsRecord(dom),
+        detected: { cname: [], a: [] },
+        message: "DNS check failed: " + e.message,
+      });
     } finally {
       setIsCheckingDns(false);
     }
@@ -853,7 +870,7 @@ export default function TenantSettingsPage() {
       const payload = {
         name: orgName,
         slug: slug,
-        domain: customDomain,
+        domain: activeTenant?.domain || customDomain,
         logo: logoUrl,
         favicon: logoUrl,
         loginImage: loginImageUrl,
@@ -1615,89 +1632,214 @@ export default function TenantSettingsPage() {
           </div>
         )}
 
-        {/* TAB 2: CUSTOM DOMAIN ROUTING */}
+        {/* TAB 2: CUSTOM DOMAIN ROUTING (Managed by Platform Administration) */}
         {activeTab === "domain" && (
           <div className="space-y-6 animate-in fade-in">
-            {/* CUSTOM DOMAIN DNS */}
             <NexaCard variant="glass" padding="lg" className="space-y-4 border border-[var(--nexa-border)] shadow-xs rounded-3xl">
-              <div className="flex items-center justify-between border-b border-[var(--nexa-border)] pb-3">
-                <h3 className="font-bold text-sm text-[var(--nexa-text-primary)] flex items-center gap-2">
-                  <Globe className="w-4 h-4 text-[#9061F9]" />
-                  Custom Domain Routing
-                </h3>
-                <div className="flex items-center gap-2">
-                  {dnsVerified === true && (
-                    <NexaBadge variant="green">
-                      <CheckCircle2 className="w-3 h-3 inline mr-1" />
-                      CNAME Validated
-                    </NexaBadge>
-                  )}
-                  {dnsVerified === false && (
-                    <NexaBadge variant="amber">
-                      <AlertCircle className="w-3 h-3 inline mr-1" />
-                      Pending Propagation
-                    </NexaBadge>
-                  )}
-                  {dnsVerified === null && (
-                    <NexaBadge variant="neutral">
-                      <Globe className="w-3 h-3 inline mr-1" />
-                      DNS Unverified
-                    </NexaBadge>
-                  )}
-                  <button
-                    type="button"
-                    onClick={() => handleVerifyDns()}
-                    disabled={isCheckingDns || !customDomain}
-                    className="px-2.5 py-1 text-[11px] font-semibold rounded-lg bg-[var(--nexa-bg-surface)] border border-[var(--nexa-border)] hover:bg-[var(--nexa-border)] text-[var(--nexa-text-primary)] cursor-pointer flex items-center gap-1.5 transition-colors disabled:opacity-50"
-                  >
-                    <RefreshCw className={`w-3 h-3 ${isCheckingDns ? "animate-spin" : ""}`} />
-                    {isCheckingDns ? "Checking..." : "Verify DNS"}
-                  </button>
+              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-[var(--nexa-border)] pb-3">
+                <div>
+                  <h3 className="font-bold text-sm text-[var(--nexa-text-primary)] flex items-center gap-2">
+                    <Globe className="w-4 h-4 text-[#1A56DB]" />
+                    Custom Domain
+                  </h3>
+                  <p className="text-[11px] text-[var(--nexa-text-muted)] mt-0.5">
+                    Custom domains are managed by Platform Administration.
+                  </p>
                 </div>
+                {isCustomDomain(customDomain) ? (
+                  <NexaBadge variant="green">Active</NexaBadge>
+                ) : (
+                  <NexaBadge variant="neutral">Default Subdomain Only</NexaBadge>
+                )}
               </div>
 
-              <div className="space-y-3">
-                <div className="space-y-1">
-                  <label className="text-xs font-bold text-[var(--nexa-text-primary)]">
-                    Custom Domain Host
-                  </label>
-                  <input
-                    type="text"
-                    value={customDomain}
-                    onChange={(e) => {
-                      setCustomDomain(e.target.value);
-                      setDnsVerified(null);
-                      setDnsMessage("");
-                    }}
-                    placeholder="e.g. portal.organization.com"
-                    className="w-full px-3.5 py-2.5 text-xs rounded-xl bg-[var(--nexa-bg-base)] border border-[var(--nexa-border)] outline-none focus:border-[#1A56DB] text-[var(--nexa-text-primary)]"
-                  />
-                  <span className="text-[10px] text-[var(--nexa-text-muted)]">
-                    Point your DNS CNAME record to `cname.ofia.ng` to serve your branded ERP portal.
-                  </span>
-                  {dnsMessage && (
-                    <p className={`text-[11px] font-medium pt-1 ${dnsVerified ? "text-emerald-600 dark:text-emerald-400" : "text-amber-600 dark:text-amber-400"}`}>
-                      {dnsMessage}
-                    </p>
-                  )}
-                </div>
-              </div>
+              {isCustomDomain(customDomain) ? (() => {
+                const expectedDns = getExpectedDnsRecord(customDomain);
+                return (
+                  <div className="space-y-3">
+                    <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 bg-[var(--nexa-bg-base)] border border-[var(--nexa-border)] rounded-2xl px-4 py-3">
+                      <div className="flex items-center gap-2 min-w-0">
+                        <span className="text-xs text-[var(--nexa-text-muted)] font-medium shrink-0">Domain:</span>
+                        <span className="font-mono text-sm font-bold text-[#1A56DB] truncate">{customDomain}</span>
+                      </div>
+                      <div className="flex items-center gap-2 shrink-0">
+                        <button
+                          type="button"
+                          onClick={() => {
+                            const url = customDomain.startsWith("http") ? `${customDomain}/login` : `https://${customDomain}/login`;
+                            navigator.clipboard.writeText(url);
+                            setCopiedDnsField("login_url");
+                            setTimeout(() => setCopiedDnsField(null), 2000);
+                          }}
+                          className="px-3 py-1.5 rounded-xl bg-[var(--nexa-bg-surface)] border border-[var(--nexa-border)] hover:bg-[var(--nexa-border)] text-xs font-bold text-[var(--nexa-text-primary)] transition-colors cursor-pointer flex items-center gap-1.5"
+                        >
+                          {copiedDnsField === "login_url" ? (
+                            <Check className="w-3.5 h-3.5 text-emerald-500" />
+                          ) : (
+                            <Copy className="w-3.5 h-3.5" />
+                          )}
+                          <span>{copiedDnsField === "login_url" ? "Copied" : "Copy Login URL"}</span>
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => handleVerifyDns(customDomain)}
+                          disabled={isCheckingDns}
+                          className="px-3 py-1.5 rounded-xl bg-[#1A56DB] hover:bg-[#1545B0] text-white text-xs font-bold transition-colors cursor-pointer flex items-center gap-1.5 disabled:opacity-50"
+                        >
+                          <RefreshCw className={`w-3.5 h-3.5 ${isCheckingDns ? "animate-spin" : ""}`} />
+                          <span>{isCheckingDns ? "Checking..." : "Check DNS"}</span>
+                        </button>
+                      </div>
+                    </div>
 
-              <div className="pt-3 border-t border-[var(--nexa-border)] flex items-center justify-between">
-                <span className="text-[11px] text-[var(--nexa-text-muted)]">
-                  Custom domain configuration is stored in PostgreSQL and synced to the routing mesh.
-                </span>
-                <NexaButton
-                  size="sm"
-                  variant="primary"
-                  onClick={handleSave}
-                  disabled={isSaving || isLoading}
-                  leftIcon={isSaving ? <RefreshCw className="w-3.5 h-3.5 animate-spin" /> : <Save className="w-3.5 h-3.5" />}
-                  className="bg-[#1A56DB] text-white hover:bg-[#1545B0] rounded-xl font-bold shadow-xs px-4 py-2"
-                >
-                  {isSaving ? "Saving..." : isSaved ? "Saved Successfully!" : "Save Domain Settings"}
-                </NexaButton>
-              </div>
+                    {dnsCheckResult && (
+                      <div
+                        className={`p-3.5 rounded-2xl border text-xs space-y-1.5 ${
+                          dnsCheckResult.status === "PROPAGATED"
+                            ? "bg-emerald-500/10 border-emerald-500/30 text-emerald-800 dark:text-emerald-200"
+                            : dnsCheckResult.status === "INVALID_DOMAIN"
+                            ? "bg-rose-500/10 border-rose-500/30 text-rose-800 dark:text-rose-200"
+                            : "bg-amber-500/10 border-amber-500/30 text-amber-800 dark:text-amber-200"
+                        }`}
+                      >
+                        <div className="flex items-center justify-between gap-2 flex-wrap">
+                          <span className="font-bold flex items-center gap-1.5">
+                            {dnsCheckResult.status === "PROPAGATED" ? (
+                              <>
+                                <CheckCircle2 className="w-4 h-4 text-emerald-500 shrink-0" />
+                                DNS Propagated &amp; Active
+                              </>
+                            ) : dnsCheckResult.status === "INVALID_DOMAIN" ? (
+                              <>
+                                <AlertTriangle className="w-4 h-4 text-rose-500 shrink-0" />
+                                Invalid Domain Format
+                              </>
+                            ) : (
+                              <>
+                                <Clock className="w-4 h-4 text-amber-500 shrink-0" />
+                                {dnsCheckResult.status === "MISCONFIGURED" ? "DNS Record Mismatch" : "Waiting for DNS Propagation"}
+                              </>
+                            )}
+                          </span>
+                          {dnsCheckResult.vercelVerified && (
+                            <span className="text-[10px] font-bold bg-emerald-500/20 text-emerald-700 dark:text-emerald-300 px-2 py-0.5 rounded-full">
+                              Vercel Verified
+                            </span>
+                          )}
+                        </div>
+                        <p className="text-xs leading-relaxed opacity-90">{dnsCheckResult.message}</p>
+                        {dnsCheckResult.detected &&
+                          (dnsCheckResult.detected.cname?.length > 0 || dnsCheckResult.detected.a?.length > 0) && (
+                            <div className="pt-1 text-[11px] font-mono opacity-80 space-y-0.5">
+                              {dnsCheckResult.detected.cname?.length > 0 && (
+                                <div>Detected CNAME: {dnsCheckResult.detected.cname.join(", ")}</div>
+                              )}
+                              {dnsCheckResult.detected.a?.length > 0 && (
+                                <div>Detected A: {dnsCheckResult.detected.a.join(", ")}</div>
+                              )}
+                            </div>
+                          )}
+                      </div>
+                    )}
+
+                    <div className="p-4 bg-blue-50/70 dark:bg-blue-950/20 border border-blue-200/70 dark:border-blue-900/40 rounded-2xl">
+                      <button
+                        type="button"
+                        onClick={() => setShowDnsConfig(!showDnsConfig)}
+                        className="w-full flex items-center justify-between cursor-pointer text-left"
+                      >
+                        <span className="text-xs font-bold text-[#1A56DB]">DNS Configuration Instructions</span>
+                        {showDnsConfig ? (
+                          <ChevronUp className="w-4 h-4 text-[#1A56DB]" />
+                        ) : (
+                          <ChevronDown className="w-4 h-4 text-[#1A56DB]" />
+                        )}
+                      </button>
+                      {showDnsConfig && (
+                        <div className="mt-3 space-y-2.5">
+                          <p className="text-[11px] text-[var(--nexa-text-secondary)]">
+                            Add the following DNS record in your domain registrar&apos;s DNS settings (e.g. Cloudflare, Namecheap, GoDaddy):
+                          </p>
+                          <div className="bg-[var(--nexa-bg-surface)] p-3 rounded-xl border border-[var(--nexa-border)] font-mono text-xs space-y-2">
+                            <div className="flex items-center justify-between">
+                              <span className="text-[var(--nexa-text-muted)] font-bold">Type:</span>
+                              <span className="font-bold text-[#1A56DB]">{expectedDns.type}</span>
+                            </div>
+                            <div className="flex items-center justify-between">
+                              <span className="text-[var(--nexa-text-muted)] font-bold">Name / Host:</span>
+                              <span className="font-bold text-[var(--nexa-text-primary)]">{expectedDns.host}</span>
+                            </div>
+                            <div className="flex items-center justify-between gap-2">
+                              <span className="text-[var(--nexa-text-muted)] font-bold">Value / Points to:</span>
+                              <div className="flex items-center gap-2">
+                                <span className="font-bold text-emerald-600 dark:text-emerald-400">{expectedDns.value}</span>
+                                <button
+                                  type="button"
+                                  onClick={() => {
+                                    navigator.clipboard.writeText(expectedDns.value);
+                                    setCopiedDnsField("dns_value");
+                                    setTimeout(() => setCopiedDnsField(null), 2000);
+                                  }}
+                                  className="px-2 py-0.5 rounded bg-[var(--nexa-bg-base)] border border-[var(--nexa-border)] text-[10px] font-sans font-bold cursor-pointer hover:bg-[#1A56DB] hover:text-white transition-colors"
+                                >
+                                  {copiedDnsField === "dns_value" ? "Copied" : "Copy"}
+                                </button>
+                              </div>
+                            </div>
+                            <div className="flex items-center justify-between">
+                              <span className="text-[var(--nexa-text-muted)] font-bold">TTL:</span>
+                              <span className="text-[var(--nexa-text-secondary)]">Automatic / 300</span>
+                            </div>
+                          </div>
+                        </div>
+                      )}
+                    </div>
+                  </div>
+                );
+              })() : (
+                <div className="space-y-3">
+                  <div className="p-4 bg-[var(--nexa-bg-base)] rounded-2xl border border-[var(--nexa-border)] text-xs text-[var(--nexa-text-secondary)] leading-relaxed">
+                    Your workspace is accessible on{" "}
+                    <span className="font-mono font-bold text-[var(--nexa-text-primary)]">
+                      {slug || activeTenant?.slug ? `${slug || activeTenant?.slug}.ofia.ng` : "your subdomain"}
+                    </span>
+                    . To link your own branded custom domain (e.g.{" "}
+                    <code className="font-mono text-[#1A56DB]">erp.yourbrand.com</code> or{" "}
+                    <code className="font-mono text-[#1A56DB]">yourbrand.com</code>), please contact your Platform Administrator.
+                  </div>
+
+                  <div className="p-4 bg-blue-50/60 dark:bg-blue-950/20 border border-blue-200/60 dark:border-blue-900/40 rounded-2xl">
+                    <button
+                      type="button"
+                      onClick={() => setShowDnsConfig(!showDnsConfig)}
+                      className="w-full flex items-center justify-between cursor-pointer text-left"
+                    >
+                      <span className="text-xs font-bold text-[#1A56DB]">Preview Required DNS Records for Custom Domains</span>
+                      {showDnsConfig ? (
+                        <ChevronUp className="w-4 h-4 text-[#1A56DB]" />
+                      ) : (
+                        <ChevronDown className="w-4 h-4 text-[#1A56DB]" />
+                      )}
+                    </button>
+                    {showDnsConfig && (
+                      <div className="mt-3 grid grid-cols-1 sm:grid-cols-2 gap-2.5 text-[11px] font-mono">
+                        <div className="p-3 rounded-xl bg-[var(--nexa-bg-surface)] border border-[var(--nexa-border)] space-y-1">
+                          <span className="font-sans font-bold text-[#1A56DB] block uppercase text-[10px]">Subdomain (Recommended)</span>
+                          <div>Type: <strong>CNAME</strong></div>
+                          <div>Name / Host: <strong>erp</strong> (or portal)</div>
+                          <div>Value: <strong>cname.vercel-dns.com</strong></div>
+                        </div>
+                        <div className="p-3 rounded-xl bg-[var(--nexa-bg-surface)] border border-[var(--nexa-border)] space-y-1">
+                          <span className="font-sans font-bold text-emerald-600 block uppercase text-[10px]">Apex / Root Domain</span>
+                          <div>Type: <strong>A</strong></div>
+                          <div>Name / Host: <strong>@</strong></div>
+                          <div>Value: <strong>76.76.21.21</strong></div>
+                        </div>
+                      </div>
+                    )}
+                  </div>
+                </div>
+              )}
             </NexaCard>
           </div>
         )}

@@ -3,6 +3,7 @@ import {
   DomainVerificationResult,
   cleanDomainInput,
   isCustomDomain,
+  isValidDomainFormat,
   getExpectedDnsRecord,
 } from "./domain-utils";
 
@@ -20,6 +21,21 @@ export async function registerDomainOnEdge(
     const domain = cleanDomainInput(rawDomain);
     if (!domain) {
       return { success: false, message: "Domain is required" };
+    }
+
+    if (domain.includes("@")) {
+      const suggested = domain.replace(/@/g, ".");
+      return {
+        success: false,
+        message: `Invalid domain format ('@' found). Did you mean '${suggested}'?`,
+      };
+    }
+
+    if (!isValidDomainFormat(domain)) {
+      return {
+        success: false,
+        message: "Invalid domain format. Enter a valid domain such as portal.yourbrand.com or yourbrand.com.",
+      };
     }
 
     if (!isCustomDomain(domain)) {
@@ -112,6 +128,9 @@ export async function removeDomainFromEdge(
     });
 
     const data = await response.json().catch(() => ({}));
+    if (response.status === 404) {
+      return { success: true, message: "Domain not present on Vercel edge (already removed)", data };
+    }
     return { success: response.ok, message: response.ok ? "Domain removed from edge" : "Failed to remove domain", data };
   } catch (err: any) {
     return { success: false, message: "Edge removal error: " + err.message };
@@ -158,8 +177,7 @@ export async function verifyDomainDnsAndEdge(
     };
   }
 
-  const domainRegex = /^[a-z0-9]([a-z0-9-]*[a-z0-9])?(\.[a-z0-9]([a-z0-9-]*[a-z0-9])?)+$/i;
-  if (!domainRegex.test(domain)) {
+  if (!isValidDomainFormat(domain)) {
     return {
       success: false,
       domain,

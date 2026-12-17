@@ -32,11 +32,17 @@ export async function GET(request: NextRequest) {
 
     let rows: any[] = [];
     if (rawSlug) {
+      const stripped = rawSlug.replace(/^www\./, "");
+      const wwwVariant = `www.${stripped}`;
       rows = await sql`
         SELECT id, name, slug, status, onboarding_status, onboarding_step, owner_email
         FROM platform_tenants
         WHERE LOWER(slug) = ${rawSlug}
            OR REPLACE(LOWER(slug), '-', '') = REPLACE(${rawSlug}, '-', '')
+           OR LOWER(domain) = ${rawSlug}
+           OR LOWER(domain) = ${stripped}
+           OR LOWER(domain) = ${wwwVariant}
+           OR REPLACE(REPLACE(LOWER(domain), 'https://', ''), 'http://', '') = ${stripped}
         LIMIT 1;
       `;
     } else if (rawEmail) {

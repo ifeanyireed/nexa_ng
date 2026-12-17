@@ -109,6 +109,7 @@ export interface WizardMilestone {
   id: string;
   title: string;
   businessLineId: string;
+  businessLineIds?: string[];
   objectiveId: string;
   quarter: 1 | 2 | 3 | 4;
   description: string;
@@ -182,6 +183,7 @@ export interface WizardDepartmentMission {
   departmentHeadId: string;
   departmentHeadName: string;
   businessLineId: string;
+  businessLineIds?: string[];
   objectiveId: string;
   missionStatement: string;
   successCriteria: string;

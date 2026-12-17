@@ -622,8 +622,8 @@ export function Stage06MarketingCampaigns({
                   onClick={() =>
                     patchCampaign(activeCampaign.id, {
                       milestones: [
-                        ...activeCampaign.milestones,
                         { id: `cms-${Date.now()}`, type: "milestone", title: "", dueDate: activeCampaign.launchDate || "" },
+                        ...activeCampaign.milestones,
                       ],
                     })
                   }
@@ -635,15 +635,24 @@ export function Stage06MarketingCampaigns({
 
             {activeCampaign.milestones.length > 0 && (
               <div className="space-y-2 pt-2">
-                {activeCampaign.milestones.map((m, mIdx) => (
+                {[...activeCampaign.milestones]
+                  .sort((a, b) => {
+                    const aUntitled = !a.title.trim();
+                    const bUntitled = !b.title.trim();
+                    if (aUntitled !== bUntitled) return aUntitled ? -1 : 1;
+                    return (a.dueDate || "9999-12-31").localeCompare(b.dueDate || "9999-12-31");
+                  })
+                  .map((m) => (
                   <div key={m.id} className="grid grid-cols-1 md:grid-cols-4 gap-2 items-center">
                     <input
                       disabled={!canEdit}
                       value={m.title}
                       onChange={(e) => {
-                        const copy = [...activeCampaign.milestones];
-                        copy[mIdx] = { ...copy[mIdx], title: e.target.value };
-                        patchCampaign(activeCampaign.id, { milestones: copy });
+                        patchCampaign(activeCampaign.id, {
+                          milestones: activeCampaign.milestones.map((item) =>
+                            item.id === m.id ? { ...item, title: e.target.value } : item
+                          ),
+                        });
                       }}
                       placeholder="What campaign milestone must be hit?"
                       className="md:col-span-2 px-2.5 py-1.5 rounded-lg border border-slate-200 text-xs"
@@ -653,9 +662,11 @@ export function Stage06MarketingCampaigns({
                       disabled={!canEdit}
                       value={m.dueDate}
                       onChange={(e) => {
-                        const copy = [...activeCampaign.milestones];
-                        copy[mIdx] = { ...copy[mIdx], dueDate: e.target.value };
-                        patchCampaign(activeCampaign.id, { milestones: copy });
+                        patchCampaign(activeCampaign.id, {
+                          milestones: activeCampaign.milestones.map((item) =>
+                            item.id === m.id ? { ...item, dueDate: e.target.value } : item
+                          ),
+                        });
                       }}
                       className="px-2.5 py-1.5 rounded-lg border border-slate-200 text-xs"
                     />

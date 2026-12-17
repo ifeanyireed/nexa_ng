@@ -38,6 +38,17 @@ export function Stage02to05Roadmap({
 }: Props) {
   const [calView, setCalView] = useState<"calendar" | "timeline" | "list">("calendar");
 
+  const sortMilestonesByDate = (list: WizardMilestone[]) =>
+    [...list].sort((a, b) => {
+      const aUntitled = !a.title.trim();
+      const bUntitled = !b.title.trim();
+      if (aUntitled !== bUntitled) return aUntitled ? -1 : 1;
+      const aKey = a.dueDate || a.startDate || "9999-12-31";
+      const bKey = b.dueDate || b.startDate || "9999-12-31";
+      if (aKey !== bKey) return aKey.localeCompare(bKey);
+      return (a.startDate || "").localeCompare(b.startDate || "");
+    });
+
   if (stage === 2) {
     const updateMission = (patch: Partial<WizardDraftPayload["mission"]>) => {
       onChange({ ...payload, mission: { ...payload.mission, ...patch } });
@@ -443,7 +454,7 @@ export function Stage02to05Roadmap({
         status: "planned",
         category: "quarterly_milestone",
       };
-      onChange({ ...payload, milestones: [...payload.milestones, next] });
+      onChange({ ...payload, milestones: [next, ...payload.milestones] });
     };
 
     const quarters: Array<{ q: 1 | 2 | 3 | 4; label: string }> = [
@@ -563,7 +574,7 @@ export function Stage02to05Roadmap({
 
         <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
           {quarters.map(({ q, label }) => {
-            const qMilestones = payload.milestones.filter((m) => m.quarter === q);
+            const qMilestones = sortMilestonesByDate(payload.milestones.filter((m) => m.quarter === q));
             return (
               <NexaCard key={q} className="p-5 space-y-3">
                 <div className="flex items-center justify-between">
@@ -610,10 +621,22 @@ export function Stage02to05Roadmap({
                             <select
                               disabled={!canEdit}
                               value={ms.businessLineId}
-                              onChange={(e) => patchMs({ businessLineId: e.target.value })}
+                              onChange={(e) => {
+                                const val = e.target.value;
+                                patchMs({
+                                  businessLineId: val,
+                                  businessLineIds:
+                                    val === "ALL"
+                                      ? payload.businessLines.map((b) => b.id)
+                                      : val
+                                      ? [val]
+                                      : [],
+                                });
+                              }}
                               className="px-2.5 py-1.5 rounded-lg border border-slate-200 text-xs bg-white"
                             >
                               <option value="">Parent Business Line...</option>
+                              <option value="ALL">All Business Lines</option>
                               {payload.businessLines.map((b) => (
                                 <option key={b.id} value={b.id}>{b.name || b.code}</option>
                               ))}
@@ -720,10 +743,17 @@ export function Stage02to05Roadmap({
               <div key={q} className="border border-slate-200 rounded-xl p-3 bg-slate-50/40">
                 <div className="text-xs font-bold text-indigo-700 mb-2">Quarter {q}</div>
                 <div className="space-y-2">
-                  {payload.milestones.filter((m) => m.quarter === q).map((m) => (
+                  {sortMilestonesByDate(payload.milestones.filter((m) => m.quarter === q)).map((m) => (
                     <div key={m.id} className="p-2 rounded-lg bg-white border border-slate-200 text-xs">
                       <div className="font-bold text-slate-800">{m.title || "Untitled Milestone"}</div>
-                      <div className="text-[11px] text-slate-500 mt-0.5">{m.dueDate}</div>
+                      <div className="text-[11px] text-slate-500 mt-0.5">
+                        {m.dueDate}
+                        {m.businessLineId === "ALL"
+                          ? " · All Business Lines"
+                          : payload.businessLines.find((b) => b.id === m.businessLineId)?.name
+                          ? ` · ${payload.businessLines.find((b) => b.id === m.businessLineId)?.name}`
+                          : ""}
+                      </div>
                       {m.isConfirmedDeadline && <NexaBadge variant="warning">Confirmed Deadline</NexaBadge>}
                     </div>
                   ))}
@@ -733,7 +763,7 @@ export function Stage02to05Roadmap({
           </div>
         ) : calView === "timeline" ? (
           <div className="space-y-2">
-            {payload.milestones.map((m) => (
+            {sortMilestonesByDate(payload.milestones).map((m) => (
               <div key={m.id} className="flex items-center gap-3 p-2.5 border border-slate-200 rounded-xl text-xs">
                 <div className="w-48 font-semibold text-slate-800 truncate">{m.title || "Untitled"}</div>
                 <div className="flex-1 bg-slate-100 rounded-full h-3 overflow-hidden relative">
@@ -748,11 +778,18 @@ export function Stage02to05Roadmap({
           </div>
         ) : (
           <div className="divide-y divide-slate-100 border border-slate-200 rounded-xl">
-            {payload.milestones.map((m) => (
+            {sortMilestonesByDate(payload.milestones).map((m) => (
               <div key={m.id} className="px-4 py-3 flex items-center justify-between text-xs">
                 <div>
                   <span className="font-bold text-slate-800">{m.title || "Untitled"}</span>
-                  <span className="ml-2 text-slate-500">Q{m.quarter} · {m.departmentCode || "Company-wide"}</span>
+                  <span className="ml-2 text-slate-500">
+                    Q{m.quarter} · {m.departmentCode || "Company-wide"}
+                    {m.businessLineId === "ALL"
+                      ? " · All Business Lines"
+                      : payload.businessLines.find((b) => b.id === m.businessLineId)?.name
+                      ? ` · ${payload.businessLines.find((b) => b.id === m.businessLineId)?.name}`
+                      : ""}
+                  </span>
                 </div>
                 <div className="flex items-center gap-2">
                   {m.isConfirmedDeadline && <CheckCircle2 className="w-3.5 h-3.5 text-amber-600" />}

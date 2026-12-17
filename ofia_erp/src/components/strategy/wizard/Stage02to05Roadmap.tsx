@@ -1,7 +1,7 @@
 "use client";
 
 import React, { useState } from "react";
-import { Calendar, CheckCircle2, Plus, Trash2, AlertTriangle, Lock } from "lucide-react";
+import { Calendar, CalendarClock, CheckCircle2, Copy, Plus, Trash2, AlertTriangle, Lock } from "lucide-react";
 import { NexaCard } from "@/components/nexa/NexaCard";
 import { NexaButton } from "@/components/nexa/NexaButton";
 import { NexaBadge } from "@/components/nexa/NexaBadge";
@@ -37,6 +37,202 @@ export function Stage02to05Roadmap({
   canEdit,
 }: Props) {
   const [calView, setCalView] = useState<"calendar" | "timeline" | "list">("calendar");
+  const [rescheduleId, setRescheduleId] = useState<string | null>(null);
+  const [rescheduleForm, setRescheduleForm] = useState<{
+    quarter: 1 | 2 | 3 | 4;
+    startDate: string;
+    dueDate: string;
+  }>({ quarter: 1, startDate: "", dueDate: "" });
+
+  const shiftIsoDate = (isoDate: string, days = 0, months = 0): string => {
+    const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec((isoDate || "").slice(0, 10));
+    if (!match) return "";
+    const y = Number(match[1]);
+    const m = Number(match[2]) - 1;
+    const d = Number(match[3]);
+    const dt = new Date(Date.UTC(y, m, 1));
+    if (months !== 0) {
+      dt.setUTCMonth(dt.getUTCMonth() + months);
+    }
+    const maxDay = new Date(Date.UTC(dt.getUTCFullYear(), dt.getUTCMonth() + 1, 0)).getUTCDate();
+    dt.setUTCDate(Math.min(d, maxDay));
+    if (days !== 0) {
+      dt.setUTCDate(dt.getUTCDate() + days);
+    }
+    return dt.toISOString().slice(0, 10);
+  };
+
+  const quarterFromDate = (isoDate: string, fallback: 1 | 2 | 3 | 4): 1 | 2 | 3 | 4 => {
+    const match = /^\d{4}-(\d{2})-\d{2}$/.exec((isoDate || "").slice(0, 10));
+    if (!match) return fallback;
+    const m = Number(match[1]);
+    if (m <= 3) return 1;
+    if (m <= 6) return 2;
+    if (m <= 9) return 3;
+    return 4;
+  };
+
+  const duplicateMilestone = (ms: WizardMilestone) => {
+    const clone: WizardMilestone = {
+      ...ms,
+      id: `ms-${Date.now()}-${Math.random().toString(36).slice(2, 5)}`,
+      title: ms.title.trim() ? `${ms.title.trim()} (Copy)` : "",
+      supportingDepartments: [...(ms.supportingDepartments || [])],
+      businessLineIds: ms.businessLineIds ? [...ms.businessLineIds] : undefined,
+      isConfirmedDeadline: false,
+      status: "planned",
+    };
+    onChange({ ...payload, milestones: [clone, ...payload.milestones] });
+  };
+
+  const openReschedule = (ms: WizardMilestone) => {
+    if (rescheduleId === ms.id) {
+      setRescheduleId(null);
+      return;
+    }
+    setRescheduleId(ms.id);
+    setRescheduleForm({
+      quarter: ms.quarter,
+      startDate: ms.startDate || "",
+      dueDate: ms.dueDate || "",
+    });
+  };
+
+  const shiftReschedule = (days: number, months = 0) => {
+    setRescheduleForm((prev) => {
+      const nextStart = prev.startDate ? shiftIsoDate(prev.startDate, days, months) : "";
+      const nextDue = prev.dueDate ? shiftIsoDate(prev.dueDate, days, months) : "";
+      return {
+        quarter: quarterFromDate(nextDue || nextStart, prev.quarter),
+        startDate: nextStart,
+        dueDate: nextDue,
+      };
+    });
+  };
+
+  const selectRescheduleQuarter = (targetQ: 1 | 2 | 3 | 4) => {
+    setRescheduleForm((prev) => {
+      const monthDelta = (targetQ - prev.quarter) * 3;
+      const yr = Number(payload.planningPeriod.fiscalYear || new Date().getFullYear());
+      const qStartMonth = String((targetQ - 1) * 3 + 1).padStart(2, "0");
+      const qEndMonth = String(targetQ * 3).padStart(2, "0");
+      const nextStart = prev.startDate
+        ? shiftIsoDate(prev.startDate, 0, monthDelta)
+        : `${yr}-${qStartMonth}-01`;
+      const nextDue = prev.dueDate
+        ? shiftIsoDate(prev.dueDate, 0, monthDelta)
+        : `${yr}-${qEndMonth}-28`;
+      return {
+        quarter: targetQ,
+        startDate: nextStart,
+        dueDate: nextDue,
+      };
+    });
+  };
+
+  const applyReschedule = (msId: string) => {
+    onChange({
+      ...payload,
+      milestones: payload.milestones.map((item) =>
+        item.id === msId
+          ? {
+              ...item,
+              quarter: rescheduleForm.quarter,
+              startDate: rescheduleForm.startDate,
+              dueDate: rescheduleForm.dueDate,
+            }
+          : item
+      ),
+    });
+    setRescheduleId(null);
+  };
+
+  const renderReschedulePanel = (msId: string, titleLabel?: string) => (
+    <div className="p-3 rounded-xl border border-indigo-200 bg-indigo-50/70 space-y-2.5 text-xs">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <span className="font-bold text-indigo-900">
+          Reschedule{titleLabel ? `: ${titleLabel}` : " Milestone"}
+        </span>
+        <div className="flex items-center gap-1">
+          {([1, 2, 3, 4] as const).map((qOpt) => (
+            <button
+              key={qOpt}
+              type="button"
+              onClick={() => selectRescheduleQuarter(qOpt)}
+              className={`px-2 py-0.5 rounded-md font-bold text-[11px] ${
+                rescheduleForm.quarter === qOpt
+                  ? "bg-indigo-600 text-white"
+                  : "bg-white text-slate-700 border border-slate-200 hover:bg-slate-50"
+              }`}
+            >
+              Q{qOpt}
+            </button>
+          ))}
+        </div>
+      </div>
+      <div className="flex flex-wrap items-center gap-1.5">
+        <span className="text-[11px] font-semibold text-slate-600 mr-1">Quick shift:</span>
+        {[
+          { label: "+1w", days: 7, months: 0 },
+          { label: "+2w", days: 14, months: 0 },
+          { label: "+1m", days: 0, months: 1 },
+          { label: "+1q", days: 0, months: 3 },
+        ].map((btn) => (
+          <button
+            key={btn.label}
+            type="button"
+            onClick={() => shiftReschedule(btn.days, btn.months)}
+            className="px-2 py-0.5 rounded-md bg-white border border-slate-200 text-[11px] font-semibold text-slate-700 hover:bg-indigo-100"
+          >
+            {btn.label}
+          </button>
+        ))}
+      </div>
+      <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+        <label className="space-y-1">
+          <span className="block text-[11px] font-semibold text-slate-600">Start Date</span>
+          <input
+            type="date"
+            value={rescheduleForm.startDate}
+            onChange={(e) => setRescheduleForm((prev) => ({ ...prev, startDate: e.target.value }))}
+            className="w-full px-2.5 py-1.5 rounded-lg border border-slate-200 text-xs bg-white"
+          />
+        </label>
+        <label className="space-y-1">
+          <span className="block text-[11px] font-semibold text-slate-600">Due Date</span>
+          <input
+            type="date"
+            value={rescheduleForm.dueDate}
+            onChange={(e) => {
+              const val = e.target.value;
+              setRescheduleForm((prev) => ({
+                ...prev,
+                dueDate: val,
+                quarter: quarterFromDate(val, prev.quarter),
+              }));
+            }}
+            className="w-full px-2.5 py-1.5 rounded-lg border border-slate-200 text-xs bg-white"
+          />
+        </label>
+      </div>
+      <div className="flex justify-end gap-2">
+        <button
+          type="button"
+          onClick={() => setRescheduleId(null)}
+          className="px-2.5 py-1 rounded-lg border border-slate-200 bg-white text-slate-600 font-semibold hover:bg-slate-50"
+        >
+          Cancel
+        </button>
+        <button
+          type="button"
+          onClick={() => applyReschedule(msId)}
+          className="px-3 py-1 rounded-lg bg-indigo-600 text-white font-semibold hover:bg-indigo-700"
+        >
+          Apply
+        </button>
+      </div>
+    </div>
+  );
 
   const sortMilestonesByDate = (list: WizardMilestone[]) =>
     [...list].sort((a, b) => {
@@ -609,14 +805,35 @@ export function Stage02to05Roadmap({
                               className="flex-1 px-2.5 py-1.5 rounded-lg border border-slate-200 text-xs bg-white"
                             />
                             {canEdit && (
-                              <button
-                                onClick={() => onChange({ ...payload, milestones: payload.milestones.filter((m) => m.id !== ms.id) })}
-                                className="text-rose-500 hover:text-rose-700"
-                              >
-                                <Trash2 className="w-3.5 h-3.5" />
-                              </button>
+                              <div className="flex items-center gap-1.5 shrink-0">
+                                <button
+                                  type="button"
+                                  title="Duplicate milestone"
+                                  onClick={() => duplicateMilestone(ms)}
+                                  className="text-slate-500 hover:text-indigo-600"
+                                >
+                                  <Copy className="w-3.5 h-3.5" />
+                                </button>
+                                <button
+                                  type="button"
+                                  title="Reschedule milestone"
+                                  onClick={() => openReschedule(ms)}
+                                  className={rescheduleId === ms.id ? "text-indigo-600" : "text-slate-500 hover:text-indigo-600"}
+                                >
+                                  <CalendarClock className="w-3.5 h-3.5" />
+                                </button>
+                                <button
+                                  type="button"
+                                  title="Delete milestone"
+                                  onClick={() => onChange({ ...payload, milestones: payload.milestones.filter((m) => m.id !== ms.id) })}
+                                  className="text-rose-500 hover:text-rose-700"
+                                >
+                                  <Trash2 className="w-3.5 h-3.5" />
+                                </button>
+                              </div>
                             )}
                           </div>
+                          {canEdit && rescheduleId === ms.id && renderReschedulePanel(ms.id)}
                           <div className="grid grid-cols-2 gap-2">
                             <select
                               disabled={!canEdit}
@@ -733,6 +950,13 @@ export function Stage02to05Roadmap({
           </div>
         )}
 
+        {canEdit && rescheduleId && calView !== "list" && (() => {
+          const activeMs = payload.milestones.find((m) => m.id === rescheduleId);
+          return activeMs ? (
+            <div className="mb-4">{renderReschedulePanel(activeMs.id, activeMs.title || "Untitled Milestone")}</div>
+          ) : null;
+        })()}
+
         {payload.milestones.length === 0 ? (
           <div className="p-8 border border-dashed border-slate-200 rounded-xl text-center text-xs text-slate-500">
             No milestones yet. Add milestones in Stage 04 to populate the Annual Mission Calendar.
@@ -745,7 +969,29 @@ export function Stage02to05Roadmap({
                 <div className="space-y-2">
                   {sortMilestonesByDate(payload.milestones.filter((m) => m.quarter === q)).map((m) => (
                     <div key={m.id} className="p-2 rounded-lg bg-white border border-slate-200 text-xs">
-                      <div className="font-bold text-slate-800">{m.title || "Untitled Milestone"}</div>
+                      <div className="flex items-start justify-between gap-1.5">
+                        <div className="font-bold text-slate-800">{m.title || "Untitled Milestone"}</div>
+                        {canEdit && (
+                          <div className="flex items-center gap-1 shrink-0">
+                            <button
+                              type="button"
+                              title="Duplicate milestone"
+                              onClick={() => duplicateMilestone(m)}
+                              className="text-slate-400 hover:text-indigo-600"
+                            >
+                              <Copy className="w-3 h-3" />
+                            </button>
+                            <button
+                              type="button"
+                              title="Reschedule milestone"
+                              onClick={() => openReschedule(m)}
+                              className={rescheduleId === m.id ? "text-indigo-600" : "text-slate-400 hover:text-indigo-600"}
+                            >
+                              <CalendarClock className="w-3 h-3" />
+                            </button>
+                          </div>
+                        )}
+                      </div>
                       <div className="text-[11px] text-slate-500 mt-0.5">
                         {m.dueDate}
                         {m.businessLineId === "ALL"
@@ -772,29 +1018,72 @@ export function Stage02to05Roadmap({
                     style={{ width: "25%", marginLeft: `${(m.quarter - 1) * 25}%` }}
                   />
                 </div>
-                <div className="w-28 text-right text-slate-500">{m.dueDate}</div>
+                <div className="w-24 text-right text-slate-500">{m.dueDate}</div>
+                {canEdit && (
+                  <div className="flex items-center gap-1.5 shrink-0">
+                    <button
+                      type="button"
+                      title="Duplicate milestone"
+                      onClick={() => duplicateMilestone(m)}
+                      className="text-slate-400 hover:text-indigo-600"
+                    >
+                      <Copy className="w-3.5 h-3.5" />
+                    </button>
+                    <button
+                      type="button"
+                      title="Reschedule milestone"
+                      onClick={() => openReschedule(m)}
+                      className={rescheduleId === m.id ? "text-indigo-600" : "text-slate-400 hover:text-indigo-600"}
+                    >
+                      <CalendarClock className="w-3.5 h-3.5" />
+                    </button>
+                  </div>
+                )}
               </div>
             ))}
           </div>
         ) : (
           <div className="divide-y divide-slate-100 border border-slate-200 rounded-xl">
             {sortMilestonesByDate(payload.milestones).map((m) => (
-              <div key={m.id} className="px-4 py-3 flex items-center justify-between text-xs">
-                <div>
-                  <span className="font-bold text-slate-800">{m.title || "Untitled"}</span>
-                  <span className="ml-2 text-slate-500">
-                    Q{m.quarter} · {m.departmentCode || "Company-wide"}
-                    {m.businessLineId === "ALL"
-                      ? " · All Business Lines"
-                      : payload.businessLines.find((b) => b.id === m.businessLineId)?.name
-                      ? ` · ${payload.businessLines.find((b) => b.id === m.businessLineId)?.name}`
-                      : ""}
-                  </span>
+              <div key={m.id} className="px-4 py-3 space-y-2 text-xs">
+                <div className="flex items-center justify-between gap-2">
+                  <div>
+                    <span className="font-bold text-slate-800">{m.title || "Untitled"}</span>
+                    <span className="ml-2 text-slate-500">
+                      Q{m.quarter} · {m.departmentCode || "Company-wide"}
+                      {m.businessLineId === "ALL"
+                        ? " · All Business Lines"
+                        : payload.businessLines.find((b) => b.id === m.businessLineId)?.name
+                        ? ` · ${payload.businessLines.find((b) => b.id === m.businessLineId)?.name}`
+                        : ""}
+                    </span>
+                  </div>
+                  <div className="flex items-center gap-2 shrink-0">
+                    {m.isConfirmedDeadline && <CheckCircle2 className="w-3.5 h-3.5 text-amber-600" />}
+                    <span className="text-slate-600">{m.startDate} → {m.dueDate}</span>
+                    {canEdit && (
+                      <>
+                        <button
+                          type="button"
+                          title="Duplicate milestone"
+                          onClick={() => duplicateMilestone(m)}
+                          className="text-slate-400 hover:text-indigo-600"
+                        >
+                          <Copy className="w-3.5 h-3.5" />
+                        </button>
+                        <button
+                          type="button"
+                          title="Reschedule milestone"
+                          onClick={() => openReschedule(m)}
+                          className={rescheduleId === m.id ? "text-indigo-600" : "text-slate-400 hover:text-indigo-600"}
+                        >
+                          <CalendarClock className="w-3.5 h-3.5" />
+                        </button>
+                      </>
+                    )}
+                  </div>
                 </div>
-                <div className="flex items-center gap-2">
-                  {m.isConfirmedDeadline && <CheckCircle2 className="w-3.5 h-3.5 text-amber-600" />}
-                  <span className="text-slate-600">{m.startDate} → {m.dueDate}</span>
-                </div>
+                {canEdit && rescheduleId === m.id && renderReschedulePanel(m.id)}
               </div>
             ))}
           </div>

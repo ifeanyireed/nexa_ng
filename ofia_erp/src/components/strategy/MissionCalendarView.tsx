@@ -1,6 +1,7 @@
 "use client";
 
 import React, { useEffect, useState } from "react";
+import { CalendarClock, Copy } from "lucide-react";
 import {
   fetchStrategyDirectory,
   strategyFetch,
@@ -23,6 +24,31 @@ export function MissionCalendarView({ portalScope }: { portalScope: PortalScope 
   const [calDate, setCalDate] = useState(() => new Date());
   const [msg, setMsg] = useState("");
   const [saving, setSaving] = useState(false);
+  const [rescheduleTarget, setRescheduleTarget] = useState<{
+    id: string;
+    title: string;
+    startDate: string;
+    dueDate: string;
+    reason: string;
+  } | null>(null);
+
+  const shiftIsoDate = (isoDate: string, days = 0, months = 0): string => {
+    const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec((isoDate || "").slice(0, 10));
+    if (!match) return "";
+    const y = Number(match[1]);
+    const m = Number(match[2]) - 1;
+    const d = Number(match[3]);
+    const dt = new Date(Date.UTC(y, m, 1));
+    if (months !== 0) {
+      dt.setUTCMonth(dt.getUTCMonth() + months);
+    }
+    const maxDay = new Date(Date.UTC(dt.getUTCFullYear(), dt.getUTCMonth() + 1, 0)).getUTCDate();
+    dt.setUTCDate(Math.min(d, maxDay));
+    if (days !== 0) {
+      dt.setUTCDate(dt.getUTCDate() + days);
+    }
+    return dt.toISOString().slice(0, 10);
+  };
 
   // Create form
   const [title, setTitle] = useState("");
@@ -100,6 +126,70 @@ export function MissionCalendarView({ portalScope }: { portalScope: PortalScope 
     const j = await res.json();
     if (!res.ok) setMsg(j.error || "Failed to delete milestone");
     await load();
+  };
+
+  const duplicateMilestone = async (m: any) => {
+    setSaving(true);
+    setMsg("");
+    try {
+      const res = await strategyFetch("/api/erp/strategy/calendar", {
+        method: "POST",
+        body: JSON.stringify({
+          title: `${m.title} (Copy)`,
+          departmentCode: m.department_code || "",
+          category: m.category || "quarterly_milestone",
+          startDate: String(m.start_date || m.due_date).slice(0, 10),
+          dueDate: String(m.due_date).slice(0, 10),
+          businessLineId: m.business_line_id || "",
+          missionId: m.mission_id || "",
+          ownerId: m.owner_id || "",
+          description: m.description || "",
+          status: "planned",
+        }),
+      });
+      const j = await res.json();
+      if (!res.ok) throw new Error(j.error || "Failed to duplicate milestone");
+      await load();
+    } catch (err: any) {
+      setMsg(err.message);
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const openReschedule = (m: any) => {
+    setRescheduleTarget({
+      id: m.id,
+      title: m.title,
+      startDate: String(m.start_date || m.due_date).slice(0, 10),
+      dueDate: String(m.due_date).slice(0, 10),
+      reason: "",
+    });
+  };
+
+  const applyReschedule = async () => {
+    if (!rescheduleTarget) return;
+    setSaving(true);
+    setMsg("");
+    try {
+      const res = await strategyFetch("/api/erp/strategy/calendar", {
+        method: "PATCH",
+        body: JSON.stringify({
+          id: rescheduleTarget.id,
+          startDate: rescheduleTarget.startDate,
+          dueDate: rescheduleTarget.dueDate,
+          reason: rescheduleTarget.reason.trim(),
+        }),
+      });
+      const j = await res.json();
+      if (!res.ok) throw new Error(j.error || "Failed to reschedule milestone");
+      setRescheduleTarget(null);
+      await load();
+    } catch (err: any) {
+      setMsg(err.message);
+    } finally {
+      setSaving(false);
+    }
   };
 
   const year = calDate.getFullYear();
@@ -214,6 +304,86 @@ export function MissionCalendarView({ portalScope }: { portalScope: PortalScope 
       )}
 
       <NexaCard className="p-5">
+        {canCreate && rescheduleTarget && (
+          <div className="mb-4 p-4 rounded-xl border border-indigo-200 bg-indigo-50/70 space-y-3 text-xs">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <span className="font-bold text-indigo-900">
+                Reschedule: {rescheduleTarget.title}
+              </span>
+              <div className="flex flex-wrap items-center gap-1.5">
+                <span className="text-[11px] font-semibold text-slate-600 mr-1">Quick shift:</span>
+                {[
+                  { label: "+1w", days: 7, months: 0 },
+                  { label: "+2w", days: 14, months: 0 },
+                  { label: "+1m", days: 0, months: 1 },
+                  { label: "+1q", days: 0, months: 3 },
+                ].map((btn) => (
+                  <button
+                    key={btn.label}
+                    type="button"
+                    onClick={() =>
+                      setRescheduleTarget((prev) =>
+                        prev
+                          ? {
+                              ...prev,
+                              startDate: shiftIsoDate(prev.startDate, btn.days, btn.months) || prev.startDate,
+                              dueDate: shiftIsoDate(prev.dueDate, btn.days, btn.months) || prev.dueDate,
+                            }
+                          : null
+                      )
+                    }
+                    className="px-2 py-0.5 rounded-md bg-white border border-slate-200 text-[11px] font-semibold text-slate-700 hover:bg-indigo-100"
+                  >
+                    {btn.label}
+                  </button>
+                ))}
+              </div>
+            </div>
+            <div className="grid grid-cols-1 md:grid-cols-4 gap-2">
+              <label className="space-y-1">
+                <span className="block text-[11px] font-semibold text-slate-600">Start Date</span>
+                <input
+                  type="date"
+                  value={rescheduleTarget.startDate}
+                  onChange={(e) =>
+                    setRescheduleTarget((prev) => (prev ? { ...prev, startDate: e.target.value } : null))
+                  }
+                  className="w-full px-2.5 py-1.5 rounded-lg border border-slate-200 text-xs bg-white"
+                />
+              </label>
+              <label className="space-y-1">
+                <span className="block text-[11px] font-semibold text-slate-600">Due Date</span>
+                <input
+                  type="date"
+                  value={rescheduleTarget.dueDate}
+                  onChange={(e) =>
+                    setRescheduleTarget((prev) => (prev ? { ...prev, dueDate: e.target.value } : null))
+                  }
+                  className="w-full px-2.5 py-1.5 rounded-lg border border-slate-200 text-xs bg-white"
+                />
+              </label>
+              <label className="space-y-1 md:col-span-2">
+                <span className="block text-[11px] font-semibold text-slate-600">Reason (optional)</span>
+                <input
+                  value={rescheduleTarget.reason}
+                  onChange={(e) =>
+                    setRescheduleTarget((prev) => (prev ? { ...prev, reason: e.target.value } : null))
+                  }
+                  placeholder="Why is this milestone being rescheduled?"
+                  className="w-full px-2.5 py-1.5 rounded-lg border border-slate-200 text-xs bg-white"
+                />
+              </label>
+            </div>
+            <div className="flex justify-end gap-2">
+              <NexaButton variant="outline" size="sm" onClick={() => setRescheduleTarget(null)}>
+                Cancel
+              </NexaButton>
+              <NexaButton size="sm" disabled={saving} onClick={applyReschedule}>
+                Save Reschedule
+              </NexaButton>
+            </div>
+          </div>
+        )}
         {loading ? (
           <p className="text-xs text-slate-500">Loading Mission Calendar...</p>
         ) : viewMode === "calendar" ? (
@@ -242,7 +412,14 @@ export function MissionCalendarView({ portalScope }: { portalScope: PortalScope 
                     <div className="font-bold text-slate-700 mb-1">{day}</div>
                     <div className="space-y-1">
                       {dayItems.map((m: any) => (
-                        <div key={m.id} className="px-1.5 py-0.5 rounded bg-indigo-50 text-indigo-800 font-semibold truncate" title={m.title}>
+                        <div
+                          key={m.id}
+                          onClick={() => canCreate && openReschedule(m)}
+                          className={`px-1.5 py-0.5 rounded bg-indigo-50 text-indigo-800 font-semibold truncate ${
+                            canCreate ? "cursor-pointer hover:bg-indigo-100" : ""
+                          }`}
+                          title={canCreate ? `${m.title} (click to reschedule)` : m.title}
+                        >
                           {m.title}
                         </div>
                       ))}
@@ -269,8 +446,30 @@ export function MissionCalendarView({ portalScope }: { portalScope: PortalScope 
                   const eM = Math.max(sM, new Date(m.due_date).getMonth());
                   return (
                     <div key={m.id} className="grid grid-cols-13 gap-1 items-center text-xs py-1.5 border-b border-slate-100">
-                      <div className="col-span-3 pr-2 truncate font-semibold text-slate-800" title={m.title}>
-                        {m.title}
+                      <div className="col-span-3 pr-2 flex items-center justify-between gap-1.5 min-w-0">
+                        <span className="truncate font-semibold text-slate-800" title={m.title}>
+                          {m.title}
+                        </span>
+                        {canCreate && (
+                          <div className="flex items-center gap-1 shrink-0">
+                            <button
+                              type="button"
+                              title="Duplicate milestone"
+                              onClick={() => duplicateMilestone(m)}
+                              className="text-slate-400 hover:text-indigo-600"
+                            >
+                              <Copy className="w-3 h-3" />
+                            </button>
+                            <button
+                              type="button"
+                              title="Reschedule milestone"
+                              onClick={() => openReschedule(m)}
+                              className={rescheduleTarget?.id === m.id ? "text-indigo-600" : "text-slate-400 hover:text-indigo-600"}
+                            >
+                              <CalendarClock className="w-3 h-3" />
+                            </button>
+                          </div>
+                        )}
                       </div>
                       {MONTHS.map((_, idx) => {
                         const active = idx >= sM && idx <= eM;
@@ -318,9 +517,30 @@ export function MissionCalendarView({ portalScope }: { portalScope: PortalScope 
                     <NexaBadge variant={m.status === "completed" ? "success" : "warning"}>{m.status}</NexaBadge>
                   )}
                   {canCreate && (
-                    <button onClick={() => deleteMilestone(m.id)} className="text-rose-600 hover:underline font-semibold">
-                      Delete
-                    </button>
+                    <>
+                      <button
+                        type="button"
+                        title="Duplicate milestone"
+                        disabled={saving}
+                        onClick={() => duplicateMilestone(m)}
+                        className="text-slate-500 hover:text-indigo-600 inline-flex items-center gap-1 font-semibold"
+                      >
+                        <Copy className="w-3.5 h-3.5" /> Duplicate
+                      </button>
+                      <button
+                        type="button"
+                        title="Reschedule milestone"
+                        onClick={() => openReschedule(m)}
+                        className={`inline-flex items-center gap-1 font-semibold ${
+                          rescheduleTarget?.id === m.id ? "text-indigo-600" : "text-slate-500 hover:text-indigo-600"
+                        }`}
+                      >
+                        <CalendarClock className="w-3.5 h-3.5" /> Reschedule
+                      </button>
+                      <button onClick={() => deleteMilestone(m.id)} className="text-rose-600 hover:underline font-semibold">
+                        Delete
+                      </button>
+                    </>
                   )}
                 </div>
               </div>

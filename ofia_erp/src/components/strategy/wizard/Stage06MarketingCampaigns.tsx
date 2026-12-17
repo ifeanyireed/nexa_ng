@@ -1,7 +1,7 @@
 "use client";
 
 import React, { useMemo, useState } from "react";
-import { Calendar, ListFilter, Megaphone, Plus, Trash2, X } from "lucide-react";
+import { Calendar, CalendarClock, Copy, ListFilter, Megaphone, Plus, Trash2, X } from "lucide-react";
 import { NexaCard } from "@/components/nexa/NexaCard";
 import { NexaButton } from "@/components/nexa/NexaButton";
 import { NexaBadge } from "@/components/nexa/NexaBadge";
@@ -39,6 +39,25 @@ export function Stage06MarketingCampaigns({
   const [filterCat, setFilterCat] = useState("");
   const [filterOwner, setFilterOwner] = useState("");
   const [editingId, setEditingId] = useState<string | null>(null);
+  const [rescheduleCampaignMsId, setRescheduleCampaignMsId] = useState<string | null>(null);
+
+  const shiftIsoDate = (isoDate: string, days = 0, months = 0): string => {
+    const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec((isoDate || "").slice(0, 10));
+    if (!match) return "";
+    const y = Number(match[1]);
+    const m = Number(match[2]) - 1;
+    const d = Number(match[3]);
+    const dt = new Date(Date.UTC(y, m, 1));
+    if (months !== 0) {
+      dt.setUTCMonth(dt.getUTCMonth() + months);
+    }
+    const maxDay = new Date(Date.UTC(dt.getUTCFullYear(), dt.getUTCMonth() + 1, 0)).getUTCDate();
+    dt.setUTCDate(Math.min(d, maxDay));
+    if (days !== 0) {
+      dt.setUTCDate(dt.getUTCDate() + days);
+    }
+    return dt.toISOString().slice(0, 10);
+  };
 
   const filtered = useMemo(() => {
     return payload.campaigns.filter((c) => {
@@ -643,44 +662,115 @@ export function Stage06MarketingCampaigns({
                     return (a.dueDate || "9999-12-31").localeCompare(b.dueDate || "9999-12-31");
                   })
                   .map((m) => (
-                  <div key={m.id} className="grid grid-cols-1 md:grid-cols-4 gap-2 items-center">
-                    <input
-                      disabled={!canEdit}
-                      value={m.title}
-                      onChange={(e) => {
-                        patchCampaign(activeCampaign.id, {
-                          milestones: activeCampaign.milestones.map((item) =>
-                            item.id === m.id ? { ...item, title: e.target.value } : item
-                          ),
-                        });
-                      }}
-                      placeholder="What campaign milestone must be hit?"
-                      className="md:col-span-2 px-2.5 py-1.5 rounded-lg border border-slate-200 text-xs"
-                    />
-                    <input
-                      type="date"
-                      disabled={!canEdit}
-                      value={m.dueDate}
-                      onChange={(e) => {
-                        patchCampaign(activeCampaign.id, {
-                          milestones: activeCampaign.milestones.map((item) =>
-                            item.id === m.id ? { ...item, dueDate: e.target.value } : item
-                          ),
-                        });
-                      }}
-                      className="px-2.5 py-1.5 rounded-lg border border-slate-200 text-xs"
-                    />
-                    {canEdit && (
-                      <button
-                        onClick={() =>
+                  <div key={m.id} className="space-y-1.5">
+                    <div className="grid grid-cols-1 md:grid-cols-4 gap-2 items-center">
+                      <input
+                        disabled={!canEdit}
+                        value={m.title}
+                        onChange={(e) => {
                           patchCampaign(activeCampaign.id, {
-                            milestones: activeCampaign.milestones.filter((x) => x.id !== m.id),
-                          })
-                        }
-                        className="text-rose-500 text-xs text-left"
-                      >
-                        Remove
-                      </button>
+                            milestones: activeCampaign.milestones.map((item) =>
+                              item.id === m.id ? { ...item, title: e.target.value } : item
+                            ),
+                          });
+                        }}
+                        placeholder="What campaign milestone must be hit?"
+                        className="md:col-span-2 px-2.5 py-1.5 rounded-lg border border-slate-200 text-xs"
+                      />
+                      <input
+                        type="date"
+                        disabled={!canEdit}
+                        value={m.dueDate}
+                        onChange={(e) => {
+                          patchCampaign(activeCampaign.id, {
+                            milestones: activeCampaign.milestones.map((item) =>
+                              item.id === m.id ? { ...item, dueDate: e.target.value } : item
+                            ),
+                          });
+                        }}
+                        className="px-2.5 py-1.5 rounded-lg border border-slate-200 text-xs"
+                      />
+                      {canEdit && (
+                        <div className="flex items-center gap-2">
+                          <button
+                            type="button"
+                            title="Duplicate campaign milestone"
+                            onClick={() => {
+                              const cloned = {
+                                ...m,
+                                id: `cms-${Date.now()}-${Math.random().toString(36).slice(2, 5)}`,
+                                title: m.title.trim() ? `${m.title.trim()} (Copy)` : "",
+                              };
+                              patchCampaign(activeCampaign.id, {
+                                milestones: [cloned, ...activeCampaign.milestones],
+                              });
+                            }}
+                            className="text-slate-500 hover:text-indigo-600"
+                          >
+                            <Copy className="w-3.5 h-3.5" />
+                          </button>
+                          <button
+                            type="button"
+                            title="Reschedule campaign milestone"
+                            onClick={() =>
+                              setRescheduleCampaignMsId((prev) => (prev === m.id ? null : m.id))
+                            }
+                            className={
+                              rescheduleCampaignMsId === m.id
+                                ? "text-indigo-600"
+                                : "text-slate-500 hover:text-indigo-600"
+                            }
+                          >
+                            <CalendarClock className="w-3.5 h-3.5" />
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() =>
+                              patchCampaign(activeCampaign.id, {
+                                milestones: activeCampaign.milestones.filter((x) => x.id !== m.id),
+                              })
+                            }
+                            className="text-rose-500 text-xs text-left hover:text-rose-700"
+                          >
+                            Remove
+                          </button>
+                        </div>
+                      )}
+                    </div>
+                    {canEdit && rescheduleCampaignMsId === m.id && (
+                      <div className="flex flex-wrap items-center gap-1.5 p-2 rounded-lg bg-indigo-50/70 border border-indigo-200 text-[11px]">
+                        <span className="font-semibold text-indigo-900 mr-1">Shift due date:</span>
+                        {[
+                          { label: "+1w", days: 7, months: 0 },
+                          { label: "+2w", days: 14, months: 0 },
+                          { label: "+1m", days: 0, months: 1 },
+                        ].map((btn) => (
+                          <button
+                            key={btn.label}
+                            type="button"
+                            onClick={() => {
+                              const baseDate = m.dueDate || activeCampaign.launchDate || new Date().toISOString().slice(0, 10);
+                              const nextDue = shiftIsoDate(baseDate, btn.days, btn.months);
+                              if (!nextDue) return;
+                              patchCampaign(activeCampaign.id, {
+                                milestones: activeCampaign.milestones.map((item) =>
+                                  item.id === m.id ? { ...item, dueDate: nextDue } : item
+                                ),
+                              });
+                            }}
+                            className="px-2 py-0.5 rounded bg-white border border-slate-200 font-semibold text-slate-700 hover:bg-indigo-100"
+                          >
+                            {btn.label}
+                          </button>
+                        ))}
+                        <button
+                          type="button"
+                          onClick={() => setRescheduleCampaignMsId(null)}
+                          className="ml-auto px-2 py-0.5 rounded bg-white border border-slate-200 text-slate-600 hover:bg-slate-50"
+                        >
+                          Done
+                        </button>
+                      </div>
                     )}
                   </div>
                 ))}

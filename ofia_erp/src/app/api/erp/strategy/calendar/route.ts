@@ -165,6 +165,7 @@ export async function PATCH(request: Request) {
     await sql`
       UPDATE strategy_milestones
       SET status = ${String(body.status || ms.status)},
+          start_date = ${String(body.startDate || ms.start_date)},
           due_date = ${String(body.dueDate || ms.due_date)},
           title = ${String(body.title || ms.title)},
           updated_at = NOW()
@@ -176,7 +177,7 @@ export async function PATCH(request: Request) {
       actorRole: actor.role,
       entityType: "milestone",
       entityId: id,
-      action: "update",
+      action: body.startDate || body.dueDate ? "reschedule" : "update",
       beforeState: ms,
       afterState: body,
     });

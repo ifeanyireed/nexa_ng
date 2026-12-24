@@ -1119,7 +1119,10 @@ export function ErpAdminShell({
       ];
 
       if (isSocialSubAllowed("social_accounts")) {
-        socialTabs.push({ label: "Accounts", href: "/erp/admin/social/accounts", icon: <Globe className="w-3.5 h-3.5" />, badge: "OAuth", group: "Social Command" });
+        socialTabs.push(
+          { label: "Setup Wizard", href: "/erp/admin/social/wizard", icon: <Sparkles className="w-3.5 h-3.5" />, badge: "Guide", group: "Social Command" },
+          { label: "Accounts", href: "/erp/admin/social/accounts", icon: <Globe className="w-3.5 h-3.5" />, badge: "OAuth", group: "Social Command" }
+        );
       }
       if (isSocialSubAllowed("social_calendar")) {
         socialTabs.push({ label: "Calendar", href: "/erp/admin/social/calendar", icon: <Calendar className="w-3.5 h-3.5" />, group: "Publishing" });

@@ -32,6 +32,7 @@ export interface PlanTierDefinition {
     warehouseDepotsLimit: number | "Unlimited";
     byokAllowed: boolean;
     socialQuotas?: {
+      maxBrands: number;
       maxSocialAccounts: number;
       monthlyScheduledPosts: number;
       aiSocialCredits: number;
@@ -113,6 +114,7 @@ export const PLAN_TIERS: Record<PlanTierKey, PlanTierDefinition> = {
       warehouseDepotsLimit: 1,
       byokAllowed: false,
       socialQuotas: {
+        maxBrands: 1,
         maxSocialAccounts: 1,
         monthlyScheduledPosts: 15,
         aiSocialCredits: 20,
@@ -187,6 +189,7 @@ export const PLAN_TIERS: Record<PlanTierKey, PlanTierDefinition> = {
       warehouseDepotsLimit: 1,
       byokAllowed: false,
       socialQuotas: {
+        maxBrands: 1,
         maxSocialAccounts: 2,
         monthlyScheduledPosts: 50,
         aiSocialCredits: 50,
@@ -263,6 +266,7 @@ export const PLAN_TIERS: Record<PlanTierKey, PlanTierDefinition> = {
       warehouseDepotsLimit: 1,
       byokAllowed: false,
       socialQuotas: {
+        maxBrands: 2,
         maxSocialAccounts: 5,
         monthlyScheduledPosts: 250,
         aiSocialCredits: 300,
@@ -338,6 +342,7 @@ export const PLAN_TIERS: Record<PlanTierKey, PlanTierDefinition> = {
       warehouseDepotsLimit: 5,
       byokAllowed: true,
       socialQuotas: {
+        maxBrands: 5,
         maxSocialAccounts: 15,
         monthlyScheduledPosts: 1000,
         aiSocialCredits: 1500,
@@ -413,6 +418,7 @@ export const PLAN_TIERS: Record<PlanTierKey, PlanTierDefinition> = {
       warehouseDepotsLimit: "Unlimited",
       byokAllowed: true,
       socialQuotas: {
+        maxBrands: 25,
         maxSocialAccounts: 100,
         monthlyScheduledPosts: 10000,
         aiSocialCredits: 10000,

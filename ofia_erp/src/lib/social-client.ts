@@ -52,9 +52,29 @@ export async function socialFetch(
   });
 }
 
+export interface SocialBrandRecord {
+  id: string;
+  tenantSlug: string;
+  name: string;
+  slug: string;
+  tagline: string;
+  industry: string;
+  logoUrl: string;
+  primaryColor: string;
+  secondaryColor: string;
+  toneOfVoice: string;
+  defaultHashtags: string;
+  websiteUrl: string;
+  isDefault: boolean;
+  status: string;
+  accountsCount: number;
+  createdAt: string | null;
+}
+
 export interface SocialAccountRecord {
   id: string;
   tenantSlug: string;
+  brandId?: string;
   platform: string;
   externalAccountId: string;
   accountHandle: string;
@@ -93,12 +113,14 @@ export interface SocialOverviewPayload {
   vaultConfigured: boolean;
   socialSubModules: Record<string, boolean>;
   quotas: {
+    maxBrands?: number;
     maxSocialAccounts: number;
     monthlyScheduledPosts: number;
     aiSocialCredits: number;
     automationRulesLimit: number;
   };
   metrics: {
+    totalBrands?: number;
     totalAccounts: number;
     connectedAccounts: number;
     expiringAccounts: number;

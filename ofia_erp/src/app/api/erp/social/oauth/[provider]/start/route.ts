@@ -72,10 +72,14 @@ export async function GET(
 
   const state = crypto.randomBytes(24).toString("hex");
   const pkce = provider === "x" ? generatePkcePair() : null;
+  const brandId = (reqUrl.searchParams.get("brandId") || "").trim();
+  const returnTo = reqUrl.searchParams.get("returnTo") === "wizard" ? "wizard" : "accounts";
 
   const statePayload = {
     tenantSlug,
     provider,
+    brandId,
+    returnTo,
     actorId: actor.id,
     codeVerifier: pkce?.codeVerifier || "",
     redirectUri,

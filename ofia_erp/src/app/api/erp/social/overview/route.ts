@@ -26,11 +26,18 @@ export async function GET(request: Request) {
   try {
     const subState = await getTenantSubscriptionState(tenantSlug);
     const socialQuotas = subState.plan.quotas.socialQuotas || {
+      maxBrands: 2,
       maxSocialAccounts: 5,
       monthlyScheduledPosts: 250,
       aiSocialCredits: 300,
       automationRulesLimit: 10,
     };
+
+    const [brandStats] = await sql`
+      SELECT COUNT(*)::int AS total_brands
+      FROM social_brands
+      WHERE LOWER(tenant_slug) = ${tenantSlug};
+    `;
 
     const [accountStats] = await sql`
       SELECT
@@ -86,6 +93,7 @@ export async function GET(request: Request) {
       socialSubModules: subState.socialSubModules,
       quotas: socialQuotas,
       metrics: {
+        totalBrands: Number(brandStats?.total_brands || 0),
         totalAccounts: Number(accountStats?.total_accounts || 0),
         connectedAccounts: Number(accountStats?.connected_accounts || 0),
         expiringAccounts: Number(accountStats?.expiring_accounts || 0),

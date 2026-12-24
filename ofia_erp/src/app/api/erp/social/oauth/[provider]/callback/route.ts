@@ -106,12 +106,13 @@ export async function GET(
       : null;
 
     const id = `soc_acc_${randomUUID()}`;
+    const brandId = String(statePayload.brandId || "").trim();
     await sql`
       INSERT INTO social_accounts (
-        id, tenant_slug, tenant_id, platform, external_account_id, account_handle, display_name,
+        id, tenant_slug, tenant_id, brand_id, platform, external_account_id, account_handle, display_name,
         avatar_url, access_token_enc, refresh_token_enc, token_expires_at, scopes, status, last_synced_at, metadata
       ) VALUES (
-        ${id}, ${tenantSlug}, ${subState.tenantId || ""}, ${provider}, ${profile.externalAccountId},
+        ${id}, ${tenantSlug}, ${subState.tenantId || ""}, ${brandId}, ${provider}, ${profile.externalAccountId},
         ${profile.accountHandle}, ${profile.displayName}, ${profile.avatarUrl || ""},
         ${accessTokenEnc}, ${refreshTokenEnc}, ${tokenExpiresAt},
         ${JSON.stringify(tokenBundle.scopes || [])}::jsonb, 'connected', NOW(),
@@ -119,6 +120,7 @@ export async function GET(
       )
       ON CONFLICT (LOWER(tenant_slug), platform, external_account_id)
       DO UPDATE SET
+        brand_id = CASE WHEN EXCLUDED.brand_id <> '' THEN EXCLUDED.brand_id ELSE social_accounts.brand_id END,
         account_handle = EXCLUDED.account_handle,
         display_name = EXCLUDED.display_name,
         avatar_url = CASE WHEN EXCLUDED.avatar_url <> '' THEN EXCLUDED.avatar_url ELSE social_accounts.avatar_url END,
@@ -132,7 +134,15 @@ export async function GET(
         updated_at = NOW();
     `;
 
-    const dest = new URL("/erp/admin/social/accounts", origin);
+    const destPath =
+      statePayload.returnTo === "wizard"
+        ? "/erp/admin/social/wizard"
+        : "/erp/admin/social/accounts";
+    const dest = new URL(destPath, origin);
+    if (statePayload.returnTo === "wizard") {
+      dest.searchParams.set("step", "2");
+      if (brandId) dest.searchParams.set("brandId", brandId);
+    }
     dest.searchParams.set("connected", provider);
     dest.searchParams.set("tenant", tenantSlug);
     const resp = NextResponse.redirect(dest);

@@ -108,6 +108,11 @@ export default function SocialOverviewPage() {
           >
             Export Executive PDF
           </NexaButton>
+          <Link href="/erp/admin/social/wizard">
+            <NexaButton size="sm" variant="outline" leftIcon={<Sparkles className="w-3.5 h-3.5" />}>
+              Setup Wizard
+            </NexaButton>
+          </Link>
           <Link href="/erp/admin/social/accounts">
             <NexaButton size="sm" variant="primary" leftIcon={<Globe className="w-3.5 h-3.5" />}>
               Connect Accounts
@@ -189,7 +194,7 @@ export default function SocialOverviewPage() {
                   </span>
                 </div>
                 <p className="text-[11px] text-[var(--nexa-text-muted)]">
-                  {(metrics?.expiringAccounts || 0) + (metrics?.expiredAccounts || 0)} needing token attention
+                  {metrics?.totalBrands ?? 0} / {quotas?.maxBrands ?? 2} brands · {(metrics?.expiringAccounts || 0) + (metrics?.expiredAccounts || 0)} needing attention
                 </p>
               </NexaCard>
 

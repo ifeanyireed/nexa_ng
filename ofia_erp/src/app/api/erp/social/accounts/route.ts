@@ -33,6 +33,7 @@ function mapSafeAccountRow(row: any) {
   return {
     id: String(row.id),
     tenantSlug: String(row.tenant_slug),
+    brandId: String(row.brand_id || ""),
     platform: String(row.platform),
     externalAccountId: String(row.external_account_id),
     accountHandle: String(row.account_handle || ""),
@@ -67,28 +68,75 @@ export async function GET(request: Request) {
   }
 
   try {
+    const url = new URL(request.url);
+    const brandIdFilter = (url.searchParams.get("brandId") || "").trim();
+
     const rows = await sql`
       SELECT
-        id, tenant_slug, platform, external_account_id, account_handle, display_name, avatar_url,
+        id, tenant_slug, COALESCE(brand_id, '') AS brand_id, platform, external_account_id, account_handle, display_name, avatar_url,
         (access_token_enc <> '') AS has_access_token,
         (refresh_token_enc <> '') AS has_refresh_token,
         token_expires_at, scopes, status, last_synced_at, last_error, metadata, created_at, updated_at
       FROM social_accounts
       WHERE LOWER(tenant_slug) = ${tenantSlug}
+        AND (${brandIdFilter} = '' OR brand_id = ${brandIdFilter})
       ORDER BY created_at DESC;
+    `;
+
+    const brandRows = await sql`
+      SELECT
+        b.*,
+        COALESCE((
+          SELECT COUNT(*)::int
+          FROM social_accounts a
+          WHERE LOWER(a.tenant_slug) = LOWER(b.tenant_slug)
+            AND a.brand_id = b.id
+        ), 0) AS accounts_count
+      FROM social_brands b
+      WHERE LOWER(b.tenant_slug) = ${tenantSlug}
+      ORDER BY b.is_default DESC, b.created_at ASC;
+    `;
+
+    const [totalAccountsRow] = await sql`
+      SELECT COUNT(*)::int AS cnt
+      FROM social_accounts
+      WHERE LOWER(tenant_slug) = ${tenantSlug};
     `;
 
     const subState = await getTenantSubscriptionState(tenantSlug);
     const maxSocialAccounts = subState.plan.quotas.socialQuotas?.maxSocialAccounts ?? 5;
+    const maxBrands = subState.plan.quotas.socialQuotas?.maxBrands ?? 2;
 
     return NextResponse.json({
       success: true,
       tenantSlug,
       accounts: rows.map(mapSafeAccountRow),
+      brands: (brandRows || []).map((b: any) => ({
+        id: String(b.id),
+        tenantSlug: String(b.tenant_slug),
+        name: String(b.name || ""),
+        slug: String(b.slug || ""),
+        tagline: String(b.tagline || ""),
+        industry: String(b.industry || ""),
+        logoUrl: String(b.logo_url || ""),
+        primaryColor: String(b.primary_color || "#E11D48"),
+        secondaryColor: String(b.secondary_color || "#0F172A"),
+        toneOfVoice: String(b.tone_of_voice || "professional"),
+        defaultHashtags: String(b.default_hashtags || ""),
+        websiteUrl: String(b.website_url || ""),
+        isDefault: Boolean(b.is_default),
+        status: String(b.status || "active"),
+        accountsCount: Number(b.accounts_count || 0),
+        createdAt: b.created_at ? new Date(b.created_at).toISOString() : null,
+      })),
       providers: listProviderStatuses(),
       quota: {
-        used: rows.length,
+        used: Number(totalAccountsRow?.cnt || rows.length),
         limit: maxSocialAccounts,
+      },
+      brandQuota: {
+        used: (brandRows || []).length,
+        limit: maxBrands,
       },
       vaultConfigured: isSocialVaultConfigured(),
     });
@@ -179,19 +227,21 @@ export async function POST(request: Request) {
     const expiresAt = body.tokenExpiresAt ? new Date(body.tokenExpiresAt) : null;
     const scopes = Array.isArray(body.scopes) ? body.scopes : [];
     const id = `soc_acc_${randomUUID()}`;
+    const brandId = String(body.brandId || body.brand_id || "").trim();
 
     const [saved] = await sql`
       INSERT INTO social_accounts (
-        id, tenant_slug, tenant_id, platform, external_account_id, account_handle, display_name,
+        id, tenant_slug, tenant_id, brand_id, platform, external_account_id, account_handle, display_name,
         avatar_url, access_token_enc, refresh_token_enc, token_expires_at, scopes, status, last_synced_at, metadata
       ) VALUES (
-        ${id}, ${tenantSlug}, ${subState.tenantId || ""}, ${platform}, ${externalAccountId}, ${accountHandle}, ${displayName},
+        ${id}, ${tenantSlug}, ${subState.tenantId || ""}, ${brandId}, ${platform}, ${externalAccountId}, ${accountHandle}, ${displayName},
         ${String(body.avatarUrl || "")}, ${accessTokenEnc}, ${refreshTokenEnc},
         ${expiresAt && !Number.isNaN(expiresAt.getTime()) ? expiresAt.toISOString() : null},
         ${JSON.stringify(scopes)}::jsonb, 'connected', NOW(), ${JSON.stringify(body.metadata || {})}::jsonb
       )
       ON CONFLICT (LOWER(tenant_slug), platform, external_account_id)
       DO UPDATE SET
+        brand_id = CASE WHEN EXCLUDED.brand_id <> '' THEN EXCLUDED.brand_id ELSE social_accounts.brand_id END,
         account_handle = EXCLUDED.account_handle,
         display_name = EXCLUDED.display_name,
         avatar_url = CASE WHEN EXCLUDED.avatar_url <> '' THEN EXCLUDED.avatar_url ELSE social_accounts.avatar_url END,
@@ -204,7 +254,7 @@ export async function POST(request: Request) {
         last_synced_at = NOW(),
         updated_at = NOW()
       RETURNING
-        id, tenant_slug, platform, external_account_id, account_handle, display_name, avatar_url,
+        id, tenant_slug, COALESCE(brand_id, '') AS brand_id, platform, external_account_id, account_handle, display_name, avatar_url,
         (access_token_enc <> '') AS has_access_token,
         (refresh_token_enc <> '') AS has_refresh_token,
         token_expires_at, scopes, status, last_synced_at, last_error, metadata, created_at, updated_at;

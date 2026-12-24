@@ -1164,11 +1164,34 @@ export async function bootstrapDedicatedTenantSchema(connectionString: string): 
       );
       CREATE INDEX IF NOT EXISTS idx_strategy_camp_ms_tenant_camp ON strategy_campaign_milestones(LOWER(tenant_slug), campaign_id);
 
-      -- Social Media Manager (16 tables)
+      -- Social Media Manager (17 tables)
+      CREATE TABLE IF NOT EXISTS social_brands (
+        id VARCHAR(191) PRIMARY KEY,
+        tenant_slug VARCHAR(191) NOT NULL,
+        tenant_id VARCHAR(191) DEFAULT '',
+        name VARCHAR(255) NOT NULL,
+        slug VARCHAR(191) NOT NULL,
+        tagline TEXT DEFAULT '',
+        industry VARCHAR(100) DEFAULT '',
+        logo_url TEXT DEFAULT '',
+        primary_color VARCHAR(32) DEFAULT '#E11D48',
+        secondary_color VARCHAR(32) DEFAULT '#0F172A',
+        tone_of_voice VARCHAR(64) DEFAULT 'professional',
+        default_hashtags TEXT DEFAULT '',
+        website_url TEXT DEFAULT '',
+        is_default BOOLEAN NOT NULL DEFAULT FALSE,
+        status VARCHAR(32) NOT NULL DEFAULT 'active',
+        created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+        updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+      );
+      CREATE UNIQUE INDEX IF NOT EXISTS idx_social_brands_slug_uniq ON social_brands(LOWER(tenant_slug), LOWER(slug));
+      CREATE INDEX IF NOT EXISTS idx_social_brands_tenant_status ON social_brands(LOWER(tenant_slug), status);
+
       CREATE TABLE IF NOT EXISTS social_accounts (
         id VARCHAR(191) PRIMARY KEY,
         tenant_slug VARCHAR(191) NOT NULL,
         tenant_id VARCHAR(191) DEFAULT '',
+        brand_id VARCHAR(191) DEFAULT '',
         platform VARCHAR(32) NOT NULL,
         external_account_id VARCHAR(191) NOT NULL,
         account_handle VARCHAR(191) NOT NULL DEFAULT '',
@@ -1185,8 +1208,10 @@ export async function bootstrapDedicatedTenantSchema(connectionString: string): 
         created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
         updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
       );
+      ALTER TABLE social_accounts ADD COLUMN IF NOT EXISTS brand_id VARCHAR(191) DEFAULT '';
       CREATE UNIQUE INDEX IF NOT EXISTS idx_social_accounts_uniq ON social_accounts(LOWER(tenant_slug), platform, external_account_id);
       CREATE INDEX IF NOT EXISTS idx_social_accounts_tenant_status ON social_accounts(LOWER(tenant_slug), status);
+      CREATE INDEX IF NOT EXISTS idx_social_accounts_tenant_brand ON social_accounts(LOWER(tenant_slug), brand_id);
 
       CREATE TABLE IF NOT EXISTS social_assets (
         id VARCHAR(191) PRIMARY KEY,

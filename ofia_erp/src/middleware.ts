@@ -1,5 +1,6 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { neon } from "@neondatabase/serverless";
+import { validateSessionTokenEdge } from "@/lib/jwt-session";
 
 const customDomainCache = new Map<
   string,
@@ -76,6 +77,7 @@ function getRoleHomeRoute(role?: string, assignedPages: string[] = []): string {
   if (assignedPages && assignedPages.length > 0 && !assignedPages.includes("employee")) {
     if (assignedPages.includes("sales_closer")) return "/erp/admin/crm/sales_closer";
     if (assignedPages.includes("strategy")) return "/erp/strategy";
+    if (assignedPages.includes("social")) return "/erp/admin/social";
     if (assignedPages.includes("crm")) return "/erp/admin/crm";
     if (assignedPages.includes("shop")) return "/erp/admin/shop";
     if (assignedPages.includes("dispatch") || assignedPages.includes("dispatch_ops") || assignedPages.includes("dispatcher")) return "/erp/admin/dispatch";
@@ -209,6 +211,9 @@ function isRouteAllowedByAssignedPages(assignedPages: string[], pathname: string
     // Strategy & Operations
     if (p === "strategy" && pathname.startsWith("/erp/strategy")) return true;
 
+    // Social Media Manager
+    if (p === "social" && pathname.startsWith("/erp/admin/social")) return true;
+
     // Employee Portal
     if (p === "employee" && (
       pathname.startsWith("/erp/employee") ||
@@ -243,6 +248,7 @@ function isRouteAllowedForRole(role: string, pathname: string, assignedPages: st
     return (
       pathname.startsWith("/erp/manager") ||
       pathname.startsWith("/erp/employee") ||
+      pathname.startsWith("/erp/admin/social") ||
       pathname.startsWith("/erp/strategy/roadmap/wizard")
     );
   }
@@ -256,6 +262,7 @@ function isRouteAllowedForRole(role: string, pathname: string, assignedPages: st
       pathname.startsWith("/erp/accountant") ||
       pathname.startsWith("/erp/hr") ||
       pathname.startsWith("/erp/admin/crm") ||
+      pathname.startsWith("/erp/admin/social") ||
       pathname.startsWith("/erp/admin/shop")
     );
   }
@@ -268,7 +275,8 @@ function isRouteAllowedForRole(role: string, pathname: string, assignedPages: st
       pathname.startsWith("/erp/md") ||
       pathname.startsWith("/erp/hr") ||
       pathname.startsWith("/erp/accountant") ||
-      pathname.startsWith("/erp/admin/crm")
+      pathname.startsWith("/erp/admin/crm") ||
+      pathname.startsWith("/erp/admin/social")
     );
   }
 
@@ -286,6 +294,7 @@ function isRouteAllowedForRole(role: string, pathname: string, assignedPages: st
       pathname.startsWith("/erp/accountant") ||
       pathname.startsWith("/erp/employee") ||
       pathname.startsWith("/erp/strategy/campaigns") ||
+      pathname.startsWith("/erp/admin/social/roi") ||
       pathname.startsWith("/billing") ||
       pathname.startsWith("/expense") ||
       pathname.startsWith("/accounting") ||
@@ -301,6 +310,7 @@ function isRouteAllowedForRole(role: string, pathname: string, assignedPages: st
       pathname.startsWith("/erp/strategy/roadmap/wizard") ||
       pathname.startsWith("/erp/strategy/campaigns") ||
       pathname.startsWith("/erp/admin/crm") ||
+      pathname.startsWith("/erp/admin/social") ||
       pathname.startsWith("/erp/admin/ai")
     );
   }
@@ -320,6 +330,7 @@ function isRouteAllowedForRole(role: string, pathname: string, assignedPages: st
       pathname.startsWith("/erp/admin/crm/calls") ||
       pathname.startsWith("/erp/admin/crm/leads") ||
       pathname.startsWith("/erp/admin/crm/activities") ||
+      pathname.startsWith("/erp/admin/social/inbox") ||
       pathname.startsWith("/erp/ops/crm") ||
       pathname.startsWith("/erp/ops/calls") ||
       pathname.startsWith("/ops/crm") ||
@@ -332,6 +343,7 @@ function isRouteAllowedForRole(role: string, pathname: string, assignedPages: st
     return (
       pathname.startsWith("/erp/admin/dispatch") ||
       pathname.startsWith("/erp/admin/mobility") ||
+      pathname.startsWith("/erp/admin/social/listening") ||
       pathname.startsWith("/erp/ops/dispatch") ||
       pathname.startsWith("/erp/employee")
     );
@@ -346,6 +358,25 @@ function isRouteAllowedForRole(role: string, pathname: string, assignedPages: st
   }
 
   return false;
+}
+
+function clearAuthCookies(response: NextResponse, cleanHost: string) {
+  const cookieNames = [
+    "nexa_auth_token",
+    "ofia_superadmin_jwt",
+    "nexa_user_role",
+    "nexa_user_email",
+    "nexa_user_name",
+    "nexa_assigned_pages",
+  ];
+  const isOfiaDomain = cleanHost.endsWith("ofia.ng");
+  for (const name of cookieNames) {
+    response.cookies.set(name, "", { path: "/", maxAge: 0 });
+    if (isOfiaDomain) {
+      response.cookies.set(name, "", { path: "/", domain: ".ofia.ng", maxAge: 0 });
+    }
+  }
+  return response;
 }
 
 export async function middleware(request: NextRequest) {
@@ -431,15 +462,28 @@ export async function middleware(request: NextRequest) {
     }
   }
 
-  // 3. Extract Authentication Session & Role Cookies
-  const authToken =
+  // 3. Extract Authentication Session & Role Cookies (validate 24h JWT expiry)
+  const rawAuthToken =
     request.cookies.get("nexa_auth_token")?.value ||
     request.cookies.get("ofia_superadmin_jwt")?.value;
-  const userRole = request.cookies.get("nexa_user_role")?.value?.toLowerCase().trim() || "";
-  const userEmail = request.cookies.get("nexa_user_email")?.value || "";
+  const jwtSecret = process.env.JWT_SECRET || undefined;
+  const tokenCheck = rawAuthToken
+    ? await validateSessionTokenEdge(rawAuthToken, jwtSecret)
+    : { valid: false, reason: "missing" as const };
+  const authToken = tokenCheck.valid ? rawAuthToken : undefined;
+  const hadExpiredToken = Boolean(rawAuthToken && !tokenCheck.valid);
 
-  // Extract assigned pages from cookie if present
-  const rawAssignedPages = request.cookies.get("nexa_assigned_pages")?.value;
+  const userRole = authToken
+    ? request.cookies.get("nexa_user_role")?.value?.toLowerCase().trim() || ""
+    : "";
+  const userEmail = authToken
+    ? request.cookies.get("nexa_user_email")?.value || ""
+    : "";
+
+  // Extract assigned pages from cookie if present (only when token is valid)
+  const rawAssignedPages = authToken
+    ? request.cookies.get("nexa_assigned_pages")?.value
+    : undefined;
   let userAssignedPages: string[] = [];
   if (rawAssignedPages) {
     try {
@@ -476,13 +520,32 @@ export async function middleware(request: NextRequest) {
     }
   }
 
-  // 5. API routes: forward headers directly without URL rewriting
+  // 5. API routes: reject expired Bearer JWTs and forward headers
   if (pathname.startsWith("/api/")) {
-    return NextResponse.next({
+    const authHeader = request.headers.get("authorization") || "";
+    const isAuthEndpoint =
+      pathname.startsWith("/api/auth/") ||
+      pathname.startsWith("/api/v1/auth/") ||
+      pathname.startsWith("/api/erp/social/cron/") ||
+      pathname.startsWith("/api/webhooks/social/");
+    if (!isAuthEndpoint && authHeader.toLowerCase().startsWith("bearer ")) {
+      const bearerToken = authHeader.slice(7).trim();
+      const bearerCheck = await validateSessionTokenEdge(bearerToken, jwtSecret);
+      if (!bearerCheck.valid) {
+        const res = NextResponse.json(
+          { success: false, error: "Session expired. Please sign in again." },
+          { status: 401 }
+        );
+        return clearAuthCookies(res, cleanHost);
+      }
+    }
+
+    const res = NextResponse.next({
       request: {
         headers: requestHeaders,
       },
     });
+    return hadExpiredToken ? clearAuthCookies(res, cleanHost) : res;
   }
 
   // 6. Root path "/" routing on tenant workspace vs platform root domain
@@ -492,7 +555,9 @@ export async function middleware(request: NextRequest) {
       // If NOT authenticated -> Redirect to /login
       if (!authToken) {
         const loginUrl = new URL("/login", request.url);
-        return NextResponse.redirect(loginUrl);
+        if (hadExpiredToken) loginUrl.searchParams.set("expired", "1");
+        const res = NextResponse.redirect(loginUrl);
+        return hadExpiredToken ? clearAuthCookies(res, cleanHost) : res;
       }
       // If AUTHENTICATED -> Redirect to user's assigned role home portal
       const homeRoute = getRoleHomeRoute(userRole, userAssignedPages);
@@ -500,11 +565,12 @@ export async function middleware(request: NextRequest) {
     }
 
     // On platform root marketing domain (erp.ofia.ng or root localhost): allow public marketing page
-    return NextResponse.next({
+    const res = NextResponse.next({
       request: {
         headers: requestHeaders,
       },
     });
+    return hadExpiredToken ? clearAuthCookies(res, cleanHost) : res;
   }
 
   // 7. Login & Public Password Recovery Pages
@@ -514,11 +580,12 @@ export async function middleware(request: NextRequest) {
       const homeRoute = getRoleHomeRoute(userRole, userAssignedPages);
       return NextResponse.redirect(new URL(homeRoute, request.url));
     }
-    return NextResponse.next({
+    const res = NextResponse.next({
       request: {
         headers: requestHeaders,
       },
     });
+    return hadExpiredToken ? clearAuthCookies(res, cleanHost) : res;
   }
 
   if (
@@ -540,7 +607,9 @@ export async function middleware(request: NextRequest) {
   if (pathname === "/erp" || pathname === "/erp/") {
     if (!authToken) {
       const loginUrl = new URL("/login", request.url);
-      return NextResponse.redirect(loginUrl);
+      if (hadExpiredToken) loginUrl.searchParams.set("expired", "1");
+      const res = NextResponse.redirect(loginUrl);
+      return hadExpiredToken ? clearAuthCookies(res, cleanHost) : res;
     }
     const homeRoute = getRoleHomeRoute(userRole, userAssignedPages);
     return NextResponse.redirect(new URL(homeRoute, request.url));
@@ -556,7 +625,9 @@ export async function middleware(request: NextRequest) {
     if (!authToken) {
       const loginUrl = new URL("/login", request.url);
       loginUrl.searchParams.set("returnUrl", `${pathname}${search}`);
-      return NextResponse.redirect(loginUrl);
+      if (hadExpiredToken) loginUrl.searchParams.set("expired", "1");
+      const res = NextResponse.redirect(loginUrl);
+      return hadExpiredToken ? clearAuthCookies(res, cleanHost) : res;
     }
 
     // Auto-redirect general non-vertical shop routes to vertical-specific routes

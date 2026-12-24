@@ -3,6 +3,7 @@
 import { useEffect, useState, useCallback } from "react";
 import { resolveAvatarUrl, getAvatarFallbackUrl } from "./avatar";
 import { extractSubdomainOrParam } from "./tenant-context";
+import { isJwtValidAndUnexpired } from "./jwt-session";
 
 export type Role =
   | "employee"
@@ -284,7 +285,11 @@ export function getSignedInERPUser(users: User[]): User {
         ? document.cookie.match(/(?:^|;\s*)nexa_auth_token=([^;]*)/)?.[1]
         : null);
 
-    // If completely unauthenticated, return empty guest profile (never spoof Staff Member)
+    // If completely unauthenticated or JWT is expired, return empty guest profile
+    if (!authToken || !isJwtValidAndUnexpired(authToken)) {
+      return emptyGuestUser;
+    }
+
     if (!parsed && !effectiveEmail && !authToken && !storedName) {
       return emptyGuestUser;
     }

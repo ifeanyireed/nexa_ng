@@ -24,6 +24,7 @@ export const clearAuthToken = () => {
     localStorage.removeItem("nexa_org_id");
     localStorage.removeItem("nexa_user_department");
     localStorage.removeItem("erp_user_department");
+    localStorage.removeItem("nexa_assigned_pages");
     sessionStorage.clear();
 
     // Expire authentication cookies across host domain and wildcard ofia.ng
@@ -39,6 +40,8 @@ export const clearAuthToken = () => {
     document.cookie = `nexa_user_email${cookieClear}`;
     document.cookie = `nexa_user_name${cookieClear}${domainAttr}`;
     document.cookie = `nexa_user_name${cookieClear}`;
+    document.cookie = `nexa_assigned_pages${cookieClear}${domainAttr}`;
+    document.cookie = `nexa_assigned_pages${cookieClear}`;
     document.cookie = `ofia_superadmin_jwt${cookieClear}${domainAttr}`;
     document.cookie = `ofia_superadmin_jwt${cookieClear}`;
   }

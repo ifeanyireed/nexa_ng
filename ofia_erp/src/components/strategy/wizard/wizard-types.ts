@@ -11,7 +11,7 @@ export interface WizardStageDef {
 
 export const WIZARD_STAGES: WizardStageDef[] = [
   { stage: 1, shortTitle: "Company Profile", title: "Company Profile & Planning Period", subtitle: "Verify org structure, planning year, and add missing departments or people." },
-  { stage: 2, shortTitle: "Annual Mission", title: "Annual Strategic Mission", subtitle: "Define the parent company revenue mission and non-financial strategic objectives." },
+  { stage: 2, shortTitle: "Annual Mission", title: "Annual Strategic Mission", subtitle: "Define the parent company revenue mission and management objectives." },
   { stage: 3, shortTitle: "Business Lines", title: "Business-Line Objectives & Revenue Allocation", subtitle: "Allocate targets across business lines and product streams." },
   { stage: 4, shortTitle: "Quarterly Roadmap", title: "Quarterly Roadmap", subtitle: "Distribute seasonal targets across Q1–Q4 and flag confirmed deadlines." },
   { stage: 5, shortTitle: "Mission Calendar", title: "Annual Mission Calendar", subtitle: "Review the generated timeline alongside read-only HR holidays and leave." },
@@ -28,7 +28,7 @@ export const QUESTION_PLACEHOLDERS = {
   missionTitle: "What is your primary annual mission? (e.g., What overarching goal defines success this year?)",
   missionDescription: "Why does this mission matter, and what strategic shift will it achieve?",
   financialTarget: "What total verified revenue target are you aiming to collect this year?",
-  objectiveTitle: "What non-financial strategic outcome must the company achieve this year?",
+  objectiveTitle: "What management or operational outcome must the company achieve this year?",
   objectiveCriteria: "How will management verify that this objective has been achieved?",
   businessLineName: "Which business line or product group will contribute to the annual target?",
   businessLineCode: "What short code identifies this business line in Accounting? (e.g., short tag)",
@@ -36,6 +36,7 @@ export const QUESTION_PLACEHOLDERS = {
   milestoneTitle: "What key milestone must be reached this quarter? (e.g., What launch, release, or readiness date matters most?)",
   milestoneOutcome: "What tangible outcome will exist once this milestone is completed?",
   milestoneCriteria: "What measurable proof will confirm this milestone is complete?",
+  milestoneSubtask: "What concrete sub-task or step must be completed for this milestone?",
   campaignName: "Which strategic campaign or seasonal initiative will support this business-line objective?",
   campaignDescription: "What commercial or brand outcome is this campaign designed to achieve?",
   campaignAudience: "Which specific customer segment or market group is this campaign targeting?",
@@ -92,6 +93,7 @@ export interface WizardObjective {
   description: string;
   objectiveType: "financial" | "non_financial";
   businessLineId: string;
+  departmentCode?: string;
   quarter: number | null;
   targetValue: number;
   unit: string;
@@ -103,6 +105,12 @@ export interface WizardObjective {
   successIndicators: string[];
   priority: "critical" | "high" | "medium" | "low";
   supportingEvidence: string[];
+}
+
+export interface WizardMilestoneSubtask {
+  id: string;
+  title: string;
+  completed: boolean;
 }
 
 export interface WizardMilestone {
@@ -125,6 +133,7 @@ export interface WizardMilestone {
   ownerId: string;
   status: string;
   category: string;
+  subtasks?: WizardMilestoneSubtask[];
 }
 
 export interface WizardCampaign {
@@ -185,6 +194,8 @@ export interface WizardDepartmentMission {
   businessLineId: string;
   businessLineIds?: string[];
   objectiveId: string;
+  milestoneId?: string;
+  milestoneIds?: string[];
   missionStatement: string;
   successCriteria: string;
   supportingDepartments: string[];
@@ -197,6 +208,9 @@ export interface WizardMonthlyDeliverable {
   departmentMissionId: string;
   departmentCode: string;
   campaignId: string;
+  milestoneId?: string;
+  milestoneSubtaskId?: string;
+  milestoneTitle?: string;
   year: number;
   month: number;
   title: string;
@@ -208,6 +222,7 @@ export interface WizardMonthlyDeliverable {
   weight: number;
   proposedOwnerId: string;
   reviewerId: string;
+  startDate?: string;
   dueDate: string;
   acceptanceCriteria: string;
   evidenceRequirements: string;
@@ -224,6 +239,8 @@ export interface WizardAssignment {
   campaignId: string;
   departmentCode: string;
   milestoneId: string;
+  milestoneSubtaskId?: string;
+  milestoneTitle?: string;
   title: string;
   description: string;
   accountableOwnerId: string;
@@ -388,8 +405,10 @@ export function runPreActivationValidation(payload: WizardDraftPayload) {
     if (!o.sponsorId) errors.push({ rule: 2, stage: 2, message: `Objective "${o.title || "Untitled"}" needs an accountable owner.` });
   });
   payload.departmentMissions.forEach((dm) => {
-    if (!dm.objectiveId && !dm.businessLineId) {
-      errors.push({ rule: 3, stage: 7, message: `Departmental mission "${dm.departmentName}" must link to a company or business-line objective.` });
+    const hasMilestoneLink =
+      Boolean(dm.milestoneId) || (Array.isArray(dm.milestoneIds) && dm.milestoneIds.length > 0);
+    if (!dm.objectiveId && !dm.businessLineId && !hasMilestoneLink) {
+      errors.push({ rule: 3, stage: 7, message: `Departmental mission "${dm.departmentName}" must link to a company objective, business line, or milestone.` });
     }
   });
   payload.monthlyDeliverables.forEach((md) => {
@@ -431,4 +450,409 @@ export function runPreActivationValidation(payload: WizardDraftPayload) {
   }
 
   return { valid: errors.length === 0, errors, warnings };
+}
+
+export function getSpanningMonths(
+  startDate?: string,
+  endDate?: string,
+  fallbackMonth?: number
+): number[] {
+  const safeFallback = Math.min(12, Math.max(1, fallbackMonth || 1));
+  const startMatch = /^(\d{4})-(\d{2})-(\d{2})/.exec((startDate || "").trim());
+  const endMatch = /^(\d{4})-(\d{2})-(\d{2})/.exec((endDate || "").trim());
+  if (!startMatch || !endMatch) {
+    return [safeFallback];
+  }
+  const sy = Number(startMatch[1]);
+  const sm = Number(startMatch[2]);
+  const ey = Number(endMatch[1]);
+  const em = Number(endMatch[2]);
+  if (
+    !Number.isFinite(sy) ||
+    !Number.isFinite(sm) ||
+    !Number.isFinite(ey) ||
+    !Number.isFinite(em) ||
+    sm < 1 ||
+    sm > 12 ||
+    em < 1 ||
+    em > 12 ||
+    sy > ey ||
+    (sy === ey && sm > em)
+  ) {
+    return [safeFallback];
+  }
+  const months: number[] = [];
+  const seen = new Set<number>();
+  let cy = sy;
+  let cm = sm;
+  for (let i = 0; i < 12; i++) {
+    if (!seen.has(cm)) {
+      seen.add(cm);
+      months.push(cm);
+    }
+    if (cy === ey && cm === em) break;
+    cm += 1;
+    if (cm > 12) {
+      cm = 1;
+      cy += 1;
+    }
+  }
+  return months.length > 0 ? months : [safeFallback];
+}
+
+export function resolveDefaultGmReviewerId(
+  payload: WizardDraftPayload,
+  staff: Array<{ id: string; name: string; role?: string }>
+): string {
+  if (payload.planningPeriod.gmId) return payload.planningPeriod.gmId;
+  if (payload.mission.coordinatorId) return payload.mission.coordinatorId;
+  const gmUser = staff.find(
+    (s) => (s.role || "").toLowerCase().trim() === "general_manager"
+  );
+  return gmUser?.id || "";
+}
+
+export function resolveDefaultDeptOwner(
+  deptCode: string,
+  departments: Array<{ code: string; name: string; head?: string }>,
+  staff: Array<{ id: string; name: string; role?: string; department?: string }>,
+  excludeUserId?: string
+): { id: string; name: string } | undefined {
+  const cleanCode = (deptCode || "").toLowerCase().trim();
+  if (!cleanCode) return undefined;
+
+  const normalize = (val: string) => val.toLowerCase().replace(/[^a-z0-9]+/g, "");
+  const normCode = normalize(cleanCode);
+  const hrDept = departments.find((d) => d.code.toLowerCase().trim() === cleanCode);
+  const cleanName = (hrDept?.name || "").toLowerCase().trim();
+  const normName = cleanName ? normalize(cleanName) : "";
+
+  const matchesDept = (s: { department?: string }) => {
+    const rawDept = (s.department || "").toLowerCase().trim();
+    if (!rawDept) return false;
+    const normStaffDept = normalize(rawDept);
+    return (
+      rawDept === cleanCode ||
+      (Boolean(cleanName) && rawDept === cleanName) ||
+      (Boolean(normCode) && normStaffDept === normCode) ||
+      (Boolean(normName) && normStaffDept === normName)
+    );
+  };
+
+  const deptStaff = staff.filter(matchesDept);
+  if (deptStaff.length > 0) {
+    const pick =
+      deptStaff.find(
+        (s) => (s.role || "").toLowerCase().trim() === "employee" && s.id !== excludeUserId
+      ) ||
+      deptStaff.find((s) => s.id !== excludeUserId) ||
+      deptStaff[0];
+    return { id: pick.id, name: pick.name };
+  }
+
+  const headName = (hrDept?.head || "").trim().toLowerCase();
+  if (headName) {
+    const headUser =
+      staff.find((s) => s.name.trim().toLowerCase() === headName && s.id !== excludeUserId) ||
+      staff.find((s) => s.name.trim().toLowerCase() === headName);
+    if (headUser) return { id: headUser.id, name: headUser.name };
+  }
+
+  return undefined;
+}
+
+export function syncMilestonesToExecution(
+  payload: WizardDraftPayload,
+  departments: Array<{ code: string; name: string; head?: string }>,
+  staff: Array<{ id: string; name: string; role?: string; department?: string }>,
+  delegatedDepartments: Record<string, boolean>,
+  options?: { allowDeptMissions?: boolean; scopeDepartmentCode?: string }
+): { payload: WizardDraftPayload; changed: boolean } {
+  const allowDeptMissions = options?.allowDeptMissions !== false;
+  const scopeDept = (options?.scopeDepartmentCode || "").toLowerCase().trim();
+  const fiscalYear = Number(payload.planningPeriod.fiscalYear || new Date().getFullYear());
+  const defaultGmReviewerId = resolveDefaultGmReviewerId(payload, staff);
+
+  const deptByLower = new Map<string, { code: string; name: string; head?: string }>();
+  departments.forEach((d) => {
+    deptByLower.set(d.code.toLowerCase(), d);
+  });
+
+  const findDeptHeadUser = (dept?: { code: string; name: string; head?: string }) => {
+    const headName = (dept?.head || "").trim().toLowerCase();
+    if (!headName) return undefined;
+    return staff.find((s) => s.name.trim().toLowerCase() === headName);
+  };
+
+  let changed = false;
+  const nextDeptMissions: WizardDepartmentMission[] = payload.departmentMissions.map((dm) => ({
+    ...dm,
+    milestoneIds: dm.milestoneIds ? [...dm.milestoneIds] : undefined,
+  }));
+  const nextDeliverables: WizardMonthlyDeliverable[] = payload.monthlyDeliverables.map((md) => ({ ...md }));
+  const nextAssignments: WizardAssignment[] = payload.assignments.map((a) => ({ ...a }));
+
+  // Group Stage 4 milestones by normalized department code
+  const milestonesByDept = new Map<string, WizardMilestone[]>();
+  for (const ms of payload.milestones) {
+    const dc = (ms.departmentCode || "").trim();
+    if (!dc) continue;
+    const key = dc.toLowerCase();
+    const list = milestonesByDept.get(key) || [];
+    list.push(ms);
+    milestonesByDept.set(key, list);
+  }
+
+  // 1. Sync Stage 7 Departmental Missions (exec only)
+  if (allowDeptMissions) {
+    for (let i = 0; i < nextDeptMissions.length; i++) {
+      const dm = nextDeptMissions[i];
+      const key = (dm.departmentCode || "").toLowerCase().trim();
+      const deptMilestones = milestonesByDept.get(key) || [];
+      const deptMilestoneIds = deptMilestones.map((m) => m.id);
+      const prevIds = Array.isArray(dm.milestoneIds) ? dm.milestoneIds : [];
+      const sameIds =
+        prevIds.length === deptMilestoneIds.length &&
+        prevIds.every((id, idx) => id === deptMilestoneIds[idx]);
+      const nextPrimaryId = deptMilestoneIds[0] || "";
+      if (!sameIds || (dm.milestoneId || "") !== nextPrimaryId) {
+        nextDeptMissions[i] = {
+          ...dm,
+          milestoneId: nextPrimaryId,
+          milestoneIds: deptMilestoneIds,
+        };
+        changed = true;
+      }
+    }
+
+    for (const [deptKey, deptMilestones] of milestonesByDept.entries()) {
+      const exists = nextDeptMissions.some(
+        (dm) => (dm.departmentCode || "").toLowerCase().trim() === deptKey
+      );
+      if (exists) continue;
+      const hrDept = deptByLower.get(deptKey);
+      const deptCode = hrDept?.code || deptMilestones[0].departmentCode;
+      const deptName = hrDept?.name || deptCode;
+      const headUser = findDeptHeadUser(hrDept);
+      const firstConcreteBl = deptMilestones.find(
+        (m) => m.businessLineId && m.businessLineId !== "ALL"
+      )?.businessLineId || "";
+      const matchedObj = payload.objectives.find(
+        (o) => (o.departmentCode || "").toLowerCase().trim() === deptKey
+      );
+      const milestoneIds = deptMilestones.map((m) => m.id);
+      nextDeptMissions.push({
+        id: `dm-ms-${deptCode.toLowerCase().replace(/[^a-z0-9]+/g, "-")}`,
+        departmentCode: deptCode,
+        departmentName: deptName,
+        departmentHeadId: headUser?.id || "",
+        departmentHeadName: headUser?.name || hrDept?.head || "",
+        businessLineId: firstConcreteBl,
+        objectiveId: matchedObj?.id || "",
+        milestoneId: milestoneIds[0] || "",
+        milestoneIds,
+        missionStatement: "",
+        successCriteria: "",
+        supportingDepartments: [],
+        quarterlyTargets: { q1: "", q2: "", q3: "", q4: "" },
+        proposalStatus: "draft",
+      });
+      changed = true;
+    }
+  }
+
+  const findDeptMission = (deptCode: string) =>
+    nextDeptMissions.find(
+      (dm) => (dm.departmentCode || "").toLowerCase().trim() === deptCode.toLowerCase().trim()
+    );
+
+  // 2. Sync Stage 8 Monthly Deliverables from Stage 4 milestone sub-tasks
+  const parseYearMonth = (ms: WizardMilestone): { year: number; month: number } => {
+    const raw = (ms.dueDate || ms.startDate || "").slice(0, 10);
+    const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(raw);
+    if (match) {
+      return { year: Number(match[1]), month: Math.min(12, Math.max(1, Number(match[2]))) };
+    }
+    return {
+      year: fiscalYear,
+      month: Math.min(12, Math.max(1, (ms.quarter || 1) * 3)),
+    };
+  };
+
+  for (const ms of payload.milestones) {
+    const deptCode = (ms.departmentCode || "").trim();
+    if (!deptCode) continue;
+    if (scopeDept && deptCode.toLowerCase() !== scopeDept) continue;
+    const subtasks = Array.isArray(ms.subtasks) ? ms.subtasks : [];
+    if (subtasks.length === 0) continue;
+
+    const dm = findDeptMission(deptCode);
+    const defaultOwner = resolveDefaultDeptOwner(deptCode, departments, staff, defaultGmReviewerId);
+    const { year, month } = parseYearMonth(ms);
+    const defaultDueDate = ms.dueDate || `${year}-${String(month).padStart(2, "0")}-28`;
+
+    for (const st of subtasks) {
+      const cleanTitle = (st.title || "").trim();
+      if (!cleanTitle) continue;
+      const existingIdx = nextDeliverables.findIndex(
+        (md) => md.milestoneSubtaskId === st.id
+      );
+
+      if (existingIdx === -1) {
+        nextDeliverables.push({
+          id: `mdel-ms-${st.id}`,
+          departmentMissionId: dm?.id || "",
+          departmentCode: deptCode,
+          campaignId: "",
+          milestoneId: ms.id,
+          milestoneSubtaskId: st.id,
+          milestoneTitle: ms.title || "",
+          year,
+          month,
+          title: cleanTitle,
+          description: ms.title ? `From milestone: ${ms.title}` : "",
+          deliverableType: "milestone",
+          recurrenceType: "one_time",
+          targetValue: 1,
+          unit: "deliverable",
+          weight: 10,
+          proposedOwnerId: ms.ownerId || defaultOwner?.id || "",
+          reviewerId: defaultGmReviewerId,
+          startDate: ms.startDate || "",
+          dueDate: defaultDueDate,
+          acceptanceCriteria: ms.acceptanceCriteria || "",
+          evidenceRequirements: "",
+          dependencies: [],
+          priority: ms.isConfirmedDeadline ? "high" : "medium",
+          delegatedToDeptHead: Boolean(delegatedDepartments[deptCode]),
+          proposalStatus: "draft",
+        });
+        changed = true;
+      } else {
+        const cur = nextDeliverables[existingIdx];
+        const nextDmId = cur.departmentMissionId || dm?.id || "";
+        const nextMsTitle = ms.title || "";
+        const nextStartDate = ms.startDate || "";
+        const nextOwnerId = cur.proposedOwnerId || ms.ownerId || defaultOwner?.id || "";
+        const nextReviewerId = cur.reviewerId || defaultGmReviewerId;
+        if (
+          cur.milestoneId !== ms.id ||
+          (cur.milestoneTitle || "") !== nextMsTitle ||
+          cur.departmentCode !== deptCode ||
+          cur.departmentMissionId !== nextDmId ||
+          (cur.startDate || "") !== nextStartDate ||
+          (cur.proposedOwnerId || "") !== nextOwnerId ||
+          (cur.reviewerId || "") !== nextReviewerId
+        ) {
+          nextDeliverables[existingIdx] = {
+            ...cur,
+            milestoneId: ms.id,
+            milestoneTitle: nextMsTitle,
+            departmentCode: deptCode,
+            departmentMissionId: nextDmId,
+            startDate: nextStartDate,
+            proposedOwnerId: nextOwnerId,
+            reviewerId: nextReviewerId,
+          };
+          changed = true;
+        }
+      }
+    }
+  }
+
+  // 3. Sync Stage 9 Individual Assignments from milestone-backed Stage 8 deliverables
+  for (const md of nextDeliverables) {
+    if (!md.milestoneSubtaskId) continue;
+    const deptCode = (md.departmentCode || "").trim();
+    if (scopeDept && deptCode.toLowerCase() !== scopeDept) continue;
+
+    const existingIdx = nextAssignments.findIndex(
+      (a) =>
+        a.milestoneSubtaskId === md.milestoneSubtaskId ||
+        a.monthlyDeliverableId === md.id
+    );
+    const defaultOwner = resolveDefaultDeptOwner(deptCode, departments, staff, defaultGmReviewerId);
+    const resolvedOwnerId = md.proposedOwnerId || defaultOwner?.id || "";
+    const ownerUser = resolvedOwnerId
+      ? staff.find((s) => s.id === resolvedOwnerId)
+      : undefined;
+    const resolvedOwnerName = ownerUser?.name || defaultOwner?.name || "";
+    const resolvedReviewerId = md.reviewerId || defaultGmReviewerId;
+
+    if (existingIdx === -1) {
+      nextAssignments.push({
+        id: `asgn-ms-${md.milestoneSubtaskId}`,
+        monthlyDeliverableId: md.id,
+        departmentMissionId: md.departmentMissionId,
+        campaignId: md.campaignId || "",
+        departmentCode: deptCode,
+        milestoneId: md.milestoneId || "",
+        milestoneSubtaskId: md.milestoneSubtaskId,
+        milestoneTitle: md.milestoneTitle || "",
+        title: md.title,
+        description: md.description || "",
+        accountableOwnerId: resolvedOwnerId,
+        accountableOwnerName: resolvedOwnerName,
+        collaboratorIds: [],
+        reviewerId: resolvedReviewerId,
+        startDate: md.startDate || `${md.year}-${String(md.month).padStart(2, "0")}-01`,
+        dueDate: md.dueDate,
+        priority: md.priority,
+        expectedResult: "",
+        measurementType: "milestone",
+        targetValue: md.targetValue || 1,
+        unit: md.unit || "deliverable",
+        weight: md.weight || 10,
+        dependencies: [],
+        acceptanceCriteria: md.acceptanceCriteria || "",
+        evidenceRequirements: md.evidenceRequirements || "",
+      });
+      changed = true;
+    } else {
+      const cur = nextAssignments[existingIdx];
+      const nextMsId = md.milestoneId || "";
+      const nextMsTitle = md.milestoneTitle || "";
+      const shouldFillOwner = !cur.accountableOwnerId && Boolean(resolvedOwnerId);
+      const shouldFillReviewer = !cur.reviewerId && Boolean(resolvedReviewerId);
+      const shouldFillStartDate = !cur.startDate && Boolean(md.startDate);
+      if (
+        cur.milestoneId !== nextMsId ||
+        (cur.milestoneTitle || "") !== nextMsTitle ||
+        cur.departmentCode !== deptCode ||
+        shouldFillOwner ||
+        shouldFillReviewer ||
+        shouldFillStartDate
+      ) {
+        nextAssignments[existingIdx] = {
+          ...cur,
+          milestoneId: nextMsId,
+          milestoneTitle: nextMsTitle,
+          departmentCode: deptCode,
+          ...(shouldFillOwner
+            ? {
+                accountableOwnerId: resolvedOwnerId,
+                accountableOwnerName: resolvedOwnerName,
+              }
+            : {}),
+          ...(shouldFillReviewer ? { reviewerId: resolvedReviewerId } : {}),
+          ...(shouldFillStartDate ? { startDate: md.startDate || "" } : {}),
+        };
+        changed = true;
+      }
+    }
+  }
+
+  if (!changed) {
+    return { payload, changed: false };
+  }
+
+  return {
+    payload: {
+      ...payload,
+      departmentMissions: nextDeptMissions,
+      monthlyDeliverables: nextDeliverables,
+      assignments: nextAssignments,
+    },
+    changed: true,
+  };
 }

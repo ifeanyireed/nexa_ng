@@ -86,14 +86,15 @@ export async function POST(request: Request) {
     } else if (kind === "objective") {
       await sql`
         INSERT INTO strategy_objectives (
-          id, tenant_slug, mission_id, business_line_id, quarter, objective_type,
-          title, success_indicators, target_value, unit, weight, sponsor_id
+          id, tenant_slug, mission_id, business_line_id, department_code, quarter, objective_type,
+          title, success_indicators, target_value, unit, weight, start_date, end_date, sponsor_id
         ) VALUES (
           ${id}, ${tenantSlug}, ${String(body.missionId || "")}, ${String(body.businessLineId || "")},
+          ${String(body.departmentCode || "")},
           ${body.quarter ? Number(body.quarter) : null}, ${String(body.objectiveType || "financial")},
           ${String(body.title || "").trim()}, ${JSON.stringify(body.successIndicators || [])}::jsonb,
           ${Number(body.targetValue || 0)}, ${String(body.unit || "")},
-          ${Number(body.weight || 0)}, ${String(body.sponsorId || actor.id)}
+          ${Number(body.weight || 0)}, ${body.startDate || null}, ${body.endDate || null}, ${String(body.sponsorId || actor.id)}
         );
       `;
     } else if (kind === "monthly_target") {

@@ -1,7 +1,7 @@
 "use client";
 
 import React, { useEffect, useState } from "react";
-import { CalendarClock, Copy } from "lucide-react";
+import { CalendarClock, Copy, X } from "lucide-react";
 import {
   fetchStrategyDirectory,
   strategyFetch,
@@ -31,6 +31,40 @@ export function MissionCalendarView({ portalScope }: { portalScope: PortalScope 
     dueDate: string;
     reason: string;
   } | null>(null);
+  const [subtaskDrafts, setSubtaskDrafts] = useState<Record<string, string>>({});
+
+  type MilestoneSubtask = { id: string; title: string; completed: boolean };
+
+  const normalizeSubtasks = (raw: any): MilestoneSubtask[] => {
+    if (Array.isArray(raw)) return raw;
+    if (typeof raw === "string") {
+      try {
+        const parsed = JSON.parse(raw);
+        return Array.isArray(parsed) ? parsed : [];
+      } catch {
+        return [];
+      }
+    }
+    return [];
+  };
+
+  const updateMilestoneSubtasks = async (m: any, nextSubtasks: MilestoneSubtask[]) => {
+    setData((prev: any) => ({
+      ...prev,
+      milestones: (prev.milestones || []).map((item: any) =>
+        item.id === m.id ? { ...item, subtasks: nextSubtasks } : item
+      ),
+    }));
+    const res = await strategyFetch("/api/erp/strategy/calendar", {
+      method: "PATCH",
+      body: JSON.stringify({ id: m.id, subtasks: nextSubtasks }),
+    });
+    const j = await res.json();
+    if (!res.ok) {
+      setMsg(j.error || "Failed to update sub-tasks");
+      await load();
+    }
+  };
 
   const shiftIsoDate = (isoDate: string, days = 0, months = 0): string => {
     const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec((isoDate || "").slice(0, 10));
@@ -145,6 +179,11 @@ export function MissionCalendarView({ portalScope }: { portalScope: PortalScope 
           ownerId: m.owner_id || "",
           description: m.description || "",
           status: "planned",
+          subtasks: normalizeSubtasks(m.subtasks).map((st) => ({
+            ...st,
+            id: `st-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+            completed: false,
+          })),
         }),
       });
       const j = await res.json();
@@ -491,60 +530,163 @@ export function MissionCalendarView({ portalScope }: { portalScope: PortalScope 
           <p className="text-xs text-slate-500">No milestones scheduled yet.</p>
         ) : (
           <div className="space-y-2.5">
-            {data.milestones.map((m: any) => (
-              <div key={m.id} className="p-3 rounded-xl border border-slate-200 flex flex-wrap items-center justify-between gap-3 text-xs">
-                <div>
-                  <span className="font-bold text-slate-900">{m.title}</span>
-                  <p className="text-slate-500 mt-0.5">
-                    {m.department_code || "Company-wide"} • {String(m.start_date).slice(0, 10)} → {String(m.due_date).slice(0, 10)}
-                  </p>
-                </div>
-                <div className="flex items-center gap-2">
-                  <NexaBadge variant="neutral">{m.category}</NexaBadge>
-                  {canCreate ? (
-                    <select
-                      value={m.status}
-                      onChange={(e) => updateStatus(m.id, e.target.value)}
-                      className="px-2 py-1 rounded-lg border border-slate-200 text-xs bg-white"
-                    >
-                      <option value="planned">planned</option>
-                      <option value="in_progress">in_progress</option>
-                      <option value="completed">completed</option>
-                      <option value="delayed">delayed</option>
-                      <option value="blocked">blocked</option>
-                    </select>
-                  ) : (
-                    <NexaBadge variant={m.status === "completed" ? "success" : "warning"}>{m.status}</NexaBadge>
+            {data.milestones.map((m: any, mIdx: number) => {
+              const subtasks = normalizeSubtasks(m.subtasks);
+              const doneCount = subtasks.filter((s) => s.completed).length;
+              return (
+                <div
+                  key={m.id}
+                  className={`p-3 rounded-xl border space-y-2.5 text-xs ${
+                    mIdx % 2 === 1
+                      ? "border-slate-300/80 bg-slate-100/90"
+                      : "border-slate-200 bg-white"
+                  }`}
+                >
+                  <div className="flex flex-wrap items-center justify-between gap-3">
+                    <div>
+                      <span className="font-bold text-slate-900">{m.title}</span>
+                      <p className="text-slate-500 mt-0.5">
+                        {m.department_code || "Company-wide"} • {String(m.start_date).slice(0, 10)} → {String(m.due_date).slice(0, 10)}
+                        {subtasks.length > 0 && ` • ${doneCount}/${subtasks.length} sub-tasks`}
+                      </p>
+                    </div>
+                    <div className="flex items-center gap-2">
+                      <NexaBadge variant="neutral">{m.category}</NexaBadge>
+                      {canCreate ? (
+                        <select
+                          value={m.status}
+                          onChange={(e) => updateStatus(m.id, e.target.value)}
+                          className="px-2 py-1 rounded-lg border border-slate-200 text-xs bg-white"
+                        >
+                          <option value="planned">planned</option>
+                          <option value="in_progress">in_progress</option>
+                          <option value="completed">completed</option>
+                          <option value="delayed">delayed</option>
+                          <option value="blocked">blocked</option>
+                        </select>
+                      ) : (
+                        <NexaBadge variant={m.status === "completed" ? "success" : "warning"}>{m.status}</NexaBadge>
+                      )}
+                      {canCreate && (
+                        <>
+                          <button
+                            type="button"
+                            title="Duplicate milestone"
+                            disabled={saving}
+                            onClick={() => duplicateMilestone(m)}
+                            className="text-slate-500 hover:text-indigo-600 inline-flex items-center gap-1 font-semibold"
+                          >
+                            <Copy className="w-3.5 h-3.5" /> Duplicate
+                          </button>
+                          <button
+                            type="button"
+                            title="Reschedule milestone"
+                            onClick={() => openReschedule(m)}
+                            className={`inline-flex items-center gap-1 font-semibold ${
+                              rescheduleTarget?.id === m.id ? "text-indigo-600" : "text-slate-500 hover:text-indigo-600"
+                            }`}
+                          >
+                            <CalendarClock className="w-3.5 h-3.5" /> Reschedule
+                          </button>
+                          <button onClick={() => deleteMilestone(m.id)} className="text-rose-600 hover:underline font-semibold">
+                            Delete
+                          </button>
+                        </>
+                      )}
+                    </div>
+                  </div>
+                  {(subtasks.length > 0 || canCreate) && (
+                    <div className="p-2.5 rounded-lg border border-slate-200 bg-white space-y-2">
+                      <div className="flex items-center justify-between">
+                        <span className="text-[11px] font-bold text-slate-700">Sub-tasks</span>
+                        {subtasks.length > 0 && (
+                          <span className="text-[10px] font-semibold px-1.5 py-0.5 rounded-full bg-white border border-slate-200 text-slate-600">
+                            {doneCount}/{subtasks.length} done
+                          </span>
+                        )}
+                      </div>
+                      {subtasks.length > 0 && (
+                        <div className="space-y-1.5">
+                          {subtasks.map((st) => (
+                            <div key={st.id} className="flex items-center gap-2 text-xs">
+                              <input
+                                type="checkbox"
+                                disabled={!canCreate}
+                                checked={st.completed}
+                                onChange={() =>
+                                  updateMilestoneSubtasks(
+                                    m,
+                                    subtasks.map((item) =>
+                                      item.id === st.id ? { ...item, completed: !item.completed } : item
+                                    )
+                                  )
+                                }
+                                className="rounded border-slate-300 text-indigo-600 focus:ring-indigo-500 cursor-pointer"
+                              />
+                              <span className={`flex-1 ${st.completed ? "line-through text-slate-400" : "text-slate-700"}`}>
+                                {st.title}
+                              </span>
+                              {canCreate && (
+                                <button
+                                  type="button"
+                                  title="Remove sub-task"
+                                  onClick={() =>
+                                    updateMilestoneSubtasks(
+                                      m,
+                                      subtasks.filter((item) => item.id !== st.id)
+                                    )
+                                  }
+                                  className="text-slate-400 hover:text-rose-600"
+                                >
+                                  <X className="w-3.5 h-3.5" />
+                                </button>
+                              )}
+                            </div>
+                          ))}
+                        </div>
+                      )}
+                      {canCreate && (
+                        <div className="flex items-center gap-1.5">
+                          <input
+                            value={subtaskDrafts[m.id] || ""}
+                            onChange={(e) => setSubtaskDrafts((prev) => ({ ...prev, [m.id]: e.target.value }))}
+                            onKeyDown={(e) => {
+                              if (e.key === "Enter") {
+                                e.preventDefault();
+                                const title = (subtaskDrafts[m.id] || "").trim();
+                                if (!title) return;
+                                updateMilestoneSubtasks(m, [
+                                  ...subtasks,
+                                  { id: `st-${Date.now()}-${Math.random().toString(36).slice(2, 5)}`, title, completed: false },
+                                ]);
+                                setSubtaskDrafts((prev) => ({ ...prev, [m.id]: "" }));
+                              }
+                            }}
+                            placeholder="Add a milestone sub-task..."
+                            className="flex-1 px-2.5 py-1 rounded-md border border-slate-200 text-xs bg-white focus:outline-none focus:border-indigo-400"
+                          />
+                          <button
+                            type="button"
+                            onClick={() => {
+                              const title = (subtaskDrafts[m.id] || "").trim();
+                              if (!title) return;
+                              updateMilestoneSubtasks(m, [
+                                ...subtasks,
+                                { id: `st-${Date.now()}-${Math.random().toString(36).slice(2, 5)}`, title, completed: false },
+                              ]);
+                              setSubtaskDrafts((prev) => ({ ...prev, [m.id]: "" }));
+                            }}
+                            className="px-2.5 py-1 rounded-md bg-slate-900 text-white text-[11px] font-semibold hover:bg-slate-800 shrink-0"
+                          >
+                            Add
+                          </button>
+                        </div>
+                      )}
+                    </div>
                   )}
-                  {canCreate && (
-                    <>
-                      <button
-                        type="button"
-                        title="Duplicate milestone"
-                        disabled={saving}
-                        onClick={() => duplicateMilestone(m)}
-                        className="text-slate-500 hover:text-indigo-600 inline-flex items-center gap-1 font-semibold"
-                      >
-                        <Copy className="w-3.5 h-3.5" /> Duplicate
-                      </button>
-                      <button
-                        type="button"
-                        title="Reschedule milestone"
-                        onClick={() => openReschedule(m)}
-                        className={`inline-flex items-center gap-1 font-semibold ${
-                          rescheduleTarget?.id === m.id ? "text-indigo-600" : "text-slate-500 hover:text-indigo-600"
-                        }`}
-                      >
-                        <CalendarClock className="w-3.5 h-3.5" /> Reschedule
-                      </button>
-                      <button onClick={() => deleteMilestone(m.id)} className="text-rose-600 hover:underline font-semibold">
-                        Delete
-                      </button>
-                    </>
-                  )}
                 </div>
-              </div>
-            ))}
+              );
+            })}
           </div>
         )}
       </NexaCard>

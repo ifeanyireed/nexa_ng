@@ -31,6 +31,12 @@ export interface PlanTierDefinition {
     posRegistersLimit: number | "Unlimited";
     warehouseDepotsLimit: number | "Unlimited";
     byokAllowed: boolean;
+    socialQuotas?: {
+      maxSocialAccounts: number;
+      monthlyScheduledPosts: number;
+      aiSocialCredits: number;
+      automationRulesLimit: number;
+    };
   };
   takeRates: {
     directCheckoutPct: number;
@@ -49,6 +55,7 @@ export interface PlanTierDefinition {
   erpModules: {
     overview: boolean;
     crm: boolean;
+    social: boolean;
     sales_closer: boolean;
     employee: boolean;
     manager: boolean;
@@ -105,6 +112,12 @@ export const PLAN_TIERS: Record<PlanTierKey, PlanTierDefinition> = {
       posRegistersLimit: 0,
       warehouseDepotsLimit: 1,
       byokAllowed: false,
+      socialQuotas: {
+        maxSocialAccounts: 1,
+        monthlyScheduledPosts: 15,
+        aiSocialCredits: 20,
+        automationRulesLimit: 1,
+      },
     },
     takeRates: {
       directCheckoutPct: 2.5,
@@ -123,6 +136,7 @@ export const PLAN_TIERS: Record<PlanTierKey, PlanTierDefinition> = {
     erpModules: {
       overview: true,
       crm: false,
+      social: false,
       sales_closer: false,
       employee: false,
       manager: false,
@@ -172,6 +186,12 @@ export const PLAN_TIERS: Record<PlanTierKey, PlanTierDefinition> = {
       posRegistersLimit: 0,
       warehouseDepotsLimit: 1,
       byokAllowed: false,
+      socialQuotas: {
+        maxSocialAccounts: 2,
+        monthlyScheduledPosts: 50,
+        aiSocialCredits: 50,
+        automationRulesLimit: 2,
+      },
     },
     takeRates: {
       directCheckoutPct: 2.0,
@@ -190,6 +210,7 @@ export const PLAN_TIERS: Record<PlanTierKey, PlanTierDefinition> = {
     erpModules: {
       overview: true,
       crm: false,
+      social: false,
       sales_closer: false,
       employee: true,
       manager: false,
@@ -241,6 +262,12 @@ export const PLAN_TIERS: Record<PlanTierKey, PlanTierDefinition> = {
       posRegistersLimit: 2,
       warehouseDepotsLimit: 1,
       byokAllowed: false,
+      socialQuotas: {
+        maxSocialAccounts: 5,
+        monthlyScheduledPosts: 250,
+        aiSocialCredits: 300,
+        automationRulesLimit: 10,
+      },
     },
     takeRates: {
       directCheckoutPct: 1.5,
@@ -259,6 +286,7 @@ export const PLAN_TIERS: Record<PlanTierKey, PlanTierDefinition> = {
     erpModules: {
       overview: true,
       crm: true,
+      social: true,
       sales_closer: true,
       employee: true,
       manager: true,
@@ -309,6 +337,12 @@ export const PLAN_TIERS: Record<PlanTierKey, PlanTierDefinition> = {
       posRegistersLimit: 10,
       warehouseDepotsLimit: 5,
       byokAllowed: true,
+      socialQuotas: {
+        maxSocialAccounts: 15,
+        monthlyScheduledPosts: 1000,
+        aiSocialCredits: 1500,
+        automationRulesLimit: 50,
+      },
     },
     takeRates: {
       directCheckoutPct: 1.0,
@@ -327,6 +361,7 @@ export const PLAN_TIERS: Record<PlanTierKey, PlanTierDefinition> = {
     erpModules: {
       overview: true,
       crm: true,
+      social: true,
       sales_closer: true,
       employee: true,
       manager: true,
@@ -377,6 +412,12 @@ export const PLAN_TIERS: Record<PlanTierKey, PlanTierDefinition> = {
       posRegistersLimit: "Unlimited",
       warehouseDepotsLimit: "Unlimited",
       byokAllowed: true,
+      socialQuotas: {
+        maxSocialAccounts: 100,
+        monthlyScheduledPosts: 10000,
+        aiSocialCredits: 10000,
+        automationRulesLimit: 500,
+      },
     },
     takeRates: {
       directCheckoutPct: 0.5,
@@ -395,6 +436,7 @@ export const PLAN_TIERS: Record<PlanTierKey, PlanTierDefinition> = {
     erpModules: {
       overview: true,
       crm: true,
+      social: true,
       sales_closer: true,
       employee: true,
       manager: true,
@@ -476,6 +518,18 @@ export const MODULE_ADDONS: ModuleAddonDefinition[] = [
     description:
       "Autonomous AI phone caller with Nigerian PSTN/SIP (+234 Voicebip), call transcripts, and unsupervised WhatsApp auto-dialogue.",
     overageNote: "Includes 250 AI voice mins (+₦120/min or BYOK SIP)",
+  },
+  {
+    key: "social_media_suite",
+    name: "Ofia Social Media Manager Suite",
+    moduleKeys: ["social"],
+    monthlyPriceNGN: 25000,
+    formattedPrice: "+₦25,000 / mo",
+    badge: "Social",
+    includedFromTier: "GROWTH",
+    description:
+      "Multi-channel OAuth vault, content calendar, Shop catalog sync, DM-to-order automation, AI studio, link-in-bio, creators, and verified ROI.",
+    overageNote: "Included free on Growth, Scale & Enterprise tiers",
   },
 ];
 

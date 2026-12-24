@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import {
   recordAccountingAudit,
+  resolveAccountingCompany,
   resolveAccountingTenant,
 } from "@/lib/accounting-db";
 
@@ -12,15 +13,27 @@ export async function GET(request: Request) {
   const { tenantSlug, sql } = ctx;
 
   try {
-    const rows = await sql`
-      SELECT * FROM accounting_recurring_journals
-      WHERE LOWER(tenant_slug) = ${tenantSlug}
-      ORDER BY created_at DESC;
-    `;
+    const compCtx = await resolveAccountingCompany(request, sql, tenantSlug);
+    if (!compCtx.ok) return compCtx.response;
+    const { companyId, isConsolidated } = compCtx;
+
+    const rows = isConsolidated
+      ? await sql`
+          SELECT * FROM accounting_recurring_journals
+          WHERE LOWER(tenant_slug) = ${tenantSlug}
+          ORDER BY created_at DESC;
+        `
+      : await sql`
+          SELECT * FROM accounting_recurring_journals
+          WHERE LOWER(tenant_slug) = ${tenantSlug}
+            AND company_id = ${companyId}
+          ORDER BY created_at DESC;
+        `;
     return NextResponse.json({
       success: true,
       templates: rows.map((r: any) => ({
         id: r.id,
+        companyId: r.company_id,
         profileName: r.profile_name,
         frequency: r.frequency,
         startDate: r.start_date,
@@ -47,14 +60,20 @@ export async function POST(request: Request) {
   const { tenantSlug, sql } = ctx;
 
   try {
+    const compCtx = await resolveAccountingCompany(request, sql, tenantSlug, body, {
+      requireSpecificCompany: true,
+    });
+    if (!compCtx.ok) return compCtx.response;
+    const { companyId } = compCtx;
+
     const id = `recj-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
     const actorName = String(body.actorName || "Accountant");
     await sql`
       INSERT INTO accounting_recurring_journals (
-        id, tenant_slug, profile_name, frequency, start_date, end_date, next_run_date,
+        id, tenant_slug, company_id, profile_name, frequency, start_date, end_date, next_run_date,
         debit_account, credit_account, amount, status
       ) VALUES (
-        ${id}, ${tenantSlug}, ${String(body.profileName || "").trim()},
+        ${id}, ${tenantSlug}, ${companyId}, ${String(body.profileName || "").trim()},
         ${String(body.frequency || "Monthly")}, ${String(body.startDate || "")},
         ${String(body.endDate || "")}, ${String(body.nextRunDate || body.startDate || "")},
         ${String(body.debitAccount || "")}, ${String(body.creditAccount || "")},
@@ -63,6 +82,7 @@ export async function POST(request: Request) {
     `;
     await recordAccountingAudit(sql, {
       tenantSlug,
+      companyId,
       actorName,
       action: `Created Recurring Journal Template (${body.profileName})`,
       section: "Recurring Journals",

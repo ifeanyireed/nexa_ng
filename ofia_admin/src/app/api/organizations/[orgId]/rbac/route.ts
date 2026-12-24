@@ -4,6 +4,8 @@ import { neon } from "@neondatabase/serverless";
 
 export const dynamic = "force-dynamic";
 
+let socialColEnsured = false;
+
 const rawUserUrl =
   process.env.USER_SERVICE_URL ||
   process.env.NEXT_PUBLIC_USERS_API ||
@@ -32,8 +34,14 @@ export async function GET(
   if (MASTER_CONNECTION_STRING) {
     try {
       const masterSql = neon(MASTER_CONNECTION_STRING);
+      if (!socialColEnsured) {
+        try {
+          await masterSql`ALTER TABLE platform_tenants ADD COLUMN IF NOT EXISTS social_sub_modules JSONB DEFAULT '{}'::jsonb;`;
+          socialColEnsured = true;
+        } catch {}
+      }
       const [tenant] = await masterSql`
-        SELECT id, slug, database_url, erp_modules, shop_sub_modules, mobility_sub_modules
+        SELECT id, slug, database_url, erp_modules, shop_sub_modules, mobility_sub_modules, social_sub_modules
         FROM platform_tenants
         WHERE LOWER(slug) = ${cleanOrg}
            OR REPLACE(LOWER(slug), '-', '') = REPLACE(${cleanOrg}, '-', '')
@@ -95,6 +103,16 @@ export async function GET(
                 matrix[rKey].strategy = false;
               }
             }
+            if (key === "social") {
+              for (const rKey of Object.keys(matrix)) {
+                matrix[rKey].social = false;
+                for (const mKey of Object.keys(matrix[rKey])) {
+                  if (mKey.startsWith("social_")) {
+                    matrix[rKey][mKey] = false;
+                  }
+                }
+              }
+            }
           } else if (isEnabled === true) {
             if (!matrix.admin) matrix.admin = {};
             if (!matrix.tenant_provision) matrix.tenant_provision = {};
@@ -118,6 +136,38 @@ export async function GET(
               matrix.manager.strategy = true;
               matrix.hr.strategy = true;
               matrix.employee.strategy = true;
+            }
+            if (key === "social") {
+              for (const roleKey of ["marketer", "md", "general_manager", "manager"]) {
+                if (!matrix[roleKey]) matrix[roleKey] = {};
+                matrix[roleKey].social = true;
+              }
+            }
+          }
+        }
+
+        // Apply social_sub_modules ground truth when social module is enabled
+        const socialSubModules = tenant.social_sub_modules;
+        if (erpModules.social === true && socialSubModules && typeof socialSubModules === "object") {
+          for (const [subKey, subVal] of Object.entries(socialSubModules as Record<string, boolean>)) {
+            const subEnabled = Boolean(subVal);
+            for (const roleKey of ["admin", "tenant_provision", "marketer", "md", "general_manager", "manager"]) {
+              if (!matrix[roleKey]) matrix[roleKey] = {};
+              matrix[roleKey][subKey] = subEnabled;
+            }
+          }
+          if (!matrix.sales_closer) matrix.sales_closer = {};
+          matrix.sales_closer.social_inbox = Boolean(socialSubModules.social_inbox);
+          if (!matrix.employee) matrix.employee = {};
+          matrix.employee.social_advocacy = Boolean(socialSubModules.social_advocacy);
+          if (!matrix.accountant) matrix.accountant = {};
+          matrix.accountant.social_roi_accounting = Boolean(socialSubModules.social_roi_accounting);
+          if (!matrix.dispatcher) matrix.dispatcher = {};
+          matrix.dispatcher.social_listening = Boolean(socialSubModules.social_listening);
+        } else if (erpModules.social === false && socialSubModules && typeof socialSubModules === "object") {
+          for (const subKey of Object.keys(socialSubModules as Record<string, boolean>)) {
+            for (const rKey of Object.keys(matrix)) {
+              matrix[rKey][subKey] = false;
             }
           }
         }

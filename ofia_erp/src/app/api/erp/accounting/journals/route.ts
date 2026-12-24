@@ -4,6 +4,7 @@ import {
   findLockedPeriodForDate,
   normalizeIsoDate,
   recordAccountingAudit,
+  resolveAccountingCompany,
   resolveAccountingTenant,
 } from "@/lib/accounting-db";
 
@@ -15,17 +16,26 @@ export async function GET(request: Request) {
   const { tenantSlug, sql } = ctx;
 
   try {
-    const url = new URL(request.url);
-    const companyId = url.searchParams.get("companyId") || "default";
+    const compCtx = await resolveAccountingCompany(request, sql, tenantSlug);
+    if (!compCtx.ok) return compCtx.response;
+    const { companyId, isConsolidated } = compCtx;
 
-    const headers = await sql`
-      SELECT *
-      FROM accounting_journals
-      WHERE LOWER(tenant_slug) = ${tenantSlug}
-        AND company_id = ${companyId}
-      ORDER BY created_at DESC
-      LIMIT 500;
-    `;
+    const headers = isConsolidated
+      ? await sql`
+          SELECT *
+          FROM accounting_journals
+          WHERE LOWER(tenant_slug) = ${tenantSlug}
+          ORDER BY created_at DESC
+          LIMIT 500;
+        `
+      : await sql`
+          SELECT *
+          FROM accounting_journals
+          WHERE LOWER(tenant_slug) = ${tenantSlug}
+            AND company_id = ${companyId}
+          ORDER BY created_at DESC
+          LIMIT 500;
+        `;
 
     const lines = await sql`
       SELECT *
@@ -99,7 +109,12 @@ export async function POST(request: Request) {
   const { tenantSlug, sql } = ctx;
 
   try {
-    const companyId = String(body.companyId || "default");
+    const compCtx = await resolveAccountingCompany(request, sql, tenantSlug, body, {
+      requireSpecificCompany: true,
+    });
+    if (!compCtx.ok) return compCtx.response;
+    const { companyId } = compCtx;
+
     const entryDate = normalizeIsoDate(String(body.entryDate || body.date || new Date().toISOString().slice(0, 10)));
     const reference = String(body.reference || "").trim();
     const description = String(body.description || "").trim();

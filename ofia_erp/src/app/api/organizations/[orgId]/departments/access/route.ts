@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
-import { getTenantSql } from "@/lib/tenant-db-resolver";
+import { getTenantSql, isTransientDbNetworkError } from "@/lib/tenant-db-resolver";
 
 export const dynamic = "force-dynamic";
 
@@ -46,9 +46,10 @@ export async function GET(
     return NextResponse.json(mapped);
   } catch (err: any) {
     console.error("[Org Department Access GET] Error:", err);
+    const status = isTransientDbNetworkError(err) ? 503 : 500;
     return NextResponse.json(
       { success: false, error: "Failed to fetch departments: " + err.message },
-      { status: 500 }
+      { status }
     );
   }
 }

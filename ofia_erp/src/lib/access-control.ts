@@ -191,6 +191,14 @@ export const ERP_MODULES: ErpModuleDef[] = [
     badge: "CRM",
   },
   {
+    key: "social",
+    label: "Ofia Social Media Manager",
+    category: "Ofia Enterprise Suite",
+    description: "Multi-channel publishing, unified social inbox, DM-to-order automation, AI studio, link-in-bio, creators, and verified ROI.",
+    href: "/erp/admin/social",
+    badge: "Social",
+  },
+  {
     key: "marketplace",
     label: "Ofia Marketplace Manager",
     category: "Operations",
@@ -318,6 +326,14 @@ export const ASSIGNABLE_PAGES: AssignablePage[] = [
     badge: "CRM",
   },
   {
+    key: "social",
+    label: "Ofia Social Media Manager",
+    description: "Multi-channel publishing, unified social inbox, DM-to-order automation, AI studio, link-in-bio, creators, and verified ROI.",
+    route: "/erp/admin/social",
+    category: "Ofia Enterprise Suite",
+    badge: "Social",
+  },
+  {
     key: "manager",
     label: "Manager Portal",
     description: "Direct reports appraisal evaluation, scoring verifications, return notes, and calibrations.",
@@ -437,9 +453,9 @@ export function getDefaultPagesForRole(role: RoleKey | string, designation?: str
     case "admin":
       return ASSIGNABLE_PAGES.map((p) => p.key);
     case "md":
-      return ["employee", "md", "strategy", "crm", "accounting", "hr", "workforce", "shop", "mobility"];
+      return ["employee", "md", "strategy", "crm", "social", "accounting", "hr", "workforce", "shop", "mobility"];
     case "general_manager":
-      return ["strategy", "employee"];
+      return ["strategy", "social", "employee"];
     case "manager":
       return ["employee", "manager"];
     case "hr":
@@ -449,7 +465,7 @@ export function getDefaultPagesForRole(role: RoleKey | string, designation?: str
     case "accounts_receivable":
       return ["employee", "accounting"];
     case "marketer":
-      return ["employee", "crm", "ai", "marketplace"];
+      return ["employee", "crm", "social", "ai", "marketplace"];
     case "cashier":
       return ["employee", "shop"];
     case "inventory_officer":
@@ -505,6 +521,13 @@ export function isRouteOrModuleAssignedToUser(
       cleanPath.startsWith("/ops/crm") ||
       cleanPath.startsWith("/ops/calls") ||
       ["crm", "marketer", "calls", "leads", "sales_closer"].includes(reqMod)
+    )) return true;
+
+    // Social Media Manager
+    if (p === "social" && (
+      cleanPath.startsWith("/erp/admin/social") ||
+      reqMod === "social" ||
+      reqMod.startsWith("social_")
     )) return true;
 
     // Sales Closer Portal

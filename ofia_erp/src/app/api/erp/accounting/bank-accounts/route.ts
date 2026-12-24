@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import {
   recordAccountingAudit,
+  resolveAccountingCompany,
   resolveAccountingTenant,
 } from "@/lib/accounting-db";
 
@@ -12,15 +13,28 @@ export async function GET(request: Request) {
   const { tenantSlug, sql } = ctx;
 
   try {
-    const rows = await sql`
-      SELECT *
-      FROM accounting_bank_accounts
-      WHERE LOWER(tenant_slug) = ${tenantSlug}
-      ORDER BY created_at DESC;
-    `;
+    const compCtx = await resolveAccountingCompany(request, sql, tenantSlug);
+    if (!compCtx.ok) return compCtx.response;
+    const { companyId, isConsolidated, primaryCompany } = compCtx;
+
+    const rows = isConsolidated
+      ? await sql`
+          SELECT *
+          FROM accounting_bank_accounts
+          WHERE LOWER(tenant_slug) = ${tenantSlug}
+          ORDER BY created_at DESC;
+        `
+      : await sql`
+          SELECT *
+          FROM accounting_bank_accounts
+          WHERE LOWER(tenant_slug) = ${tenantSlug}
+            AND company_id = ${companyId}
+          ORDER BY created_at DESC;
+        `;
 
     const accounts = rows.map((r: any) => ({
       id: r.id,
+      companyId: r.company_id,
       bankName: r.bank_name,
       accountNumber: r.account_number,
       holderName: r.holder_name,
@@ -31,8 +45,11 @@ export async function GET(request: Request) {
       status: r.status,
     }));
 
-    // Also include any tenant bank accounts stored in the legacy service_erp `bank_accounts` table
-    const legacyCheck = await sql`SELECT to_regclass('public.bank_accounts') AS tbl;`;
+    // Also include any tenant bank accounts stored in the legacy service_erp `bank_accounts` table for primary/consolidated view
+    const legacyCheck =
+      isConsolidated || companyId === primaryCompany.id
+        ? await sql`SELECT to_regclass('public.bank_accounts') AS tbl;`
+        : null;
     if (legacyCheck?.[0]?.tbl) {
       const legacyRows = await sql`
         SELECT id, name, account_no, bank_name, currency, status, balance
@@ -84,6 +101,12 @@ export async function POST(request: Request) {
   const { tenantSlug, sql } = ctx;
 
   try {
+    const compCtx = await resolveAccountingCompany(request, sql, tenantSlug, body, {
+      requireSpecificCompany: true,
+    });
+    if (!compCtx.ok) return compCtx.response;
+    const { companyId } = compCtx;
+
     const bankName = String(body.bankName || "").trim();
     const chartAccount = String(body.chartAccount || "").trim();
     if (!bankName || !chartAccount) {
@@ -102,7 +125,7 @@ export async function POST(request: Request) {
         id, tenant_slug, company_id, bank_name, account_number, holder_name,
         account_type, chart_account, currency, opening_balance, status
       ) VALUES (
-        ${id}, ${tenantSlug}, ${String(body.companyId || "default")},
+        ${id}, ${tenantSlug}, ${companyId},
         ${bankName}, ${String(body.accountNumber || "")}, ${String(body.holderName || "")},
         ${String(body.accountType || "Bank")}, ${chartAccount},
         ${String(body.currency || "NGN")}, ${balance}, 'Active'
@@ -111,6 +134,7 @@ export async function POST(request: Request) {
 
     await recordAccountingAudit(sql, {
       tenantSlug,
+      companyId,
       actorName,
       action: `Added Bank Account (${bankName})`,
       section: "Bank Accounts",

@@ -4,6 +4,7 @@ import React, { useState, useEffect, useRef, useMemo, useCallback } from "react"
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { RoleGuard } from "@/components/auth/RoleGuard";
+import { clearExpiredClientSessionAndRedirect, isJwtValidAndUnexpired } from "@/lib/jwt-session";
 import { AnnualMissionWizardModal } from "@/components/strategy/wizard/AnnualMissionWizardModal";
 import {
   LayoutDashboard,
@@ -76,6 +77,10 @@ import {
   Headphones,
   ExternalLink,
   CreditCard,
+  Share2,
+  Link2,
+  Globe,
+  Image as ImageIcon,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { NexaCard } from "@/components/nexa/NexaCard";
@@ -125,7 +130,7 @@ export interface ErpAdminShellProps {
   title?: string;
   subtitle?: string;
   action?: React.ReactNode;
-  activeModule?: "mission" | "ai" | "crm" | "marketplace" | "shop" | "inventory" | "pos" | "referrals" | "quests" | "finance" | "hr" | "md" | "employee" | "users" | "departments" | "mobility" | "dispatch" | "workforce" | "strategy";
+  activeModule?: "mission" | "ai" | "crm" | "social" | "marketplace" | "shop" | "inventory" | "pos" | "referrals" | "quests" | "finance" | "hr" | "md" | "employee" | "users" | "departments" | "mobility" | "dispatch" | "workforce" | "strategy";
   subTabs?: SubNavItem[];
   isLoading?: boolean;
 }
@@ -509,6 +514,11 @@ export function ErpAdminShell({
           ? document.cookie.match(/(?:^|;\s*)nexa_auth_token=([^;]*)/)?.[1]
           : null);
 
+      if (!storedToken || !isJwtValidAndUnexpired(storedToken)) {
+        clearExpiredClientSessionAndRedirect(pathname);
+        return;
+      }
+
       if (!storedErpUser && !storedToken && !user) {
         if (typeof window !== "undefined") {
           window.location.href = `/login?returnUrl=${encodeURIComponent(pathname)}`;
@@ -758,6 +768,7 @@ export function ErpAdminShell({
               (allowedPage === "strategy" && pathname.startsWith("/erp/strategy")) ||
               (allowedPage === "sales_closer" && (pathname.startsWith("/erp/ops/crm") || pathname.startsWith("/erp/ops/calls") || pathname.startsWith("/ops/calls") || pathname.startsWith("/ops/crm"))) ||
               (allowedPage === "crm" && (pathname.startsWith("/erp/admin/crm") || pathname.startsWith("/erp/marketer"))) ||
+              (allowedPage === "social" && pathname.startsWith("/erp/admin/social")) ||
               (allowedPage === "shop" && pathname.startsWith("/erp/admin/shop")) ||
               (allowedPage === "mobility" && pathname.startsWith("/erp/admin/mobility")) ||
               (allowedPage === "dispatch" && pathname.startsWith("/erp/admin/dispatch")) ||
@@ -956,6 +967,7 @@ export function ErpAdminShell({
         else if (pathname.includes("/admin/shop/referrals")) pageHeading = "Referrals & Rewards";
         else if (pathname.includes("/admin/mobility")) pageHeading = "Ofia Mobility Manager";
         else if (pathname.includes("/admin/dispatch") || pathname.includes("/ops/dispatch")) pageHeading = "Ofia Dispatch Manager";
+        else if (pathname.includes("/admin/social")) pageHeading = "Social Media Manager";
         else if (pathname.includes("/admin/users")) pageHeading = "Staff Directory & Roles";
         else if (pathname.startsWith("/erp/ops/calls") || pathname.startsWith("/ops/calls")) pageHeading = "Sales Closer Call Logger";
         else if (pathname.startsWith("/erp/ops/crm") || pathname.startsWith("/ops/crm")) pageHeading = "Sales Closer Portal";
@@ -1016,6 +1028,7 @@ export function ErpAdminShell({
 
     // 2. OFIA ENTERPRISE SUITE
     { label: "CRM & Marketing", icon: <BarChart3 className="w-6 h-6" />, href: "/erp/admin/crm", badge: "CRM", key: "crm", section: "Ofia Enterprise Suite" },
+    { label: "Social Media Manager", icon: <Share2 className="w-6 h-6" />, href: "/erp/admin/social", badge: "Social", key: "social", section: "Ofia Enterprise Suite" },
     { label: "Accounting & Ledgers", icon: <Layers className="w-6 h-6" />, href: "/erp/accountant", badge: "GL", key: "accounting", section: "Ofia Enterprise Suite" },
     { label: "HR & Appraisals", icon: <Users className="w-6 h-6" />, href: "/erp/hr", key: "hr", section: "Ofia Enterprise Suite" },
     { label: "Workforce Manager", icon: <Network className="w-6 h-6" />, href: "/erp/admin/workforce", badge: "OS", key: "workforce", section: "Ofia Enterprise Suite" },
@@ -1090,6 +1103,53 @@ export function ErpAdminShell({
       }
 
       return mobilityTabs;
+    }
+
+    if (pathname.startsWith("/erp/admin/social")) {
+      const isSocialSubAllowed = (key: string) => {
+        if (!permissionMatrix) return true;
+        const adminVal = permissionMatrix.admin?.[key];
+        const provVal = (permissionMatrix as any).tenant_provision?.[key];
+        if ((adminVal as any) === false || (provVal as any) === false) return false;
+        return true;
+      };
+
+      const socialTabs: SubNavItem[] = [
+        { label: "Overview", href: "/erp/admin/social", icon: <LayoutDashboard className="w-3.5 h-3.5" />, group: "Social Command" },
+      ];
+
+      if (isSocialSubAllowed("social_accounts")) {
+        socialTabs.push({ label: "Accounts", href: "/erp/admin/social/accounts", icon: <Globe className="w-3.5 h-3.5" />, badge: "OAuth", group: "Social Command" });
+      }
+      if (isSocialSubAllowed("social_calendar")) {
+        socialTabs.push({ label: "Calendar", href: "/erp/admin/social/calendar", icon: <Calendar className="w-3.5 h-3.5" />, group: "Publishing" });
+      }
+      if (isSocialSubAllowed("social_media_kit")) {
+        socialTabs.push({ label: "Media & Kit", href: "/erp/admin/social/media", icon: <ImageIcon className="w-3.5 h-3.5" />, group: "Publishing" });
+      }
+      if (isSocialSubAllowed("social_inbox")) {
+        socialTabs.push({ label: "Inbox", href: "/erp/admin/social/inbox", icon: <MessageSquare className="w-3.5 h-3.5" />, group: "Engagement" });
+      }
+      if (isSocialSubAllowed("social_automation")) {
+        socialTabs.push({ label: "Automation", href: "/erp/admin/social/automation", icon: <Zap className="w-3.5 h-3.5" />, group: "Engagement" });
+      }
+      if (isSocialSubAllowed("social_link_in_bio")) {
+        socialTabs.push({ label: "Link-in-Bio", href: "/erp/admin/social/bio", icon: <Link2 className="w-3.5 h-3.5" />, group: "Commerce & Growth" });
+      }
+      if (isSocialSubAllowed("social_creators")) {
+        socialTabs.push({ label: "Creators", href: "/erp/admin/social/creators", icon: <Gift className="w-3.5 h-3.5" />, group: "Commerce & Growth" });
+      }
+      if (isSocialSubAllowed("social_roi_accounting")) {
+        socialTabs.push({ label: "Paid & ROI", href: "/erp/admin/social/roi", icon: <DollarSign className="w-3.5 h-3.5" />, group: "Intelligence" });
+      }
+      if (isSocialSubAllowed("social_listening")) {
+        socialTabs.push({ label: "Listening", href: "/erp/admin/social/listening", icon: <Radio className="w-3.5 h-3.5" />, group: "Intelligence" });
+      }
+      if (isSocialSubAllowed("social_advocacy")) {
+        socialTabs.push({ label: "Advocacy", href: "/erp/admin/social/advocacy", icon: <Users className="w-3.5 h-3.5" />, group: "Commerce & Growth" });
+      }
+
+      return socialTabs;
     }
 
     if (pathname.startsWith("/erp/admin/dispatch")) {
@@ -1287,6 +1347,7 @@ export function ErpAdminShell({
         { label: "AP Verification & Payment", href: "/erp/accountant/expense/ap-payments", icon: <Send className="w-3.5 h-3.5" />, group: "Expense" },
         { label: "Direct Expenses", href: "/erp/accountant/expense/direct", icon: <Plus className="w-3.5 h-3.5" />, group: "Expense" },
         // 3. Accounting
+        { label: "Companies & Subsidiaries", href: "/erp/accountant/accounting/companies", icon: <Building2 className="w-3.5 h-3.5" />, group: "Accounting" },
         { label: "Chart of Accounts", href: "/erp/accountant/accounting/coa", icon: <FolderKanban className="w-3.5 h-3.5" />, group: "Accounting" },
         { label: "Vendors (AP)", href: "/erp/accountant/accounting/vendors", icon: <Building2 className="w-3.5 h-3.5" />, group: "Accounting" },
         { label: "Clients (AR)", href: "/erp/accountant/accounting/clients", icon: <Users className="w-3.5 h-3.5" />, group: "Accounting" },
@@ -1373,6 +1434,21 @@ export function ErpAdminShell({
       if (isStrategyActive) {
         tabs.push(
           { label: "My Missions & Deliverables", href: "/erp/employee/strategy", icon: <Target className="w-3.5 h-3.5" />, badge: "Mission" },
+        );
+      }
+
+      const isSocialActive = Boolean(
+        permissionMatrix &&
+          permissionMatrix.admin?.social !== false &&
+          (permissionMatrix as any)?.tenant_provision?.social !== false &&
+          (permissionMatrix as any)?.social_sub_modules?.social_advocacy !== false &&
+          (permissionMatrix.admin?.social === true ||
+            (permissionMatrix as any)?.tenant_provision?.social === true)
+      );
+
+      if (isSocialActive) {
+        tabs.push(
+          { label: "Brand Advocacy", href: "/erp/employee/advocacy", icon: <Share2 className="w-3.5 h-3.5" />, badge: "Share" },
         );
       }
 

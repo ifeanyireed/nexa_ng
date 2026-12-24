@@ -199,7 +199,7 @@ export function Stage10to11Governance({
             { label: "Dept Missions", val: payload.departmentMissions.length },
             { label: "Monthly Deliverables", val: payload.monthlyDeliverables.length },
             { label: "Staff Assignments", val: payload.assignments.length },
-            { label: "Non-Financial Obj.", val: payload.objectives.length },
+            { label: "Management Obj.", val: payload.objectives.length },
             { label: "Approved Campaigns", val: payload.campaigns.filter((c) => c.budgetApprovalStatus === "approved").length },
             { label: "Scoring Policy", val: payload.performanceRules.scoringPolicyName || "Not set" },
           ].map((s) => (

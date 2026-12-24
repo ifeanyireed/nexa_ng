@@ -62,6 +62,9 @@ export async function GET(request: Request) {
         committed_expenditure: committedExp,
         actual_expenditure: actualExp,
         remaining_budget: remainingBudget,
+        reported_qualified_leads: Number(c.reported_qualified_leads || 0),
+        reported_conversions: Number(c.reported_conversions || 0),
+        reported_acquisitions: Number(c.reported_acquisitions || 0),
         crmMetrics: crm
           ? {
               leadsGenerated: Number(crm.prospects_count || 0),
@@ -91,7 +94,13 @@ export async function GET(request: Request) {
       totalApprovedBudget: enrichedCampaigns.reduce((s: number, c: any) => s + c.approved_budget, 0),
       totalActualExpenditure: enrichedCampaigns.reduce((s: number, c: any) => s + c.actual_expenditure, 0),
       totalLeadsGenerated: enrichedCampaigns.reduce((s: number, c: any) => s + Number(c.crmMetrics?.leadsGenerated || 0), 0),
-      totalQualifiedLeads: enrichedCampaigns.reduce((s: number, c: any) => s + Number(c.crmMetrics?.qualifiedLeads || 0), 0),
+      totalQualifiedLeads: enrichedCampaigns.reduce(
+        (s: number, c: any) =>
+          s + Math.max(Number(c.reported_qualified_leads || 0), Number(c.crmMetrics?.qualifiedLeads || 0)),
+        0
+      ),
+      totalConversions: enrichedCampaigns.reduce((s: number, c: any) => s + Number(c.reported_conversions || 0), 0),
+      totalAcquisitions: enrichedCampaigns.reduce((s: number, c: any) => s + Number(c.reported_acquisitions || 0), 0),
       verifiedCollectedRevenue: accountingRevenue.collectedRevenue,
     };
 
@@ -298,6 +307,32 @@ export async function PATCH(request: Request) {
         entityType: "campaign",
         entityId: id,
         action: `status_${nextStatus}`,
+      });
+      return NextResponse.json({ success: true });
+    }
+
+    if (action === "update_reporting") {
+      if (!isExecutive(actor) && !isMarketingLead(actor)) {
+        return NextResponse.json({ success: false, error: "Unauthorized to update campaign reporting." }, { status: 403 });
+      }
+      const reportedQualifiedLeads = Number(body.reportedQualifiedLeads ?? 0);
+      const reportedConversions = Number(body.reportedConversions ?? 0);
+      const reportedAcquisitions = Number(body.reportedAcquisitions ?? 0);
+      await sql`
+        UPDATE strategy_campaigns
+        SET reported_qualified_leads = ${reportedQualifiedLeads},
+            reported_conversions = ${reportedConversions},
+            reported_acquisitions = ${reportedAcquisitions},
+            updated_at = NOW()
+        WHERE LOWER(tenant_slug) = ${tenantSlug} AND id = ${id};
+      `;
+      await recordStrategyAudit(sql, tenantSlug, {
+        actorId: actor.id,
+        actorRole: actor.role,
+        entityType: "campaign",
+        entityId: id,
+        action: "update_reporting",
+        afterState: { reportedQualifiedLeads, reportedConversions, reportedAcquisitions },
       });
       return NextResponse.json({ success: true });
     }

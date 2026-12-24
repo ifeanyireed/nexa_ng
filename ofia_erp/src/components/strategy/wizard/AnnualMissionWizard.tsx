@@ -26,6 +26,7 @@ import { NexaBadge } from "@/components/nexa/NexaBadge";
 import { strategyFetch } from "@/lib/strategy-client";
 import {
   createEmptyWizardPayload,
+  syncMilestonesToExecution,
   validateWizardStage,
   WIZARD_STAGES,
   type PlanMode,
@@ -96,6 +97,7 @@ export function AnnualMissionWizard({
 
   const autosaveTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const isDirty = useRef(false);
+  const lastMilestoneSyncKeyRef = useRef<string>("");
 
   const loadWizardData = useCallback(async () => {
     setLoading(true);
@@ -200,6 +202,57 @@ export function AnnualMissionWizard({
     setPayload(next);
     setNotice("");
   };
+
+  // Automatically sync Stage 4 milestones & sub-tasks into Stages 7, 8, and 9
+  useEffect(() => {
+    if (loading || draftStatus === "active") return;
+    if (currentStage !== 7 && currentStage !== 8 && currentStage !== 9) return;
+    if (!isExec && role !== "manager") return;
+
+    const milestonesSignature = payload.milestones
+      .map((m) =>
+        [
+          m.id,
+          m.title,
+          m.departmentCode,
+          m.quarter,
+          m.startDate,
+          m.dueDate,
+          m.acceptanceCriteria,
+          (m.subtasks || []).map((st) => `${st.id}:${st.title}`).join(","),
+        ].join("|")
+      )
+      .join(";");
+    const syncKey = `${draftId}|${currentStage}|${payload.planningPeriod.gmId || ""}|${payload.mission.coordinatorId || ""}|${staff.length}|${milestonesSignature}`;
+    if (lastMilestoneSyncKeyRef.current === syncKey) return;
+    lastMilestoneSyncKeyRef.current = syncKey;
+
+    const { payload: synced, changed } = syncMilestonesToExecution(
+      payload,
+      departments,
+      staff,
+      delegatedDepartments,
+      {
+        allowDeptMissions: isExec,
+        scopeDepartmentCode: isExec ? undefined : actor.department,
+      }
+    );
+    if (changed) {
+      handlePayloadChange(synced);
+    }
+  }, [
+    actor.department,
+    currentStage,
+    delegatedDepartments,
+    departments,
+    draftId,
+    draftStatus,
+    isExec,
+    loading,
+    payload,
+    role,
+    staff,
+  ]);
 
   const goNext = async () => {
     const issues = validateWizardStage(currentStage, payload);

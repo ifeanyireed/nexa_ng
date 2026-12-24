@@ -24,6 +24,7 @@ import {
 } from "lucide-react";
 
 import { AUTH_API } from "@/lib/api-client";
+import { JWT_SESSION_TTL_SECONDS, getRemainingJwtSeconds } from "@/lib/jwt-session";
 import { resolveAvatarUrl } from "@/lib/avatar";
 import { isRouteOrModuleAssignedToUser } from "@/lib/access-control";
 import {
@@ -218,7 +219,17 @@ export default function LoginPage({ initialTenantSlug, searchParams }: LoginPage
   const [showPassword, setShowPassword] = useState(false);
   const [isLoading, setIsLoading] = useState(false);
   const [error, setError] = useState("");
+  const [sessionExpiredNotice, setSessionExpiredNotice] = useState(false);
   const [rememberMe, setRememberMe] = useState(true);
+
+  React.useEffect(() => {
+    if (typeof window !== "undefined") {
+      const params = new URLSearchParams(window.location.search);
+      if (params.get("expired") === "1") {
+        setSessionExpiredNotice(true);
+      }
+    }
+  }, []);
   const [incompleteOnboardingNotice, setIncompleteOnboardingNotice] = useState<{
     slug: string;
     resumeUrl: string;
@@ -358,10 +369,13 @@ export default function LoginPage({ initialTenantSlug, searchParams }: LoginPage
             assignedPages: resolvedAssignedPages,
           })
         );
-        document.cookie = `nexa_auth_token=${encodeURIComponent(res.token)}; path=/; max-age=2592000; SameSite=Lax${domainAttr}`;
-        document.cookie = `nexa_user_role=${resolvedRole}; path=/; max-age=2592000; SameSite=Lax${domainAttr}`;
-        document.cookie = `nexa_user_email=${encodeURIComponent(normalizedEmail)}; path=/; max-age=2592000; SameSite=Lax${domainAttr}`;
-        document.cookie = `nexa_assigned_pages=${encodeURIComponent(JSON.stringify(resolvedAssignedPages))}; path=/; max-age=2592000; SameSite=Lax${domainAttr}`;
+        const cookieMaxAge =
+          getRemainingJwtSeconds(res.token, JWT_SESSION_TTL_SECONDS) ||
+          JWT_SESSION_TTL_SECONDS;
+        document.cookie = `nexa_auth_token=${encodeURIComponent(res.token)}; path=/; max-age=${cookieMaxAge}; SameSite=Lax${domainAttr}`;
+        document.cookie = `nexa_user_role=${resolvedRole}; path=/; max-age=${cookieMaxAge}; SameSite=Lax${domainAttr}`;
+        document.cookie = `nexa_user_email=${encodeURIComponent(normalizedEmail)}; path=/; max-age=${cookieMaxAge}; SameSite=Lax${domainAttr}`;
+        document.cookie = `nexa_assigned_pages=${encodeURIComponent(JSON.stringify(resolvedAssignedPages))}; path=/; max-age=${cookieMaxAge}; SameSite=Lax${domainAttr}`;
       }
 
       // Check if tenant onboarding is incomplete before routing into ERP
@@ -764,6 +778,13 @@ export default function LoginPage({ initialTenantSlug, searchParams }: LoginPage
                   Resume Onboarding Setup &rarr;
                 </a>
               </div>
+            </div>
+          )}
+
+          {sessionExpiredNotice && !error && (
+            <div className="mb-5 p-3.5 rounded-xl bg-amber-50 border border-amber-200 text-amber-900 text-xs font-semibold flex items-center gap-2">
+              <AlertCircle className="w-4 h-4 text-amber-600 shrink-0" />
+              <span>Your 24-hour session has expired. Please sign in again.</span>
             </div>
           )}
 

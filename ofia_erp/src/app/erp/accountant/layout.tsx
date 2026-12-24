@@ -19,9 +19,14 @@ import {
 	BudgetTarget,
 	COAAccount,
 	BankAccountItem,
-	CreateJournalPayload
+	CreateJournalPayload,
+	AccountingCompany
 } from "./FinanceContext";
-import { accountingFetch } from "@/lib/accounting-client";
+import {
+	accountingFetch,
+	getActiveAccountingCompanyId,
+	setActiveAccountingCompanyId
+} from "@/lib/accounting-client";
 
 const FINANCE_API_URL = process.env.NEXT_PUBLIC_FINANCE_API_URL || "";
 
@@ -39,6 +44,10 @@ export default function AccountantLayout({ children }: { children: React.ReactNo
 	const [journalEntries, setJournalEntries] = useState<JournalEntryLine[]>([]);
 	const [budgetTargets, setBudgetTargets] = useState<BudgetTarget[]>([]);
 	const [bankAccounts, setBankAccounts] = useState<BankAccountItem[]>([]);
+	const [companies, setCompanies] = useState<AccountingCompany[]>([]);
+	const [activeCompanyId, setActiveCompanyIdState] = useState<string>("");
+	const [companiesLoaded, setCompaniesLoaded] = useState<boolean>(false);
+	const [coaModeInfo, setCoaModeInfo] = useState<{ mode: "shared" | "independent" | "consolidated"; effectiveCoaCompanyId?: string }>({ mode: "independent" });
 	const [loading, setLoading] = useState<boolean>(true);
 	const [error, setError] = useState<string | null>(null);
 
@@ -106,6 +115,12 @@ export default function AccountantLayout({ children }: { children: React.ReactNo
 				const coaData = await coaRes.json();
 				if (Array.isArray(coaData.accounts)) {
 					setAccountsList(coaData.accounts);
+				}
+				if (coaData.coaMode) {
+					setCoaModeInfo({
+						mode: coaData.coaMode,
+						effectiveCoaCompanyId: coaData.effectiveCoaCompanyId,
+					});
 				}
 			}
 
@@ -177,13 +192,47 @@ export default function AccountantLayout({ children }: { children: React.ReactNo
 		}
 	};
 
+	const refreshCompanies = async () => {
+		try {
+			const res = await accountingFetch("/api/erp/accounting/companies").catch(() => null);
+			if (res && res.ok) {
+				const data = await res.json();
+				const list: AccountingCompany[] = Array.isArray(data.companies) ? data.companies : [];
+				setCompanies(list);
+				const storedId = getActiveAccountingCompanyId();
+				const validStored =
+					storedId === "consolidated" ||
+					list.some((c) => c.id === storedId && c.status !== "Archived");
+				const resolvedId = validStored
+					? storedId
+					: String(data.primaryCompanyId || list[0]?.id || "");
+				if (resolvedId) {
+					setActiveAccountingCompanyId(resolvedId);
+					setActiveCompanyIdState(resolvedId);
+				}
+			}
+		} finally {
+			setCompaniesLoaded(true);
+		}
+	};
+
+	const setActiveCompanyId = (companyId: string) => {
+		setActiveAccountingCompanyId(companyId);
+		setActiveCompanyIdState(companyId);
+	};
+
 	useEffect(() => {
 		const stored = localStorage.getItem("erp_current_user");
 		if (stored) {
 			setCurrentUser(JSON.parse(stored));
 		}
-		fetchFinanceData();
+		refreshCompanies();
 	}, []);
+
+	useEffect(() => {
+		if (!companiesLoaded) return;
+		fetchFinanceData();
+	}, [companiesLoaded, activeCompanyId]);
 
 	useEffect(() => {
 		if (showInvoiceModal) {
@@ -629,6 +678,7 @@ export default function AccountantLayout({ children }: { children: React.ReactNo
 
 	const activeTab = getActiveTab();
 	const isClientsPage = pathname.includes("/billing") ||
+		pathname.includes("/companies") ||
 		pathname.includes("/expense") ||
 		pathname.includes("/accounting") ||
 		pathname.includes("/budget") ||
@@ -687,10 +737,21 @@ export default function AccountantLayout({ children }: { children: React.ReactNo
 
 	const headerContent = getHeaderContent();
 
+	const activeCompany = companies.find((c) => c.id === activeCompanyId) || null;
+	const isConsolidatedView = activeCompanyId === "consolidated";
+	const isCompaniesPage = pathname.includes("/companies");
+
 	return (
 		<FinanceContext.Provider
 			value={{
 				currentUser,
+				companies,
+				activeCompanyId,
+				activeCompany,
+				isConsolidatedView,
+				coaModeInfo,
+				setActiveCompanyId,
+				refreshCompanies,
 				stats,
 				expenses,
 				invoices,
@@ -754,13 +815,73 @@ export default function AccountantLayout({ children }: { children: React.ReactNo
 					title="Finance & Accounting Hub"
 					subtitle="Corporate financial governance, invoice management, cashbook reconciliations, and Chart of Accounts."
 				>
+				{companies.length > 0 && (
+					<div className="mb-4 bg-white rounded-2xl px-4 py-3 border border-gray-100 shadow-sm flex flex-col md:flex-row md:items-center justify-between gap-3">
+						<div className="flex flex-wrap items-center gap-2.5">
+							<span className="text-[10px] font-black uppercase tracking-wider text-slate-400">
+								Active Entity
+							</span>
+							<select
+								value={activeCompanyId}
+								onChange={(e) => setActiveCompanyId(e.target.value)}
+								className="px-3 py-1.5 bg-slate-50 border border-gray-200 rounded-xl text-xs font-extrabold text-slate-800 outline-none focus:border-blue-500 cursor-pointer"
+							>
+								{companies
+									.filter((c) => c.status !== "Archived")
+									.map((c) => (
+										<option key={c.id} value={c.id}>
+											[{c.code}] {c.name} {c.isParent ? "(Parent)" : ""}
+										</option>
+									))}
+								<option value="consolidated">
+									Consolidated Group (All Subsidiaries)
+								</option>
+							</select>
+							{activeCompany && !isConsolidatedView && (
+								<>
+									<span className="px-2 py-0.5 rounded-md bg-blue-50 border border-blue-100 text-[10px] font-extrabold text-blue-700">
+										{activeCompany.baseCurrency}
+									</span>
+									<span className="px-2 py-0.5 rounded-md bg-slate-100 border border-slate-200 text-[10px] font-bold text-slate-600">
+										{activeCompany.isParent
+											? "Parent COA"
+											: activeCompany.coaMode === "independent"
+											? "Independent COA"
+											: "Shared Group COA"}
+									</span>
+								</>
+							)}
+							{isConsolidatedView && (
+								<span className="px-2.5 py-0.5 rounded-md bg-amber-50 border border-amber-200 text-[10px] font-extrabold text-amber-800">
+									Consolidated Read-Only Rollup
+								</span>
+							)}
+						</div>
+						<div className="flex items-center gap-2">
+							<button
+								type="button"
+								onClick={() => router.push("/erp/accountant/accounting/companies")}
+								className="px-3 py-1.5 rounded-xl bg-slate-50 hover:bg-slate-100 border border-gray-200 text-[11px] font-extrabold text-slate-700 cursor-pointer transition-colors"
+							>
+								Manage Subsidiaries ({companies.filter((c) => c.status !== "Archived").length})
+							</button>
+						</div>
+					</div>
+				)}
+				{isConsolidatedView && !isCompaniesPage && (
+					<div className="mb-4 px-4 py-2.5 rounded-2xl bg-amber-50/80 border border-amber-200 text-xs font-semibold text-amber-900">
+						Viewing Consolidated Group books across all active subsidiaries. Switch to a specific subsidiary above before posting journals, invoices, or expenses.
+					</div>
+				)}
 				{isClientsPage ? (
 					loading ? (
 						<div className="py-20 flex justify-center items-center">
 							<div className="w-10 h-10 border-4 border-blue-600 border-t-transparent rounded-full animate-spin" />
 						</div>
-					) : (
+					) : isCompaniesPage ? (
 						children
+					) : (
+						<React.Fragment key={activeCompanyId || "default"}>{children}</React.Fragment>
 					)
 				) : (
 					<div className="flex flex-col gap-6">
@@ -778,7 +899,7 @@ export default function AccountantLayout({ children }: { children: React.ReactNo
 								<div className="w-10 h-10 border-4 border-blue-600 border-t-transparent rounded-full animate-spin" />
 							</div>
 						) : (
-							<div className="flex flex-col gap-6">
+							<div className="flex flex-col gap-6" key={activeCompanyId || "default"}>
 								{children}
 							</div>
 						)}

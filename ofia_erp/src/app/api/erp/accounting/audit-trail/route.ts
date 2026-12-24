@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { resolveAccountingTenant } from "@/lib/accounting-db";
+import { resolveAccountingCompany, resolveAccountingTenant } from "@/lib/accounting-db";
 
 export const dynamic = "force-dynamic";
 
@@ -9,17 +9,31 @@ export async function GET(request: Request) {
   const { tenantSlug, sql } = ctx;
 
   try {
-    const rows = await sql`
-      SELECT *
-      FROM accounting_audit_logs
-      WHERE LOWER(tenant_slug) = ${tenantSlug}
-      ORDER BY created_at DESC
-      LIMIT 300;
-    `;
+    const compCtx = await resolveAccountingCompany(request, sql, tenantSlug);
+    if (!compCtx.ok) return compCtx.response;
+    const { companyId, isConsolidated } = compCtx;
+
+    const rows = isConsolidated
+      ? await sql`
+          SELECT *
+          FROM accounting_audit_logs
+          WHERE LOWER(tenant_slug) = ${tenantSlug}
+          ORDER BY created_at DESC
+          LIMIT 300;
+        `
+      : await sql`
+          SELECT *
+          FROM accounting_audit_logs
+          WHERE LOWER(tenant_slug) = ${tenantSlug}
+            AND company_id = ${companyId}
+          ORDER BY created_at DESC
+          LIMIT 300;
+        `;
     return NextResponse.json({
       success: true,
       logs: rows.map((r: any) => ({
         id: r.id,
+        companyId: r.company_id,
         timestamp: r.created_at,
         user: r.actor_name,
         action: r.action,

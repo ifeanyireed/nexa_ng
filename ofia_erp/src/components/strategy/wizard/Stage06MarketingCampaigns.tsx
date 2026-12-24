@@ -375,7 +375,7 @@ export function Stage06MarketingCampaigns({
           {/* 1. Identity */}
           <div className="space-y-3">
             <h5 className="text-xs font-bold uppercase tracking-wider text-indigo-700">1. Campaign Identity</h5>
-            <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
+            <div className="grid grid-cols-1 md:grid-cols-4 gap-3">
               <input
                 disabled={!canEdit}
                 value={activeCampaign.name}
@@ -405,59 +405,6 @@ export function Stage06MarketingCampaigns({
                   <option key={b.id} value={b.id}>{b.name || b.code}</option>
                 ))}
               </select>
-              <input
-                disabled={!canEdit}
-                value={activeCampaign.productService}
-                onChange={(e) => patchCampaign(activeCampaign.id, { productService: e.target.value })}
-                placeholder="Which product or service is promoted?"
-                className="px-3 py-2 rounded-xl border border-slate-200 text-xs"
-              />
-              <select
-                disabled={!canEdit}
-                value={activeCampaign.ownerId}
-                onChange={(e) => {
-                  const found = staff.find((s) => s.id === e.target.value);
-                  patchCampaign(activeCampaign.id, { ownerId: e.target.value, ownerName: found?.name || "" });
-                }}
-                className="px-3 py-2 rounded-xl border border-slate-200 text-xs bg-white"
-              >
-                <option value="">Select Campaign Owner...</option>
-                {staff.map((s) => (
-                  <option key={s.id} value={s.id}>{s.name}</option>
-                ))}
-              </select>
-            </div>
-            <textarea
-              rows={2}
-              disabled={!canEdit}
-              value={activeCampaign.description}
-              onChange={(e) => patchCampaign(activeCampaign.id, { description: e.target.value })}
-              placeholder={QUESTION_PLACEHOLDERS.campaignDescription}
-              className="w-full px-3 py-2 rounded-xl border border-slate-200 text-xs"
-            />
-            <div>
-              <label className="block text-[11px] font-semibold text-slate-600 mb-1">Supporting Departments</label>
-              <div className="flex flex-wrap gap-2">
-                {departments.map((d) => {
-                  const checked = activeCampaign.supportingDepartments.includes(d.code);
-                  return (
-                    <label key={d.code} className="flex items-center gap-1.5 px-2.5 py-1 rounded-lg border border-slate-200 text-xs cursor-pointer">
-                      <input
-                        type="checkbox"
-                        disabled={!canEdit}
-                        checked={checked}
-                        onChange={(e) => {
-                          const next = e.target.checked
-                            ? [...activeCampaign.supportingDepartments, d.code]
-                            : activeCampaign.supportingDepartments.filter((x) => x !== d.code);
-                          patchCampaign(activeCampaign.id, { supportingDepartments: next });
-                        }}
-                      />
-                      {d.name}
-                    </label>
-                  );
-                })}
-              </div>
             </div>
           </div>
 
@@ -471,7 +418,7 @@ export function Stage06MarketingCampaigns({
                 onChange={(e) => patchCampaign(activeCampaign.id, { objectiveId: e.target.value })}
                 className="px-3 py-2 rounded-xl border border-slate-200 text-xs bg-white"
               >
-                <option value="">Linked Strategic Objective...</option>
+                <option value="">Linked Management Objective...</option>
                 {payload.objectives.map((o) => (
                   <option key={o.id} value={o.id}>{o.title}</option>
                 ))}
@@ -505,55 +452,39 @@ export function Stage06MarketingCampaigns({
                 className="px-3 py-2 rounded-xl border border-slate-200 text-xs"
               />
             </div>
-            <div className="grid grid-cols-2 md:grid-cols-6 gap-2">
-              <input
-                type="number"
-                disabled={!canEdit}
-                value={activeCampaign.expectedReach || ""}
-                onChange={(e) => patchCampaign(activeCampaign.id, { expectedReach: Number(e.target.value || 0) })}
-                placeholder="Reach target"
-                className="px-2.5 py-1.5 rounded-lg border border-slate-200 text-xs"
-              />
-              <input
-                type="number"
-                disabled={!canEdit}
-                value={activeCampaign.leadTarget || ""}
-                onChange={(e) => patchCampaign(activeCampaign.id, { leadTarget: Number(e.target.value || 0) })}
-                placeholder="Lead target"
-                className="px-2.5 py-1.5 rounded-lg border border-slate-200 text-xs"
-              />
-              <input
-                type="number"
-                disabled={!canEdit}
-                value={activeCampaign.qualifiedLeadTarget || ""}
-                onChange={(e) => patchCampaign(activeCampaign.id, { qualifiedLeadTarget: Number(e.target.value || 0) })}
-                placeholder="Qualified leads"
-                className="px-2.5 py-1.5 rounded-lg border border-slate-200 text-xs"
-              />
-              <input
-                type="number"
-                disabled={!canEdit}
-                value={activeCampaign.conversionTarget || ""}
-                onChange={(e) => patchCampaign(activeCampaign.id, { conversionTarget: Number(e.target.value || 0) })}
-                placeholder="Conversions"
-                className="px-2.5 py-1.5 rounded-lg border border-slate-200 text-xs"
-              />
-              <input
-                type="number"
-                disabled={!canEdit}
-                value={activeCampaign.acquisitionTarget || ""}
-                onChange={(e) => patchCampaign(activeCampaign.id, { acquisitionTarget: Number(e.target.value || 0) })}
-                placeholder="Acquisitions"
-                className="px-2.5 py-1.5 rounded-lg border border-slate-200 text-xs"
-              />
-              <input
-                type="number"
-                disabled={!canEdit}
-                value={activeCampaign.revenueTarget || ""}
-                onChange={(e) => patchCampaign(activeCampaign.id, { revenueTarget: Number(e.target.value || 0) })}
-                placeholder="Revenue target"
-                className="px-2.5 py-1.5 rounded-lg border border-slate-200 text-xs"
-              />
+            <div className="space-y-1.5">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <span className="text-[11px] font-semibold text-slate-600">Planning Targets</span>
+                <span className="text-[10px] text-slate-500">
+                  Qualified Leads, Conversions, and Acquisitions are tracked in Campaign Operations reporting.
+                </span>
+              </div>
+              <div className="grid grid-cols-1 md:grid-cols-3 gap-2">
+                <input
+                  type="number"
+                  disabled={!canEdit}
+                  value={activeCampaign.expectedReach || ""}
+                  onChange={(e) => patchCampaign(activeCampaign.id, { expectedReach: Number(e.target.value || 0) })}
+                  placeholder="Reach target"
+                  className="px-2.5 py-1.5 rounded-lg border border-slate-200 text-xs"
+                />
+                <input
+                  type="number"
+                  disabled={!canEdit}
+                  value={activeCampaign.leadTarget || ""}
+                  onChange={(e) => patchCampaign(activeCampaign.id, { leadTarget: Number(e.target.value || 0) })}
+                  placeholder="Lead target"
+                  className="px-2.5 py-1.5 rounded-lg border border-slate-200 text-xs"
+                />
+                <input
+                  type="number"
+                  disabled={!canEdit}
+                  value={activeCampaign.revenueTarget || ""}
+                  onChange={(e) => patchCampaign(activeCampaign.id, { revenueTarget: Number(e.target.value || 0) })}
+                  placeholder="Revenue target"
+                  className="px-2.5 py-1.5 rounded-lg border border-slate-200 text-xs"
+                />
+              </div>
             </div>
           </div>
 
@@ -661,8 +592,15 @@ export function Stage06MarketingCampaigns({
                     if (aUntitled !== bUntitled) return aUntitled ? -1 : 1;
                     return (a.dueDate || "9999-12-31").localeCompare(b.dueDate || "9999-12-31");
                   })
-                  .map((m) => (
-                  <div key={m.id} className="space-y-1.5">
+                  .map((m, mIdx) => (
+                  <div
+                    key={m.id}
+                    className={`p-2.5 rounded-xl border space-y-1.5 ${
+                      mIdx % 2 === 1
+                        ? "border-slate-300/80 bg-slate-100/90"
+                        : "border-slate-200 bg-white"
+                    }`}
+                  >
                     <div className="grid grid-cols-1 md:grid-cols-4 gap-2 items-center">
                       <input
                         disabled={!canEdit}
@@ -675,7 +613,7 @@ export function Stage06MarketingCampaigns({
                           });
                         }}
                         placeholder="What campaign milestone must be hit?"
-                        className="md:col-span-2 px-2.5 py-1.5 rounded-lg border border-slate-200 text-xs"
+                        className="md:col-span-2 px-2.5 py-1.5 rounded-lg border border-slate-200 text-xs bg-white"
                       />
                       <input
                         type="date"
@@ -688,7 +626,7 @@ export function Stage06MarketingCampaigns({
                             ),
                           });
                         }}
-                        className="px-2.5 py-1.5 rounded-lg border border-slate-200 text-xs"
+                        className="px-2.5 py-1.5 rounded-lg border border-slate-200 text-xs bg-white"
                       />
                       {canEdit && (
                         <div className="flex items-center gap-2">

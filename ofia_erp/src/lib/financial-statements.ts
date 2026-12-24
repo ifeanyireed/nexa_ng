@@ -28,9 +28,13 @@ export function computeTrialBalance(
   journalEntries: JournalEntryLine[]
 ): TrialBalanceAccountRow[] {
   const map = new Map<string, TrialBalanceAccountRow>();
+  const coaCodes = new Set<string>();
 
   chartOfAccounts.forEach((a) => {
-    const net = (a.openingBalance || 0) + (a.debit || 0) - (a.credit || 0);
+    coaCodes.add(a.code);
+    const isCreditNormal = a.isDebit === false || a.normalBalance === "Credit";
+    const signedOpening = isCreditNormal ? -(a.openingBalance || 0) : (a.openingBalance || 0);
+    const net = signedOpening + (a.debit || 0) - (a.credit || 0);
     map.set(a.code, {
       code: a.code,
       name: a.name,
@@ -45,6 +49,7 @@ export function computeTrialBalance(
   posted.forEach((j) => {
     const parts = j.accountName.split(" - ");
     const code = (j.accountCode || parts[0] || j.accountName).trim();
+    if (coaCodes.has(code)) return;
     const name = parts.length > 1 ? parts.slice(1).join(" - ").trim() : j.accountName;
 
     const existing = map.get(code) || {

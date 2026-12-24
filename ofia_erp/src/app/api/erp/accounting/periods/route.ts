@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import {
   normalizeIsoDate,
   recordAccountingAudit,
+  resolveAccountingCompany,
   resolveAccountingTenant,
 } from "@/lib/accounting-db";
 
@@ -13,16 +14,29 @@ export async function GET(request: Request) {
   const { tenantSlug, sql } = ctx;
 
   try {
-    const rows = await sql`
-      SELECT *
-      FROM accounting_periods
-      WHERE LOWER(tenant_slug) = ${tenantSlug}
-      ORDER BY start_date DESC;
-    `;
+    const compCtx = await resolveAccountingCompany(request, sql, tenantSlug);
+    if (!compCtx.ok) return compCtx.response;
+    const { companyId, isConsolidated } = compCtx;
+
+    const rows = isConsolidated
+      ? await sql`
+          SELECT *
+          FROM accounting_periods
+          WHERE LOWER(tenant_slug) = ${tenantSlug}
+          ORDER BY start_date DESC;
+        `
+      : await sql`
+          SELECT *
+          FROM accounting_periods
+          WHERE LOWER(tenant_slug) = ${tenantSlug}
+            AND company_id = ${companyId}
+          ORDER BY start_date DESC;
+        `;
     return NextResponse.json({
       success: true,
       periods: rows.map((r: any) => ({
         id: r.id,
+        companyId: r.company_id,
         name: r.name,
         startDate: r.start_date,
         endDate: r.end_date,
@@ -48,6 +62,12 @@ export async function POST(request: Request) {
   const { tenantSlug, sql } = ctx;
 
   try {
+    const compCtx = await resolveAccountingCompany(request, sql, tenantSlug, body, {
+      requireSpecificCompany: true,
+    });
+    if (!compCtx.ok) return compCtx.response;
+    const { companyId } = compCtx;
+
     const name = String(body.name || "").trim();
     const startDate = normalizeIsoDate(String(body.startDate || ""));
     const endDate = normalizeIsoDate(String(body.endDate || ""));
@@ -71,13 +91,14 @@ export async function POST(request: Request) {
       INSERT INTO accounting_periods (
         id, tenant_slug, company_id, name, start_date, end_date, status, closed_by
       ) VALUES (
-        ${id}, ${tenantSlug}, ${String(body.companyId || "default")},
+        ${id}, ${tenantSlug}, ${companyId},
         ${name}, ${startDate}, ${endDate}, 'Locked', ${closedBy}
       );
     `;
 
     await recordAccountingAudit(sql, {
       tenantSlug,
+      companyId,
       actorName: closedBy,
       action: `Locked Accounting Period (${name})`,
       section: "Period Close",

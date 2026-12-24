@@ -5,6 +5,8 @@
 // - service_erp (:8084)
 // - service_logistics (:8085)
 
+import { clearExpiredClientSessionAndRedirect, isJwtValidAndUnexpired } from "./jwt-session";
+
 const isServer = typeof window === "undefined";
 
 function getBase(envBinding: string | undefined, path: string): string {
@@ -29,6 +31,12 @@ async function fetchJSON<T>(url: string, options?: RequestInit): Promise<T> {
   const token = typeof window !== "undefined"
     ? localStorage.getItem("nexa_auth_token") || localStorage.getItem("nexa_token") || (cookieToken ? decodeURIComponent(cookieToken) : null)
     : null;
+  const isAuthEndpoint = url.includes("/auth/login") || url.includes("/auth/register");
+  if (!isServer && !isAuthEndpoint && token && !isJwtValidAndUnexpired(token)) {
+    clearExpiredClientSessionAndRedirect(window.location.pathname);
+    throw new Error("Session expired. Please sign in again.");
+  }
+
   const headers: Record<string, string> = {
     "Content-Type": "application/json",
     ...((options?.headers as Record<string, string>) || {}),
@@ -47,6 +55,10 @@ async function fetchJSON<T>(url: string, options?: RequestInit): Promise<T> {
     ...options,
     headers,
   });
+
+  if (res.status === 401 && !isServer && !isAuthEndpoint) {
+    clearExpiredClientSessionAndRedirect(window.location.pathname);
+  }
 
   if (!res.ok) {
     const rawText = await res.text().catch(() => "Unknown server error");

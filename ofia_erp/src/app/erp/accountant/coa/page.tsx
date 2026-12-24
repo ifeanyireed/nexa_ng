@@ -17,7 +17,10 @@ export default function AccountantCOA() {
 		formatNaira,
 		accountsList,
 		updateCoaAccount,
-		deleteCoaAccount
+		deleteCoaAccount,
+		activeCompany,
+		isConsolidatedView,
+		coaModeInfo
 	} = useFinance();
 
 	const [showEditModal, setShowEditModal] = useState(false);
@@ -33,11 +36,37 @@ export default function AccountantCOA() {
 					<h3 className="font-extrabold text-slate-800 text-sm">Chart of Accounts (COA)</h3>
 					<p className="text-[10px] text-slate-400 mt-0.5 font-semibold">Organize and manage your general ledger accounts</p>
 				</div>
+				{!isConsolidatedView && (
+					<button
+						onClick={() => setShowAddAccountModal(true)}
+						className="px-4 py-2 bg-blue-600 hover:bg-blue-700 text-white font-extrabold rounded-xl text-xs flex items-center gap-2 cursor-pointer shadow-sm shadow-blue-500/10 active:scale-95 transition-all border-none outline-none"
+					>
+						+ Add Account
+					</button>
+				)}
+			</div>
+
+			{/* Active COA Mode Banner */}
+			<div className={`px-4 py-2.5 rounded-2xl border text-xs font-semibold flex flex-col sm:flex-row sm:items-center justify-between gap-2 ${
+				coaModeInfo.mode === "consolidated"
+					? "bg-amber-50/80 border-amber-200 text-amber-900"
+					: coaModeInfo.mode === "shared"
+					? "bg-blue-50/70 border-blue-100 text-blue-900"
+					: "bg-slate-50 border-slate-200 text-slate-700"
+			}`}>
+				<span>
+					{coaModeInfo.mode === "consolidated"
+						? "Consolidated Group View — Aggregated balances across all active subsidiaries (read-only)."
+						: coaModeInfo.mode === "shared"
+						? `Shared Group COA — Displaying Parent Chart of Accounts with ${activeCompany?.name || "this subsidiary"}'s isolated ledger balances. Account structure changes apply to the shared Group COA.`
+						: `Independent Subsidiary COA — Isolated accounts for ${activeCompany?.name || "this entity"}.`}
+				</span>
 				<button
-					onClick={() => setShowAddAccountModal(true)}
-					className="px-4 py-2 bg-blue-600 hover:bg-blue-700 text-white font-extrabold rounded-xl text-xs flex items-center gap-2 cursor-pointer shadow-sm shadow-blue-500/10 active:scale-95 transition-all border-none outline-none"
+					type="button"
+					onClick={() => router.push("/erp/accountant/accounting/companies")}
+					className="text-[11px] font-extrabold text-blue-700 hover:underline bg-transparent border-none p-0 cursor-pointer shrink-0 text-left"
 				>
-					+ Add Account
+					Configure COA Mode →
 				</button>
 			</div>
 

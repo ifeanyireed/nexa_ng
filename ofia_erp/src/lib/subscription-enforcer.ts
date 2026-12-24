@@ -67,6 +67,7 @@ export interface TenantSubscriptionState {
   erpModules: Record<string, boolean>;
   shopSubModules: Record<string, boolean>;
   mobilitySubModules: Record<string, boolean>;
+  socialSubModules: Record<string, boolean>;
 }
 
 interface CacheEntry {
@@ -101,6 +102,7 @@ export function getModulesForTierAndVertical(planTier: PlanTierKey, vertical: st
   const erpModules: Record<string, boolean> = {
     shop: !isMobility || isScaleOrAbove,
     crm: true,
+    social: isGrowthOrAbove,
     marketplace: true,
     users: true,
     accounting: isGrowthOrAbove,
@@ -140,7 +142,26 @@ export function getModulesForTierAndVertical(planTier: PlanTierKey, vertical: st
     dispatch_ops: Boolean(erpModules.dispatch),
   };
 
-  return { erpModules, shopSubModules, mobilitySubModules };
+  const socialActive = Boolean(erpModules.social);
+  const socialSubModules: Record<string, boolean> = {
+    social_accounts: socialActive,
+    social_calendar: socialActive,
+    social_catalog_sync: socialActive,
+    social_inbox: socialActive,
+    social_automation: socialActive,
+    social_ai_studio: socialActive,
+    social_media_kit: socialActive,
+    social_approvals: socialActive,
+    social_strategy_sync: socialActive && isScaleOrAbove,
+    social_roi_accounting: socialActive && isScaleOrAbove,
+    social_listening: socialActive && isScaleOrAbove,
+    social_analytics: socialActive,
+    social_creators: socialActive && isScaleOrAbove,
+    social_link_in_bio: socialActive,
+    social_advocacy: socialActive && isScaleOrAbove,
+  };
+
+  return { erpModules, shopSubModules, mobilitySubModules, socialSubModules };
 }
 
 function parseNumericLimit(limit: number | "Unlimited", extra: number = 0): number {
@@ -200,6 +221,9 @@ export async function ensureBillingTables(sql: any) {
         issued_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
       );
     `;
+    await sql`
+      ALTER TABLE platform_tenants ADD COLUMN IF NOT EXISTS social_sub_modules JSONB DEFAULT '{}'::jsonb;
+    `.catch(() => null);
     billingTablesEnsured = true;
   } catch (err: any) {
     console.warn("[SubscriptionEnforcer] Table ensure note:", err.message);
@@ -234,6 +258,7 @@ export async function getTenantSubscriptionState(tenantSlug: string): Promise<Te
   let dbErpModules: Record<string, boolean> | null = null;
   let dbShopSubs: Record<string, boolean> | null = null;
   let dbMobilitySubs: Record<string, boolean> | null = null;
+  let dbSocialSubs: Record<string, boolean> | null = null;
 
   const now = new Date();
   let currentPeriodStart = new Date(now.getTime() - 6 * 24 * 60 * 60 * 1000).toISOString();
@@ -249,7 +274,7 @@ export async function getTenantSubscriptionState(tenantSlug: string): Promise<Te
       await ensureBillingTables(masterSql);
 
       const rows = await masterSql`
-        SELECT id, slug, plan_tier, status, vertical, erp_modules, shop_sub_modules, mobility_sub_modules
+        SELECT id, slug, plan_tier, status, vertical, erp_modules, shop_sub_modules, mobility_sub_modules, social_sub_modules
         FROM platform_tenants
         WHERE LOWER(slug) = ${cleanSlug}
            OR REPLACE(LOWER(slug), '-', '') = REPLACE(${cleanSlug}, '-', '')
@@ -272,6 +297,7 @@ export async function getTenantSubscriptionState(tenantSlug: string): Promise<Te
         if (row.erp_modules && typeof row.erp_modules === "object") dbErpModules = row.erp_modules;
         if (row.shop_sub_modules && typeof row.shop_sub_modules === "object") dbShopSubs = row.shop_sub_modules;
         if (row.mobility_sub_modules && typeof row.mobility_sub_modules === "object") dbMobilitySubs = row.mobility_sub_modules;
+        if (row.social_sub_modules && typeof row.social_sub_modules === "object") dbSocialSubs = row.social_sub_modules;
       }
 
       try {
@@ -397,6 +423,7 @@ export async function getTenantSubscriptionState(tenantSlug: string): Promise<Te
     erpModules: mergedErpModules,
     shopSubModules: dbShopSubs || tierPreset.shopSubModules,
     mobilitySubModules: dbMobilitySubs || tierPreset.mobilitySubModules,
+    socialSubModules: dbSocialSubs || tierPreset.socialSubModules,
   };
 
   subStateCache.set(cleanSlug, {
@@ -585,6 +612,7 @@ export async function syncTenantTierAndModules(params: {
           erp_modules = ${JSON.stringify(preset.erpModules)}::jsonb,
           shop_sub_modules = ${JSON.stringify(preset.shopSubModules)}::jsonb,
           mobility_sub_modules = ${JSON.stringify(preset.mobilitySubModules)}::jsonb,
+          social_sub_modules = ${JSON.stringify(preset.socialSubModules)}::jsonb,
           updated_at = NOW()
       WHERE LOWER(slug) = ${canonicalSlug} OR id = ${cleanSlug};
     `;
@@ -617,6 +645,7 @@ export async function syncTenantTierAndModules(params: {
         ...preset.erpModules,
         ...preset.shopSubModules,
         ...preset.mobilitySubModules,
+        ...preset.socialSubModules,
         mission: true,
         overview: true,
         sales_closer: Boolean(preset.erpModules.crm),

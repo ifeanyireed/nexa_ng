@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import {
   recordAccountingAudit,
+  resolveAccountingCompany,
   resolveAccountingTenant,
 } from "@/lib/accounting-db";
 
@@ -12,17 +13,33 @@ export async function GET(request: Request) {
   const { tenantSlug, sql } = ctx;
 
   try {
+    const compCtx = await resolveAccountingCompany(request, sql, tenantSlug);
+    if (!compCtx.ok) return compCtx.response;
+    const { companyId, isConsolidated } = compCtx;
+
     const url = new URL(request.url);
     const kind = url.searchParams.get("kind");
-    const rows = kind
+    const rows = isConsolidated
+      ? kind
+        ? await sql`
+            SELECT * FROM accounting_counterparties
+            WHERE LOWER(tenant_slug) = ${tenantSlug} AND kind = ${kind}
+            ORDER BY created_at DESC;
+          `
+        : await sql`
+            SELECT * FROM accounting_counterparties
+            WHERE LOWER(tenant_slug) = ${tenantSlug}
+            ORDER BY created_at DESC;
+          `
+      : kind
       ? await sql`
           SELECT * FROM accounting_counterparties
-          WHERE LOWER(tenant_slug) = ${tenantSlug} AND kind = ${kind}
+          WHERE LOWER(tenant_slug) = ${tenantSlug} AND company_id = ${companyId} AND kind = ${kind}
           ORDER BY created_at DESC;
         `
       : await sql`
           SELECT * FROM accounting_counterparties
-          WHERE LOWER(tenant_slug) = ${tenantSlug}
+          WHERE LOWER(tenant_slug) = ${tenantSlug} AND company_id = ${companyId}
           ORDER BY created_at DESC;
         `;
 
@@ -30,6 +47,7 @@ export async function GET(request: Request) {
       success: true,
       counterparties: rows.map((r: any) => ({
         id: r.id,
+        companyId: r.company_id,
         kind: r.kind,
         name: r.name,
         subName: r.sub_name,
@@ -57,14 +75,20 @@ export async function POST(request: Request) {
   const { tenantSlug, sql } = ctx;
 
   try {
+    const compCtx = await resolveAccountingCompany(request, sql, tenantSlug, body, {
+      requireSpecificCompany: true,
+    });
+    if (!compCtx.ok) return compCtx.response;
+    const { companyId } = compCtx;
+
     const id = `cp-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
     const kind = String(body.kind || "client");
     const actorName = String(body.actorName || "Accountant");
     await sql`
       INSERT INTO accounting_counterparties (
-        id, tenant_slug, kind, name, sub_name, email, phone, category, company_name, website, vat, status
+        id, tenant_slug, company_id, kind, name, sub_name, email, phone, category, company_name, website, vat, status
       ) VALUES (
-        ${id}, ${tenantSlug}, ${kind}, ${String(body.name || "").trim()},
+        ${id}, ${tenantSlug}, ${companyId}, ${kind}, ${String(body.name || "").trim()},
         ${String(body.subName || "")}, ${String(body.email || "")},
         ${String(body.phone || "")}, ${String(body.category || "")},
         ${String(body.companyName || "")}, ${String(body.website || "")},
@@ -73,6 +97,7 @@ export async function POST(request: Request) {
     `;
     await recordAccountingAudit(sql, {
       tenantSlug,
+      companyId,
       actorName,
       action: `Created ${kind} (${body.name})`,
       section: kind === "vendor" ? "Vendors" : "Clients",

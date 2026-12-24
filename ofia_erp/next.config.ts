@@ -9,6 +9,7 @@ const nextConfig: NextConfig = {
     "*.192.168.100.49.nip.io",
     "*.192.168.100.49.sslip.io",
     "102.88.168.82",
+    "102.88.167.109",
   ],
   images: {
     unoptimized: true,

@@ -12,6 +12,16 @@ import { neon } from "@neondatabase/serverless";
 
 export const dynamic = "force-dynamic";
 
+let socialSubModulesColEnsured = false;
+
+async function ensureSocialSubModulesColumn(sql: any) {
+  if (socialSubModulesColEnsured) return;
+  try {
+    await sql`ALTER TABLE platform_tenants ADD COLUMN IF NOT EXISTS social_sub_modules JSONB DEFAULT '{}'::jsonb;`;
+    socialSubModulesColEnsured = true;
+  } catch {}
+}
+
 export async function GET(
   request: NextRequest,
   { params }: { params: Promise<{ id: string }> }
@@ -60,6 +70,7 @@ export async function PUT(
       );
     }
     const sql = neon(MASTER_CONNECTION_STRING);
+    await ensureSocialSubModulesColumn(sql);
 
     const hasDatabaseUrl = body.database_url !== undefined || body.databaseUrl !== undefined;
     const databaseUrl = hasDatabaseUrl ? (body.database_url || body.databaseUrl || "").trim() : null;
@@ -100,6 +111,7 @@ export async function PUT(
     const erpModules = body.erp_modules || body.erpModules || null;
     const shopSubModules = body.shop_sub_modules || body.shopSubModules || null;
     const mobilitySubModules = body.mobility_sub_modules || body.mobilitySubModules || null;
+    const socialSubModules = body.social_sub_modules || body.socialSubModules || null;
 
     const [updated] = await sql`
       UPDATE platform_tenants
@@ -121,6 +133,7 @@ export async function PUT(
           erp_modules = COALESCE(${erpModules ? JSON.stringify(erpModules) : null}::jsonb, erp_modules),
           shop_sub_modules = COALESCE(${shopSubModules ? JSON.stringify(shopSubModules) : null}::jsonb, shop_sub_modules),
           mobility_sub_modules = COALESCE(${mobilitySubModules ? JSON.stringify(mobilitySubModules) : null}::jsonb, mobility_sub_modules),
+          social_sub_modules = COALESCE(${socialSubModules ? JSON.stringify(socialSubModules) : null}::jsonb, social_sub_modules),
           updated_at = NOW()
       WHERE id = ${rawId} OR LOWER(slug) = ${rawId.toLowerCase()}
       RETURNING *;
@@ -141,6 +154,7 @@ export async function PUT(
         erpModules: updated.erp_modules || undefined,
         shopSubModules: updated.shop_sub_modules || undefined,
         mobilitySubModules: updated.mobility_sub_modules || undefined,
+        socialSubModules: updated.social_sub_modules || undefined,
       });
     } catch (alignErr: any) {
       console.warn(`[Tenant API] Automatic module alignment warning for '${targetSlug}':`, alignErr.message);

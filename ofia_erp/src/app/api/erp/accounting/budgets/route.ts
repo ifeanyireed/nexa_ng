@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import {
   recordAccountingAudit,
+  resolveAccountingCompany,
   resolveAccountingTenant,
 } from "@/lib/accounting-db";
 
@@ -12,16 +13,27 @@ export async function GET(request: Request) {
   const { tenantSlug, sql } = ctx;
 
   try {
-    const [budgets, exceptions, revisions] = await Promise.all([
-      sql`SELECT * FROM accounting_budgets WHERE LOWER(tenant_slug) = ${tenantSlug} ORDER BY created_at DESC;`,
-      sql`SELECT * FROM accounting_budget_exceptions WHERE LOWER(tenant_slug) = ${tenantSlug} ORDER BY created_at DESC;`,
-      sql`SELECT * FROM accounting_budget_revisions WHERE LOWER(tenant_slug) = ${tenantSlug} ORDER BY created_at DESC;`,
-    ]);
+    const compCtx = await resolveAccountingCompany(request, sql, tenantSlug);
+    if (!compCtx.ok) return compCtx.response;
+    const { companyId, isConsolidated } = compCtx;
+
+    const [budgets, exceptions, revisions] = isConsolidated
+      ? await Promise.all([
+          sql`SELECT * FROM accounting_budgets WHERE LOWER(tenant_slug) = ${tenantSlug} ORDER BY created_at DESC;`,
+          sql`SELECT * FROM accounting_budget_exceptions WHERE LOWER(tenant_slug) = ${tenantSlug} ORDER BY created_at DESC;`,
+          sql`SELECT * FROM accounting_budget_revisions WHERE LOWER(tenant_slug) = ${tenantSlug} ORDER BY created_at DESC;`,
+        ])
+      : await Promise.all([
+          sql`SELECT * FROM accounting_budgets WHERE LOWER(tenant_slug) = ${tenantSlug} AND company_id = ${companyId} ORDER BY created_at DESC;`,
+          sql`SELECT * FROM accounting_budget_exceptions WHERE LOWER(tenant_slug) = ${tenantSlug} AND company_id = ${companyId} ORDER BY created_at DESC;`,
+          sql`SELECT * FROM accounting_budget_revisions WHERE LOWER(tenant_slug) = ${tenantSlug} AND company_id = ${companyId} ORDER BY created_at DESC;`,
+        ]);
 
     return NextResponse.json({
       success: true,
       budgets: budgets.map((b: any) => ({
         id: b.id,
+        companyId: b.company_id,
         name: b.name,
         department: b.department,
         fiscalYear: b.fiscal_year,
@@ -73,6 +85,12 @@ export async function POST(request: Request) {
   const { tenantSlug, sql } = ctx;
 
   try {
+    const compCtx = await resolveAccountingCompany(request, sql, tenantSlug, body, {
+      requireSpecificCompany: true,
+    });
+    if (!compCtx.ok) return compCtx.response;
+    const { companyId } = compCtx;
+
     const kind = String(body.kind || "budget");
     const actorName = String(body.actorName || "Accountant");
 
@@ -80,15 +98,16 @@ export async function POST(request: Request) {
       const id = `bexc-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
       await sql`
         INSERT INTO accounting_budget_exceptions (
-          id, tenant_slug, title, department, amount, reason, status, requested_by
+          id, tenant_slug, company_id, title, department, amount, reason, status, requested_by
         ) VALUES (
-          ${id}, ${tenantSlug}, ${String(body.title || "").trim()},
+          ${id}, ${tenantSlug}, ${companyId}, ${String(body.title || "").trim()},
           ${String(body.department || "General")}, ${Number(body.amount || 0)},
           ${String(body.reason || "")}, 'Pending', ${String(body.requestedBy || actorName)}
         );
       `;
       await recordAccountingAudit(sql, {
         tenantSlug,
+        companyId,
         actorName,
         action: `Submitted Unbudgeted Exception (${body.title})`,
         section: "Budget",
@@ -101,15 +120,16 @@ export async function POST(request: Request) {
       const id = `brev-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
       await sql`
         INSERT INTO accounting_budget_revisions (
-          id, tenant_slug, budget_id, budget_name, previous_amount, new_amount, reason, status, requested_by
+          id, tenant_slug, company_id, budget_id, budget_name, previous_amount, new_amount, reason, status, requested_by
         ) VALUES (
-          ${id}, ${tenantSlug}, ${String(body.budgetId || "")}, ${String(body.budgetName || "")},
+          ${id}, ${tenantSlug}, ${companyId}, ${String(body.budgetId || "")}, ${String(body.budgetName || "")},
           ${Number(body.previousAmount || 0)}, ${Number(body.newAmount || 0)},
           ${String(body.reason || "")}, 'Pending', ${String(body.requestedBy || actorName)}
         );
       `;
       await recordAccountingAudit(sql, {
         tenantSlug,
+        companyId,
         actorName,
         action: `Requested Budget Revision (${body.budgetName})`,
         section: "Budget",
@@ -122,10 +142,10 @@ export async function POST(request: Request) {
     const proposed = Number(body.proposedAmount ?? body.planned ?? 0);
     await sql`
       INSERT INTO accounting_budgets (
-        id, tenant_slug, name, department, fiscal_year, category,
+        id, tenant_slug, company_id, name, department, fiscal_year, category,
         proposed_amount, approved_amount, status, prepared_by
       ) VALUES (
-        ${id}, ${tenantSlug}, ${String(body.name || "").trim()},
+        ${id}, ${tenantSlug}, ${companyId}, ${String(body.name || "").trim()},
         ${String(body.department || "General")}, ${String(body.fiscalYear || "2026")},
         ${String(body.category || "Operations")}, ${proposed},
         ${body.status === "Approved" ? proposed : 0},
@@ -134,6 +154,7 @@ export async function POST(request: Request) {
     `;
     await recordAccountingAudit(sql, {
       tenantSlug,
+      companyId,
       actorName,
       action: `Created Budget Proposal (${body.name})`,
       section: "Budget",

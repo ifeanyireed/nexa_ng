@@ -89,21 +89,51 @@ export function getClientTenantSlug(): string {
   return "";
 }
 
+export function getActiveAccountingCompanyId(tenantSlug?: string): string {
+  if (typeof window === "undefined") return "";
+  const slug = (tenantSlug || getClientTenantSlug() || "default").toLowerCase().trim();
+  return (localStorage.getItem(`ofia_accounting_company_${slug}`) || "").trim();
+}
+
+export function setActiveAccountingCompanyId(companyId: string, tenantSlug?: string): void {
+  if (typeof window === "undefined") return;
+  const slug = (tenantSlug || getClientTenantSlug() || "default").toLowerCase().trim();
+  if (companyId && companyId.trim()) {
+    localStorage.setItem(`ofia_accounting_company_${slug}`, companyId.trim());
+  } else {
+    localStorage.removeItem(`ofia_accounting_company_${slug}`);
+  }
+}
+
 export async function accountingFetch(
   path: string,
   init: RequestInit = {}
 ): Promise<Response> {
   const tenant = getClientTenantSlug();
+  const companyId = getActiveAccountingCompanyId(tenant);
   const headers = new Headers(init.headers || {});
   if (tenant) {
     headers.set("x-tenant-slug", tenant);
+  }
+  const isCompanyScopedAccountingPath =
+    path.startsWith("/api/erp/accounting/") &&
+    !path.startsWith("/api/erp/accounting/companies");
+  if (companyId && isCompanyScopedAccountingPath && !headers.has("x-company-id")) {
+    headers.set("x-company-id", companyId);
   }
   if (init.body && !headers.has("Content-Type")) {
     headers.set("Content-Type", "application/json");
   }
 
-  const sep = path.includes("?") ? "&" : "?";
-  const url = tenant ? `${path}${sep}tenant=${encodeURIComponent(tenant)}` : path;
+  let url = path;
+  if (tenant) {
+    const sep = url.includes("?") ? "&" : "?";
+    url = `${url}${sep}tenant=${encodeURIComponent(tenant)}`;
+  }
+  if (companyId && isCompanyScopedAccountingPath && !url.includes("companyId=")) {
+    const sep = url.includes("?") ? "&" : "?";
+    url = `${url}${sep}companyId=${encodeURIComponent(companyId)}`;
+  }
   return fetch(url, {
     ...init,
     headers,

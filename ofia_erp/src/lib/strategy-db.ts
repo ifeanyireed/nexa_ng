@@ -804,6 +804,8 @@ export async function ensureStrategyTables(sql: any, tenantSlug: string) {
   await sql`ALTER TABLE strategy_objectives ADD COLUMN IF NOT EXISTS measurement_source VARCHAR(128) DEFAULT '';`;
   await sql`ALTER TABLE strategy_objectives ADD COLUMN IF NOT EXISTS priority VARCHAR(16) NOT NULL DEFAULT 'medium';`;
   await sql`ALTER TABLE strategy_objectives ADD COLUMN IF NOT EXISTS supporting_evidence JSONB NOT NULL DEFAULT '[]'::jsonb;`;
+  await sql`ALTER TABLE strategy_objectives ADD COLUMN IF NOT EXISTS department_code VARCHAR(64) DEFAULT '';`;
+  await sql`CREATE INDEX IF NOT EXISTS idx_strategy_obj_tenant_dept ON strategy_objectives(LOWER(tenant_slug), department_code);`;
 
   await sql`ALTER TABLE strategy_milestones ADD COLUMN IF NOT EXISTS objective_id VARCHAR(191) DEFAULT '';`;
   await sql`ALTER TABLE strategy_milestones ADD COLUMN IF NOT EXISTS expected_outcome TEXT DEFAULT '';`;
@@ -811,6 +813,7 @@ export async function ensureStrategyTables(sql: any, tenantSlug: string) {
   await sql`ALTER TABLE strategy_milestones ADD COLUMN IF NOT EXISTS supporting_departments JSONB NOT NULL DEFAULT '[]'::jsonb;`;
   await sql`ALTER TABLE strategy_milestones ADD COLUMN IF NOT EXISTS acceptance_criteria TEXT DEFAULT '';`;
   await sql`ALTER TABLE strategy_milestones ADD COLUMN IF NOT EXISTS is_confirmed_deadline BOOLEAN NOT NULL DEFAULT FALSE;`;
+  await sql`ALTER TABLE strategy_milestones ADD COLUMN IF NOT EXISTS subtasks JSONB NOT NULL DEFAULT '[]'::jsonb;`;
 
   await sql`ALTER TABLE strategy_deliverables ADD COLUMN IF NOT EXISTS monthly_deliverable_id VARCHAR(191) DEFAULT '';`;
   await sql`ALTER TABLE strategy_deliverables ADD COLUMN IF NOT EXISTS campaign_id VARCHAR(191) DEFAULT '';`;
@@ -870,6 +873,9 @@ export async function ensureStrategyTables(sql: any, tenantSlug: string) {
     );
   `;
   await sql`CREATE INDEX IF NOT EXISTS idx_strategy_mdeliv_tenant_dept ON strategy_monthly_deliverables(LOWER(tenant_slug), department_code, period_year, period_month);`;
+  await sql`ALTER TABLE strategy_monthly_deliverables ADD COLUMN IF NOT EXISTS milestone_id VARCHAR(191) DEFAULT '';`;
+  await sql`ALTER TABLE strategy_monthly_deliverables ADD COLUMN IF NOT EXISTS milestone_subtask_id VARCHAR(191) DEFAULT '';`;
+  await sql`ALTER TABLE strategy_deliverables ADD COLUMN IF NOT EXISTS milestone_subtask_id VARCHAR(191) DEFAULT '';`;
 
   await sql`
     CREATE TABLE IF NOT EXISTS strategy_plan_approvals (
@@ -993,6 +999,9 @@ export async function ensureStrategyTables(sql: any, tenantSlug: string) {
   `;
   await sql`CREATE INDEX IF NOT EXISTS idx_strategy_campaigns_tenant_status ON strategy_campaigns(LOWER(tenant_slug), status);`;
   await sql`CREATE INDEX IF NOT EXISTS idx_strategy_campaigns_tenant_bl ON strategy_campaigns(LOWER(tenant_slug), business_line_id);`;
+  await sql`ALTER TABLE strategy_campaigns ADD COLUMN IF NOT EXISTS reported_qualified_leads NUMERIC(18, 2) NOT NULL DEFAULT 0;`;
+  await sql`ALTER TABLE strategy_campaigns ADD COLUMN IF NOT EXISTS reported_conversions NUMERIC(18, 2) NOT NULL DEFAULT 0;`;
+  await sql`ALTER TABLE strategy_campaigns ADD COLUMN IF NOT EXISTS reported_acquisitions NUMERIC(18, 2) NOT NULL DEFAULT 0;`;
 
   await sql`
     CREATE TABLE IF NOT EXISTS strategy_campaign_milestones (

@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import {
   recordAccountingAudit,
+  resolveAccountingCompany,
   resolveAccountingTenant,
 } from "@/lib/accounting-db";
 
@@ -12,23 +13,41 @@ export async function GET(request: Request) {
   const { tenantSlug, sql } = ctx;
 
   try {
-    const [profiles, assets] = await Promise.all([
-      sql`
-        SELECT * FROM accounting_asset_profiles
-        WHERE LOWER(tenant_slug) = ${tenantSlug}
-        ORDER BY created_at DESC;
-      `,
-      sql`
-        SELECT * FROM accounting_fixed_assets
-        WHERE LOWER(tenant_slug) = ${tenantSlug}
-        ORDER BY created_at DESC;
-      `,
-    ]);
+    const compCtx = await resolveAccountingCompany(request, sql, tenantSlug);
+    if (!compCtx.ok) return compCtx.response;
+    const { companyId, isConsolidated } = compCtx;
+
+    const [profiles, assets] = isConsolidated
+      ? await Promise.all([
+          sql`
+            SELECT * FROM accounting_asset_profiles
+            WHERE LOWER(tenant_slug) = ${tenantSlug}
+            ORDER BY created_at DESC;
+          `,
+          sql`
+            SELECT * FROM accounting_fixed_assets
+            WHERE LOWER(tenant_slug) = ${tenantSlug}
+            ORDER BY created_at DESC;
+          `,
+        ])
+      : await Promise.all([
+          sql`
+            SELECT * FROM accounting_asset_profiles
+            WHERE LOWER(tenant_slug) = ${tenantSlug} AND company_id = ${companyId}
+            ORDER BY created_at DESC;
+          `,
+          sql`
+            SELECT * FROM accounting_fixed_assets
+            WHERE LOWER(tenant_slug) = ${tenantSlug} AND company_id = ${companyId}
+            ORDER BY created_at DESC;
+          `,
+        ]);
 
     return NextResponse.json({
       success: true,
       profiles: profiles.map((p: any) => ({
         id: p.id,
+        companyId: p.company_id,
         name: p.name,
         defaultUsefulLifeYears: Number(p.default_useful_life_years),
         defaultMethod: p.default_method,
@@ -41,6 +60,7 @@ export async function GET(request: Request) {
       })),
       assets: assets.map((a: any) => ({
         id: a.id,
+        companyId: a.company_id,
         assetCode: a.asset_code,
         name: a.name,
         categoryId: a.category_id,
@@ -69,15 +89,21 @@ export async function POST(request: Request) {
   const { tenantSlug, sql } = ctx;
 
   try {
+    const compCtx = await resolveAccountingCompany(request, sql, tenantSlug, body, {
+      requireSpecificCompany: true,
+    });
+    if (!compCtx.ok) return compCtx.response;
+    const { companyId } = compCtx;
+
     if (body.kind === "profile") {
       const id = `aprof-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
       await sql`
         INSERT INTO accounting_asset_profiles (
-          id, tenant_slug, name, default_useful_life_years, default_method,
+          id, tenant_slug, company_id, name, default_useful_life_years, default_method,
           capitalization_threshold, asset_cost_account, accum_depreciation_account,
           depreciation_expense_account, disposal_gain_loss_account, clearing_account
         ) VALUES (
-          ${id}, ${tenantSlug}, ${String(body.name || "").trim()},
+          ${id}, ${tenantSlug}, ${companyId}, ${String(body.name || "").trim()},
           ${Number(body.defaultUsefulLifeYears || 5)}, ${String(body.defaultMethod || "Straight-Line")},
           ${Number(body.capitalizationThreshold || 100000)},
           ${String(body.assetCostAccount || "")},
@@ -89,6 +115,7 @@ export async function POST(request: Request) {
       `;
       await recordAccountingAudit(sql, {
         tenantSlug,
+        companyId,
         actorName: String(body.actorName || "Accountant"),
         action: `Created Asset Category Profile (${body.name})`,
         section: "Fixed Assets",
@@ -109,11 +136,11 @@ export async function POST(request: Request) {
 
     await sql`
       INSERT INTO accounting_fixed_assets (
-        id, tenant_slug, asset_code, name, category_id, category_name,
+        id, tenant_slug, company_id, asset_code, name, category_id, category_name,
         in_service_date, cost, salvage_value, useful_life_years, method,
         accumulated_depreciation, status
       ) VALUES (
-        ${id}, ${tenantSlug}, ${assetCode}, ${name},
+        ${id}, ${tenantSlug}, ${companyId}, ${assetCode}, ${name},
         ${String(body.categoryId || "")}, ${String(body.categoryName || "")},
         ${String(body.inServiceDate || new Date().toISOString().slice(0, 10))},
         ${Number(body.cost || 0)}, ${Number(body.salvageValue || 0)},
@@ -124,6 +151,7 @@ export async function POST(request: Request) {
 
     await recordAccountingAudit(sql, {
       tenantSlug,
+      companyId,
       actorName: String(body.actorName || "Accountant"),
       action: `Registered Fixed Asset (${assetCode} - ${name})`,
       section: "Fixed Assets",

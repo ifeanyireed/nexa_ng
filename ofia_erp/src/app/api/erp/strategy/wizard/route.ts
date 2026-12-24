@@ -83,19 +83,22 @@ function validateWizardPayload(
       errors.push({
         rule: 2,
         code: "OBJECTIVE_MISSING_OWNER",
-        message: `Strategic objective "${obj.title || "Untitled"}" is missing an accountable owner.`,
+        message: `Management objective "${obj.title || "Untitled"}" is missing an accountable owner.`,
         stage: 2,
       });
     }
   }
 
-  // Rule 3: All approved departmental missions link to company objectives
+  // Rule 3: All approved departmental missions link to company objectives, business lines, or milestones
   for (const dm of deptMissions) {
-    if (!String(dm.objectiveId || "").trim() && !String(dm.businessLineId || "").trim()) {
+    const hasMilestoneLink =
+      Boolean(String(dm.milestoneId || "").trim()) ||
+      (Array.isArray(dm.milestoneIds) && dm.milestoneIds.length > 0);
+    if (!String(dm.objectiveId || "").trim() && !String(dm.businessLineId || "").trim() && !hasMilestoneLink) {
       errors.push({
         rule: 3,
         code: "DEPT_MISSION_UNLINKED",
-        message: `Departmental mission for "${dm.departmentName || dm.departmentCode}" must link to a company or business-line objective.`,
+        message: `Departmental mission for "${dm.departmentName || dm.departmentCode}" must link to a company objective, business line, or milestone.`,
         stage: 7,
       });
     }
@@ -193,6 +196,16 @@ function validateWizardPayload(
   for (const a of assignments) {
     checkEmployeeRef(String(a.accountableOwnerId || ""), `Assignment "${a.title || "Untitled"}" owner`, 9);
     checkEmployeeRef(String(a.reviewerId || ""), `Assignment "${a.title || "Untitled"}" reviewer`, 9);
+  }
+  for (const obj of objectives) {
+    if (obj.departmentCode && deptCodes.size > 0 && !deptCodes.has(String(obj.departmentCode).toLowerCase())) {
+      errors.push({
+        rule: 9,
+        code: "INVALID_DEPARTMENT_REF",
+        message: `Management objective "${obj.title || "Untitled"}" references unknown department "${obj.departmentCode}".`,
+        stage: 2,
+      });
+    }
   }
   for (const dm of deptMissions) {
     if (dm.departmentCode && deptCodes.size > 0 && !deptCodes.has(String(dm.departmentCode).toLowerCase())) {
@@ -487,9 +500,10 @@ export async function POST(request: Request) {
             );
             return [...others, ...own];
           };
+          // Department head may only update their own department's Stages 08-09 deliverables & assignments
+          // (objectives and departmental missions are owned exclusively by Executive Management)
           mergedPayload = {
             ...base,
-            departmentMissions: filterOwnDept(incomingPayload.departmentMissions, base.departmentMissions),
             monthlyDeliverables: filterOwnDept(incomingPayload.monthlyDeliverables, base.monthlyDeliverables),
             assignments: filterOwnDept(incomingPayload.assignments, base.assignments),
           };
@@ -800,11 +814,12 @@ export async function PATCH(request: Request) {
         const objId = String(obj.id || `obj-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`);
         await sql`
           INSERT INTO strategy_objectives (
-            id, tenant_slug, mission_id, business_line_id, quarter, objective_type,
+            id, tenant_slug, mission_id, business_line_id, department_code, quarter, objective_type,
             title, description, success_indicators, target_value, unit, weight,
             start_date, end_date, measurement_source, priority, supporting_evidence, sponsor_id, status
           ) VALUES (
             ${objId}, ${tenantSlug}, ${missionId}, ${String(obj.businessLineId || "")},
+            ${String(obj.departmentCode || "")},
             ${obj.quarter ? Number(obj.quarter) : null}, ${String(obj.objectiveType || "non_financial")},
             ${String(obj.title || "").trim()}, ${String(obj.description || "")},
             ${JSON.stringify(obj.successIndicators || [])}::jsonb,
@@ -825,7 +840,7 @@ export async function PATCH(request: Request) {
           INSERT INTO strategy_milestones (
             id, tenant_slug, mission_id, business_line_id, objective_id, department_code, category,
             title, description, expected_outcome, target_value, supporting_departments,
-            acceptance_criteria, is_confirmed_deadline, start_date, due_date, predecessor_milestone_id, owner_id, status
+            acceptance_criteria, is_confirmed_deadline, start_date, due_date, predecessor_milestone_id, owner_id, status, subtasks
           ) VALUES (
             ${msId}, ${tenantSlug}, ${missionId}, ${String(ms.businessLineId || "")}, ${String(ms.objectiveId || "")},
             ${String(ms.departmentCode || "")}, ${String(ms.category || "quarterly_milestone")},
@@ -833,7 +848,8 @@ export async function PATCH(request: Request) {
             ${Number(ms.targetValue || 0)}, ${JSON.stringify(ms.supportingDepartments || [])}::jsonb,
             ${String(ms.acceptanceCriteria || "")}, ${Boolean(ms.isConfirmedDeadline)},
             ${ms.startDate || ms.dueDate || `${fiscalYear}-01-01`}, ${ms.dueDate || `${fiscalYear}-12-31`},
-            ${String(ms.predecessorMilestoneId || "")}, ${String(ms.ownerId || actor.id)}, ${String(ms.status || "planned")}
+            ${String(ms.predecessorMilestoneId || "")}, ${String(ms.ownerId || actor.id)}, ${String(ms.status || "planned")},
+            ${JSON.stringify(Array.isArray(ms.subtasks) ? ms.subtasks : [])}::jsonb
           )
           ON CONFLICT (id) DO NOTHING;
         `;
@@ -901,11 +917,12 @@ export async function PATCH(request: Request) {
         const dmId = String(dm.id || `dm-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`);
         await sql`
           INSERT INTO strategy_department_missions (
-            id, tenant_slug, mission_id, business_line_id, objective_id,
+            id, tenant_slug, mission_id, business_line_id, objective_id, milestone_id,
             department_code, department_name, mission_statement, department_head_id, department_head_name,
             proposal_status, approved_by, approved_at, quarterly_targets
           ) VALUES (
             ${dmId}, ${tenantSlug}, ${missionId}, ${String(dm.businessLineId || "")}, ${String(dm.objectiveId || "")},
+            ${String(dm.milestoneId || (Array.isArray(dm.milestoneIds) ? dm.milestoneIds[0] : "") || "")},
             ${String(dm.departmentCode || "")}, ${String(dm.departmentName || "")}, ${String(dm.missionStatement || "")},
             ${String(dm.departmentHeadId || actor.id)}, ${String(dm.departmentHeadName || "")},
             'approved', ${actor.id}, NOW(), ${JSON.stringify(dm.quarterlyTargets || {})}::jsonb
@@ -920,13 +937,14 @@ export async function PATCH(request: Request) {
         const mdId = String(md.id || `mdel-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`);
         await sql`
           INSERT INTO strategy_monthly_deliverables (
-            id, tenant_slug, department_mission_id, department_code, campaign_id,
+            id, tenant_slug, department_mission_id, department_code, campaign_id, milestone_id, milestone_subtask_id,
             period_year, period_month, title, description, deliverable_type, recurrence_type,
             target_value, unit, weight, suggested_owner_id, reviewer_id, due_date,
             acceptance_criteria, evidence_requirements, dependencies, priority, delegated_to_dept_head, proposal_status
           ) VALUES (
             ${mdId}, ${tenantSlug}, ${String(md.departmentMissionId || "")}, ${String(md.departmentCode || "")},
-            ${String(md.campaignId || "")}, ${Number(md.year || fiscalYear)}, ${Number(md.month || 1)},
+            ${String(md.campaignId || "")}, ${String(md.milestoneId || "")}, ${String(md.milestoneSubtaskId || "")},
+            ${Number(md.year || fiscalYear)}, ${Number(md.month || 1)},
             ${String(md.title || "").trim()}, ${String(md.description || "")},
             ${String(md.deliverableType || "quantitative")}, ${String(md.recurrenceType || "one_time")},
             ${Number(md.targetValue || 0)}, ${String(md.unit || "")}, ${Number(md.weight || 0)},
@@ -946,13 +964,14 @@ export async function PATCH(request: Request) {
         await sql`
           INSERT INTO strategy_deliverables (
             id, tenant_slug, department_mission_id, monthly_deliverable_id, campaign_id, department_code,
-            milestone_id, title, description, expected_outputs, acceptance_criteria, evidence_requirements,
+            milestone_id, milestone_subtask_id, title, description, expected_outputs, acceptance_criteria, evidence_requirements,
             deliverable_type, planned_target_value, planned_target_unit, weight,
             accountable_owner_id, accountable_owner_name, reviewer_id, created_by_id,
             priority, status, start_date, due_date
           ) VALUES (
             ${aId}, ${tenantSlug}, ${String(a.departmentMissionId || "")}, ${String(a.monthlyDeliverableId || "")},
             ${String(a.campaignId || "")}, ${String(a.departmentCode || "")}, ${String(a.milestoneId || "")},
+            ${String(a.milestoneSubtaskId || "")},
             ${String(a.title || "").trim()}, ${String(a.description || "")}, ${String(a.expectedResult || "")},
             ${String(a.acceptanceCriteria || "")}, ${String(a.evidenceRequirements || "")},
             ${String(a.measurementType || "quantitative")}, ${Number(a.targetValue || 0)}, ${String(a.unit || "")},

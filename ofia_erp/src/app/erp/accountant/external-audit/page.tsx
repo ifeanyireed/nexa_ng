@@ -17,14 +17,14 @@ interface AuditorGrant {
 }
 
 export default function ExternalAuditPage() {
-  const { currentUser } = useFinance();
+  const { currentUser, companies, activeCompany } = useFinance();
   const [grants, setGrants] = useState<AuditorGrant[]>([]);
   const [showGrantModal, setShowGrantModal] = useState(false);
   const [newGrant, setNewGrant] = useState({
     auditorName: "",
     firmName: "",
     email: "",
-    companyScope: "Selected Company Only",
+    companyScope: activeCompany ? `${activeCompany.code} - ${activeCompany.name}` : "Selected Company Only",
     periodWindow: "FY 2026",
     expiresAt: "",
   });
@@ -61,7 +61,7 @@ export default function ExternalAuditPage() {
       auditorName: "",
       firmName: "",
       email: "",
-      companyScope: "Selected Company Only",
+      companyScope: activeCompany ? `${activeCompany.code} - ${activeCompany.name}` : "Selected Company Only",
       periodWindow: "FY 2026",
       expiresAt: "",
     });
@@ -210,6 +210,28 @@ export default function ExternalAuditPage() {
               </div>
               <div className="grid grid-cols-2 gap-3">
                 <div>
+                  <label className="text-[10px] font-bold text-slate-400 uppercase block mb-1">Company Scope</label>
+                  <select
+                    value={newGrant.companyScope}
+                    onChange={(e) => setNewGrant({ ...newGrant, companyScope: e.target.value })}
+                    className="w-full px-3 py-2 bg-gray-50 border border-gray-200 rounded-xl text-xs font-semibold outline-none"
+                  >
+                    {companies
+                      .filter((c) => c.status !== "Archived")
+                      .map((c) => {
+                        const label = `${c.code} - ${c.name}`;
+                        return (
+                          <option key={c.id} value={label}>
+                            {label}
+                          </option>
+                        );
+                      })}
+                    <option value="Consolidated Group (All Subsidiaries)">
+                      Consolidated Group (All Subsidiaries)
+                    </option>
+                  </select>
+                </div>
+                <div>
                   <label className="text-[10px] font-bold text-slate-400 uppercase block mb-1">Period Window</label>
                   <input
                     type="text"
@@ -219,16 +241,16 @@ export default function ExternalAuditPage() {
                     className="w-full px-3 py-2 bg-gray-50 border border-gray-200 rounded-xl text-xs font-semibold outline-none"
                   />
                 </div>
-                <div>
-                  <label className="text-[10px] font-bold text-slate-400 uppercase block mb-1">Expiry Date</label>
-                  <input
-                    type="date"
-                    required
-                    value={newGrant.expiresAt}
-                    onChange={(e) => setNewGrant({ ...newGrant, expiresAt: e.target.value })}
-                    className="w-full px-3 py-2 bg-gray-50 border border-gray-200 rounded-xl text-xs font-semibold outline-none"
-                  />
-                </div>
+              </div>
+              <div>
+                <label className="text-[10px] font-bold text-slate-400 uppercase block mb-1">Expiry Date</label>
+                <input
+                  type="date"
+                  required
+                  value={newGrant.expiresAt}
+                  onChange={(e) => setNewGrant({ ...newGrant, expiresAt: e.target.value })}
+                  className="w-full px-3 py-2 bg-gray-50 border border-gray-200 rounded-xl text-xs font-semibold outline-none"
+                />
               </div>
               <div className="flex justify-end gap-2 pt-3 border-t border-gray-100">
                 <button

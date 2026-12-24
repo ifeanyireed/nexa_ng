@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import {
   recordAccountingAudit,
+  resolveAccountingCompany,
   resolveAccountingTenant,
 } from "@/lib/accounting-db";
 
@@ -12,15 +13,25 @@ export async function GET(request: Request) {
   const { tenantSlug, sql } = ctx;
 
   try {
-    const [invoices, expenses] = await Promise.all([
-      sql`SELECT * FROM accounting_invoices WHERE LOWER(tenant_slug) = ${tenantSlug} ORDER BY created_at DESC;`,
-      sql`SELECT * FROM accounting_expenses WHERE LOWER(tenant_slug) = ${tenantSlug} ORDER BY created_at DESC;`,
-    ]);
+    const compCtx = await resolveAccountingCompany(request, sql, tenantSlug);
+    if (!compCtx.ok) return compCtx.response;
+    const { companyId, isConsolidated } = compCtx;
+
+    const [invoices, expenses] = isConsolidated
+      ? await Promise.all([
+          sql`SELECT * FROM accounting_invoices WHERE LOWER(tenant_slug) = ${tenantSlug} ORDER BY created_at DESC;`,
+          sql`SELECT * FROM accounting_expenses WHERE LOWER(tenant_slug) = ${tenantSlug} ORDER BY created_at DESC;`,
+        ])
+      : await Promise.all([
+          sql`SELECT * FROM accounting_invoices WHERE LOWER(tenant_slug) = ${tenantSlug} AND company_id = ${companyId} ORDER BY created_at DESC;`,
+          sql`SELECT * FROM accounting_expenses WHERE LOWER(tenant_slug) = ${tenantSlug} AND company_id = ${companyId} ORDER BY created_at DESC;`,
+        ]);
 
     return NextResponse.json({
       success: true,
       invoices: invoices.map((i: any) => ({
         id: i.id,
+        companyId: i.company_id,
         invoiceNumber: i.invoice_number,
         customerName: i.customer_name,
         customerEmail: i.customer_email,
@@ -33,6 +44,7 @@ export async function GET(request: Request) {
       })),
       expenses: expenses.map((e: any) => ({
         id: e.id,
+        companyId: e.company_id,
         title: e.title,
         category: e.category,
         amount: Number(e.amount),
@@ -60,6 +72,12 @@ export async function POST(request: Request) {
   const { tenantSlug, sql } = ctx;
 
   try {
+    const compCtx = await resolveAccountingCompany(request, sql, tenantSlug, body, {
+      requireSpecificCompany: true,
+    });
+    if (!compCtx.ok) return compCtx.response;
+    const { companyId } = compCtx;
+
     const kind = String(body.kind || "");
     const actorName = String(body.actorName || body.requestedBy || "Accountant");
 
@@ -76,9 +94,9 @@ export async function POST(request: Request) {
       `;
       await sql`
         INSERT INTO accounting_invoices (
-          id, tenant_slug, invoice_number, customer_name, customer_email, amount, due_date, status, description, metadata
+          id, tenant_slug, company_id, invoice_number, customer_name, customer_email, amount, due_date, status, description, metadata
         ) VALUES (
-          ${id}, ${tenantSlug}, ${invoiceNumber}, ${String(body.customerName || "").trim()},
+          ${id}, ${tenantSlug}, ${companyId}, ${invoiceNumber}, ${String(body.customerName || "").trim()},
           ${String(body.customerEmail || "")}, ${Number(body.amount || 0)},
           ${String(body.dueDate || new Date().toISOString().slice(0, 10))},
           ${String(body.status || "Unpaid")}, ${String(body.description || "")},
@@ -87,6 +105,7 @@ export async function POST(request: Request) {
       `;
       await recordAccountingAudit(sql, {
         tenantSlug,
+        companyId,
         actorName,
         action: `Created Invoice ${invoiceNumber}`,
         section: "Billing",
@@ -100,9 +119,9 @@ export async function POST(request: Request) {
       const id = `exp-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
       await sql`
         INSERT INTO accounting_expenses (
-          id, tenant_slug, title, category, amount, status, requested_by, description, supporting_docs
+          id, tenant_slug, company_id, title, category, amount, status, requested_by, description, supporting_docs
         ) VALUES (
-          ${id}, ${tenantSlug}, ${String(body.title || "").trim()},
+          ${id}, ${tenantSlug}, ${companyId}, ${String(body.title || "").trim()},
           ${String(body.category || "General")}, ${Number(body.amount || 0)},
           'Pending', ${String(body.requestedBy || actorName)},
           ${String(body.description || "")},
@@ -111,6 +130,7 @@ export async function POST(request: Request) {
       `;
       await recordAccountingAudit(sql, {
         tenantSlug,
+        companyId,
         actorName,
         action: `Submitted Expense Request (${body.title})`,
         section: "Expense",

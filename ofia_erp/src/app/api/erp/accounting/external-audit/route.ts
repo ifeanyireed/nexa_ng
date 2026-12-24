@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import {
   recordAccountingAudit,
+  resolveAccountingCompany,
   resolveAccountingTenant,
 } from "@/lib/accounting-db";
 
@@ -12,16 +13,29 @@ export async function GET(request: Request) {
   const { tenantSlug, sql } = ctx;
 
   try {
-    const rows = await sql`
-      SELECT *
-      FROM accounting_external_auditors
-      WHERE LOWER(tenant_slug) = ${tenantSlug}
-      ORDER BY created_at DESC;
-    `;
+    const compCtx = await resolveAccountingCompany(request, sql, tenantSlug);
+    if (!compCtx.ok) return compCtx.response;
+    const { companyId, isConsolidated } = compCtx;
+
+    const rows = isConsolidated
+      ? await sql`
+          SELECT *
+          FROM accounting_external_auditors
+          WHERE LOWER(tenant_slug) = ${tenantSlug}
+          ORDER BY created_at DESC;
+        `
+      : await sql`
+          SELECT *
+          FROM accounting_external_auditors
+          WHERE LOWER(tenant_slug) = ${tenantSlug}
+            AND company_id = ${companyId}
+          ORDER BY created_at DESC;
+        `;
     return NextResponse.json({
       success: true,
       grants: rows.map((r: any) => ({
         id: r.id,
+        companyId: r.company_id,
         auditorName: r.auditor_name,
         firmName: r.firm_name,
         email: r.email,
@@ -46,6 +60,11 @@ export async function POST(request: Request) {
   const { tenantSlug, sql } = ctx;
 
   try {
+    const compCtx = await resolveAccountingCompany(request, sql, tenantSlug, body);
+    if (!compCtx.ok) return compCtx.response;
+    const { companyId, isConsolidated, primaryCompany } = compCtx;
+    const targetCompanyId = isConsolidated ? primaryCompany.id : companyId;
+
     const auditorName = String(body.auditorName || "").trim();
     const firmName = String(body.firmName || "").trim();
     const email = String(body.email || "").trim();
@@ -63,9 +82,9 @@ export async function POST(request: Request) {
 
     await sql`
       INSERT INTO accounting_external_auditors (
-        id, tenant_slug, auditor_name, firm_name, email, company_scope, period_window, expires_at, status, granted_by
+        id, tenant_slug, company_id, auditor_name, firm_name, email, company_scope, period_window, expires_at, status, granted_by
       ) VALUES (
-        ${id}, ${tenantSlug}, ${auditorName}, ${firmName}, ${email},
+        ${id}, ${tenantSlug}, ${targetCompanyId}, ${auditorName}, ${firmName}, ${email},
         ${String(body.companyScope || "Selected Company Only")},
         ${String(body.periodWindow || "FY 2026")},
         ${expiresAt}, 'Active', ${actorName}
@@ -74,6 +93,7 @@ export async function POST(request: Request) {
 
     await recordAccountingAudit(sql, {
       tenantSlug,
+      companyId: targetCompanyId,
       actorName,
       action: `Granted Read-Only External Audit Access (${auditorName}, ${firmName})`,
       section: "External Audit",

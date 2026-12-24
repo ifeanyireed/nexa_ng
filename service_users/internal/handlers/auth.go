@@ -212,7 +212,7 @@ func generateToken(userID, email string, role models.Role, orgID string) string 
 		Role:   role,
 		OrgID:  orgID,
 		RegisteredClaims: jwt.RegisteredClaims{
-			ExpiresAt: jwt.NewNumericDate(time.Now().Add(24 * 7 * time.Hour)), // 7 days
+			ExpiresAt: jwt.NewNumericDate(time.Now().Add(24 * time.Hour)), // 24 hours
 			IssuedAt:  jwt.NewNumericDate(time.Now()),
 		},
 	}

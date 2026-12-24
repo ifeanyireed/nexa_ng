@@ -3,6 +3,39 @@ import { getTenantSql } from "@/lib/tenant-db-resolver";
 import { getValidatedTenantSlug } from "@/lib/crm-tenant";
 
 const initializedTenants = new Set<string>();
+const migratedPrimaryTenants = new Set<string>();
+
+export interface AccountingCompanyRow {
+  id: string;
+  tenant_slug: string;
+  tenant_id: string;
+  code: string;
+  name: string;
+  legal_name: string;
+  rc_number: string;
+  tin: string;
+  base_currency: string;
+  fiscal_year_start_month: number;
+  coa_mode: "shared" | "independent";
+  is_parent: boolean;
+  status: string;
+  description: string;
+  created_at: string;
+  updated_at: string;
+}
+
+export type ResolvedAccountingCompany =
+  | {
+      ok: true;
+      companyId: string;
+      isConsolidated: boolean;
+      company: AccountingCompanyRow | null;
+      primaryCompany: AccountingCompanyRow;
+      companies: AccountingCompanyRow[];
+      effectiveCoaCompanyId: string;
+      coaMode: "shared" | "independent" | "consolidated";
+    }
+  | { ok: false; response: NextResponse };
 
 export async function resolveAccountingTenant(
   request: Request,
@@ -42,6 +75,30 @@ export async function resolveAccountingTenant(
 export async function ensureAccountingTables(sql: any, tenantSlug: string) {
   const key = tenantSlug.toLowerCase().trim();
   if (initializedTenants.has(key)) return;
+
+  await sql`
+    CREATE TABLE IF NOT EXISTS accounting_companies (
+      id VARCHAR(191) PRIMARY KEY,
+      tenant_slug VARCHAR(191) NOT NULL,
+      tenant_id VARCHAR(191) DEFAULT '',
+      code VARCHAR(64) NOT NULL,
+      name VARCHAR(255) NOT NULL,
+      legal_name VARCHAR(255) DEFAULT '',
+      rc_number VARCHAR(64) DEFAULT '',
+      tin VARCHAR(64) DEFAULT '',
+      base_currency VARCHAR(16) NOT NULL DEFAULT 'NGN',
+      fiscal_year_start_month INTEGER NOT NULL DEFAULT 1,
+      coa_mode VARCHAR(32) NOT NULL DEFAULT 'shared',
+      is_parent BOOLEAN NOT NULL DEFAULT FALSE,
+      status VARCHAR(32) NOT NULL DEFAULT 'Active',
+      description TEXT DEFAULT '',
+      created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+      updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+      UNIQUE(tenant_slug, code)
+    );
+  `;
+  await sql`CREATE INDEX IF NOT EXISTS idx_accounting_companies_tenant_status ON accounting_companies(LOWER(tenant_slug), status);`;
+  await sql`CREATE INDEX IF NOT EXISTS idx_accounting_companies_tenant_created ON accounting_companies(LOWER(tenant_slug), created_at DESC);`;
 
   await sql`
     CREATE TABLE IF NOT EXISTS accounting_coa (
@@ -476,4 +533,354 @@ export async function findLockedPeriodForDate(
 export function extractAccountCode(accountName: string): string {
   const match = (accountName || "").trim().match(/^([A-Za-z0-9_-]+)\s*-/);
   return match ? match[1].trim() : "";
+}
+
+function formatPrimaryCompanyName(tenantSlug: string): string {
+  const words = (tenantSlug || "Company")
+    .replace(/[-_]+/g, " ")
+    .trim()
+    .split(/\s+/)
+    .filter(Boolean)
+    .map((w) => w.charAt(0).toUpperCase() + w.slice(1));
+  return `${words.join(" ") || "Company"} (Head Office)`;
+}
+
+function normalizeCompanyRow(r: any): AccountingCompanyRow {
+  return {
+    id: String(r.id),
+    tenant_slug: String(r.tenant_slug),
+    tenant_id: String(r.tenant_id || ""),
+    code: String(r.code || "HQ"),
+    name: String(r.name || ""),
+    legal_name: String(r.legal_name || ""),
+    rc_number: String(r.rc_number || ""),
+    tin: String(r.tin || ""),
+    base_currency: String(r.base_currency || "NGN"),
+    fiscal_year_start_month: Number(r.fiscal_year_start_month || 1),
+    coa_mode: r.coa_mode === "independent" ? "independent" : "shared",
+    is_parent: Boolean(r.is_parent),
+    status: String(r.status || "Active"),
+    description: String(r.description || ""),
+    created_at: r.created_at ? String(r.created_at) : "",
+    updated_at: r.updated_at ? String(r.updated_at) : "",
+  };
+}
+
+export async function migrateDefaultRecordsToPrimary(
+  sql: any,
+  tenantSlug: string,
+  primaryCompanyId: string
+): Promise<{ totalMigrated: number; byTable: Record<string, number> }> {
+  const key = tenantSlug.toLowerCase().trim();
+  const byTable: Record<string, number> = {};
+
+  // 1. accounting_coa — guard against UNIQUE(tenant_slug, company_id, code) collisions
+  const coaMoved = await sql`
+    UPDATE accounting_coa c
+    SET company_id = ${primaryCompanyId}, updated_at = NOW()
+    WHERE LOWER(c.tenant_slug) = ${key}
+      AND (c.company_id = 'default' OR c.company_id = '' OR c.company_id IS NULL)
+      AND NOT EXISTS (
+        SELECT 1 FROM accounting_coa existing
+        WHERE LOWER(existing.tenant_slug) = ${key}
+          AND existing.company_id = ${primaryCompanyId}
+          AND existing.code = c.code
+      )
+    RETURNING c.id;
+  `;
+  await sql`
+    DELETE FROM accounting_coa c
+    WHERE LOWER(c.tenant_slug) = ${key}
+      AND (c.company_id = 'default' OR c.company_id = '' OR c.company_id IS NULL)
+      AND EXISTS (
+        SELECT 1 FROM accounting_coa existing
+        WHERE LOWER(existing.tenant_slug) = ${key}
+          AND existing.company_id = ${primaryCompanyId}
+          AND existing.code = c.code
+      );
+  `;
+  byTable.accounting_coa = Array.isArray(coaMoved) ? coaMoved.length : 0;
+
+  // 2-16: all remaining company-scoped accounting tables
+  const jrnMoved = await sql`
+    UPDATE accounting_journals SET company_id = ${primaryCompanyId}, updated_at = NOW()
+    WHERE LOWER(tenant_slug) = ${key} AND (company_id = 'default' OR company_id = '' OR company_id IS NULL)
+    RETURNING id;
+  `;
+  byTable.accounting_journals = Array.isArray(jrnMoved) ? jrnMoved.length : 0;
+
+  const bankMoved = await sql`
+    UPDATE accounting_bank_accounts SET company_id = ${primaryCompanyId}, updated_at = NOW()
+    WHERE LOWER(tenant_slug) = ${key} AND (company_id = 'default' OR company_id = '' OR company_id IS NULL)
+    RETURNING id;
+  `;
+  byTable.accounting_bank_accounts = Array.isArray(bankMoved) ? bankMoved.length : 0;
+
+  const perMoved = await sql`
+    UPDATE accounting_periods SET company_id = ${primaryCompanyId}
+    WHERE LOWER(tenant_slug) = ${key} AND (company_id = 'default' OR company_id = '' OR company_id IS NULL)
+    RETURNING id;
+  `;
+  byTable.accounting_periods = Array.isArray(perMoved) ? perMoved.length : 0;
+
+  const apMoved = await sql`
+    UPDATE accounting_asset_profiles SET company_id = ${primaryCompanyId}
+    WHERE LOWER(tenant_slug) = ${key} AND (company_id = 'default' OR company_id = '' OR company_id IS NULL)
+    RETURNING id;
+  `;
+  byTable.accounting_asset_profiles = Array.isArray(apMoved) ? apMoved.length : 0;
+
+  const faMoved = await sql`
+    UPDATE accounting_fixed_assets SET company_id = ${primaryCompanyId}, updated_at = NOW()
+    WHERE LOWER(tenant_slug) = ${key} AND (company_id = 'default' OR company_id = '' OR company_id IS NULL)
+    RETURNING id;
+  `;
+  byTable.accounting_fixed_assets = Array.isArray(faMoved) ? faMoved.length : 0;
+
+  const recMoved = await sql`
+    UPDATE accounting_reconciliations SET company_id = ${primaryCompanyId}
+    WHERE LOWER(tenant_slug) = ${key} AND (company_id = 'default' OR company_id = '' OR company_id IS NULL)
+    RETURNING id;
+  `;
+  byTable.accounting_reconciliations = Array.isArray(recMoved) ? recMoved.length : 0;
+
+  const audMoved = await sql`
+    UPDATE accounting_audit_logs SET company_id = ${primaryCompanyId}
+    WHERE LOWER(tenant_slug) = ${key} AND (company_id = 'default' OR company_id = '' OR company_id IS NULL)
+    RETURNING id;
+  `;
+  byTable.accounting_audit_logs = Array.isArray(audMoved) ? audMoved.length : 0;
+
+  const extMoved = await sql`
+    UPDATE accounting_external_auditors SET company_id = ${primaryCompanyId}
+    WHERE LOWER(tenant_slug) = ${key} AND (company_id = 'default' OR company_id = '' OR company_id IS NULL)
+    RETURNING id;
+  `;
+  byTable.accounting_external_auditors = Array.isArray(extMoved) ? extMoved.length : 0;
+
+  const bdgMoved = await sql`
+    UPDATE accounting_budgets SET company_id = ${primaryCompanyId}, updated_at = NOW()
+    WHERE LOWER(tenant_slug) = ${key} AND (company_id = 'default' OR company_id = '' OR company_id IS NULL)
+    RETURNING id;
+  `;
+  byTable.accounting_budgets = Array.isArray(bdgMoved) ? bdgMoved.length : 0;
+
+  const bexcMoved = await sql`
+    UPDATE accounting_budget_exceptions SET company_id = ${primaryCompanyId}
+    WHERE LOWER(tenant_slug) = ${key} AND (company_id = 'default' OR company_id = '' OR company_id IS NULL)
+    RETURNING id;
+  `;
+  byTable.accounting_budget_exceptions = Array.isArray(bexcMoved) ? bexcMoved.length : 0;
+
+  const brevMoved = await sql`
+    UPDATE accounting_budget_revisions SET company_id = ${primaryCompanyId}
+    WHERE LOWER(tenant_slug) = ${key} AND (company_id = 'default' OR company_id = '' OR company_id IS NULL)
+    RETURNING id;
+  `;
+  byTable.accounting_budget_revisions = Array.isArray(brevMoved) ? brevMoved.length : 0;
+
+  const recjMoved = await sql`
+    UPDATE accounting_recurring_journals SET company_id = ${primaryCompanyId}
+    WHERE LOWER(tenant_slug) = ${key} AND (company_id = 'default' OR company_id = '' OR company_id IS NULL)
+    RETURNING id;
+  `;
+  byTable.accounting_recurring_journals = Array.isArray(recjMoved) ? recjMoved.length : 0;
+
+  const cpMoved = await sql`
+    UPDATE accounting_counterparties SET company_id = ${primaryCompanyId}, updated_at = NOW()
+    WHERE LOWER(tenant_slug) = ${key} AND (company_id = 'default' OR company_id = '' OR company_id IS NULL)
+    RETURNING id;
+  `;
+  byTable.accounting_counterparties = Array.isArray(cpMoved) ? cpMoved.length : 0;
+
+  const invMoved = await sql`
+    UPDATE accounting_invoices SET company_id = ${primaryCompanyId}, updated_at = NOW()
+    WHERE LOWER(tenant_slug) = ${key} AND (company_id = 'default' OR company_id = '' OR company_id IS NULL)
+    RETURNING id;
+  `;
+  byTable.accounting_invoices = Array.isArray(invMoved) ? invMoved.length : 0;
+
+  const expMoved = await sql`
+    UPDATE accounting_expenses SET company_id = ${primaryCompanyId}, updated_at = NOW()
+    WHERE LOWER(tenant_slug) = ${key} AND (company_id = 'default' OR company_id = '' OR company_id IS NULL)
+    RETURNING id;
+  `;
+  byTable.accounting_expenses = Array.isArray(expMoved) ? expMoved.length : 0;
+
+  const totalMigrated = Object.values(byTable).reduce((sum, n) => sum + n, 0);
+  return { totalMigrated, byTable };
+}
+
+export async function ensurePrimaryCompanyAndMigrateDefaults(
+  sql: any,
+  tenantSlug: string,
+  forceMigrate = false
+): Promise<{
+  primaryCompany: AccountingCompanyRow;
+  companies: AccountingCompanyRow[];
+  migrationResult: { totalMigrated: number; byTable: Record<string, number> } | null;
+}> {
+  const key = tenantSlug.toLowerCase().trim();
+  let rows = await sql`
+    SELECT *
+    FROM accounting_companies
+    WHERE LOWER(tenant_slug) = ${key}
+    ORDER BY is_parent DESC, created_at ASC;
+  `;
+
+  if (!rows || rows.length === 0) {
+    const primaryId = `comp-primary-${key.replace(/[^a-z0-9]/g, "") || "hq"}`;
+    const primaryName = formatPrimaryCompanyName(key);
+    await sql`
+      INSERT INTO accounting_companies (
+        id, tenant_slug, code, name, legal_name, base_currency,
+        fiscal_year_start_month, coa_mode, is_parent, status, description
+      ) VALUES (
+        ${primaryId}, ${key}, 'HQ', ${primaryName}, '', 'NGN',
+        1, 'independent', TRUE, 'Active',
+        'Primary parent entity & group headquarters'
+      )
+      ON CONFLICT (id) DO NOTHING;
+    `;
+    rows = await sql`
+      SELECT *
+      FROM accounting_companies
+      WHERE LOWER(tenant_slug) = ${key}
+      ORDER BY is_parent DESC, created_at ASC;
+    `;
+  }
+
+  let companies: AccountingCompanyRow[] = rows.map(normalizeCompanyRow);
+  let primaryCompany = companies.find((c: AccountingCompanyRow) => c.is_parent) || companies[0];
+
+  if (primaryCompany && !primaryCompany.is_parent) {
+    await sql`
+      UPDATE accounting_companies
+      SET is_parent = TRUE, coa_mode = 'independent', updated_at = NOW()
+      WHERE LOWER(tenant_slug) = ${key} AND id = ${primaryCompany.id};
+    `;
+    primaryCompany = { ...primaryCompany, is_parent: true, coa_mode: "independent" };
+    companies = companies.map((c: AccountingCompanyRow) =>
+      c.id === primaryCompany.id ? primaryCompany : c
+    );
+  }
+
+  let migrationResult: { totalMigrated: number; byTable: Record<string, number> } | null = null;
+  if (forceMigrate || !migratedPrimaryTenants.has(key)) {
+    migrationResult = await migrateDefaultRecordsToPrimary(sql, key, primaryCompany.id);
+    migratedPrimaryTenants.add(key);
+  }
+
+  return { primaryCompany, companies, migrationResult };
+}
+
+export async function resolveAccountingCompany(
+  request: Request,
+  sql: any,
+  tenantSlug: string,
+  body?: any,
+  options?: { requireSpecificCompany?: boolean }
+): Promise<ResolvedAccountingCompany> {
+  const url = new URL(request.url);
+  const rawRequested = String(
+    request.headers.get("x-company-id") ||
+      url.searchParams.get("companyId") ||
+      body?.companyId ||
+      body?.company_id ||
+      ""
+  ).trim();
+  const normalizedReq = rawRequested.toLowerCase();
+
+  const { primaryCompany, companies } = await ensurePrimaryCompanyAndMigrateDefaults(
+    sql,
+    tenantSlug
+  );
+
+  if (normalizedReq === "consolidated" || normalizedReq === "all") {
+    if (options?.requireSpecificCompany) {
+      return {
+        ok: false,
+        response: NextResponse.json(
+          {
+            success: false,
+            error:
+              "Select a specific company or subsidiary before creating or modifying records.",
+          },
+          { status: 400 }
+        ),
+      };
+    }
+    return {
+      ok: true,
+      companyId: "consolidated",
+      isConsolidated: true,
+      company: null,
+      primaryCompany,
+      companies,
+      effectiveCoaCompanyId: primaryCompany.id,
+      coaMode: "consolidated",
+    };
+  }
+
+  const matched =
+    !rawRequested || normalizedReq === "default"
+      ? primaryCompany
+      : companies.find((c) => c.id === rawRequested) || primaryCompany;
+
+  const coaMode: "shared" | "independent" =
+    matched.is_parent || matched.coa_mode === "independent" ? "independent" : "shared";
+  const effectiveCoaCompanyId =
+    coaMode === "independent" ? matched.id : primaryCompany.id;
+
+  return {
+    ok: true,
+    companyId: matched.id,
+    isConsolidated: false,
+    company: matched,
+    primaryCompany,
+    companies,
+    effectiveCoaCompanyId,
+    coaMode,
+  };
+}
+
+export async function cloneCoaBetweenCompanies(
+  sql: any,
+  tenantSlug: string,
+  sourceCompanyId: string,
+  targetCompanyId: string
+): Promise<number> {
+  const key = tenantSlug.toLowerCase().trim();
+  if (!sourceCompanyId || !targetCompanyId || sourceCompanyId === targetCompanyId) {
+    return 0;
+  }
+
+  const sourceAccounts = await sql`
+    SELECT code, name, account_type, normal_balance, parent_code, is_active
+    FROM accounting_coa
+    WHERE LOWER(tenant_slug) = ${key}
+      AND company_id = ${sourceCompanyId}
+    ORDER BY code ASC;
+  `;
+
+  let clonedCount = 0;
+  for (const acct of sourceAccounts) {
+    const newId = `coa-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
+    const inserted = await sql`
+      INSERT INTO accounting_coa (
+        id, tenant_slug, company_id, code, name, account_type, normal_balance,
+        parent_code, opening_balance, is_active
+      ) VALUES (
+        ${newId}, ${key}, ${targetCompanyId}, ${acct.code}, ${acct.name},
+        ${acct.account_type}, ${acct.normal_balance}, ${acct.parent_code || ""},
+        0, ${acct.is_active !== false}
+      )
+      ON CONFLICT (tenant_slug, company_id, code) DO NOTHING
+      RETURNING id;
+    `;
+    if (Array.isArray(inserted) && inserted.length > 0) {
+      clonedCount += 1;
+    }
+  }
+  return clonedCount;
 }

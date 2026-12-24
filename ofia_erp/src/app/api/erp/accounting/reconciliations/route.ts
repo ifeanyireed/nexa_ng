@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import {
   recordAccountingAudit,
+  resolveAccountingCompany,
   resolveAccountingTenant,
 } from "@/lib/accounting-db";
 
@@ -12,16 +13,29 @@ export async function GET(request: Request) {
   const { tenantSlug, sql } = ctx;
 
   try {
-    const rows = await sql`
-      SELECT *
-      FROM accounting_reconciliations
-      WHERE LOWER(tenant_slug) = ${tenantSlug}
-      ORDER BY created_at DESC;
-    `;
+    const compCtx = await resolveAccountingCompany(request, sql, tenantSlug);
+    if (!compCtx.ok) return compCtx.response;
+    const { companyId, isConsolidated } = compCtx;
+
+    const rows = isConsolidated
+      ? await sql`
+          SELECT *
+          FROM accounting_reconciliations
+          WHERE LOWER(tenant_slug) = ${tenantSlug}
+          ORDER BY created_at DESC;
+        `
+      : await sql`
+          SELECT *
+          FROM accounting_reconciliations
+          WHERE LOWER(tenant_slug) = ${tenantSlug}
+            AND company_id = ${companyId}
+          ORDER BY created_at DESC;
+        `;
     return NextResponse.json({
       success: true,
       reconciliations: rows.map((r: any) => ({
         id: r.id,
+        companyId: r.company_id,
         bankAccountId: r.bank_account_id || "",
         title: r.title,
         type: r.type,
@@ -51,6 +65,12 @@ export async function POST(request: Request) {
   const { tenantSlug, sql } = ctx;
 
   try {
+    const compCtx = await resolveAccountingCompany(request, sql, tenantSlug, body, {
+      requireSpecificCompany: true,
+    });
+    if (!compCtx.ok) return compCtx.response;
+    const { companyId } = compCtx;
+
     const title = String(body.title || "").trim();
     const expectedAmount = Number(body.expectedAmount || 0);
     const actualAmount = Number(body.actualAmount || 0);
@@ -68,10 +88,10 @@ export async function POST(request: Request) {
     const id = `rec-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
     await sql`
       INSERT INTO accounting_reconciliations (
-        id, tenant_slug, bank_account_id, title, type, period_start, period_end,
+        id, tenant_slug, company_id, bank_account_id, title, type, period_start, period_end,
         expected_amount, actual_amount, discrepancy, status, prepared_by, notes
       ) VALUES (
-        ${id}, ${tenantSlug}, ${String(body.bankAccountId || "")},
+        ${id}, ${tenantSlug}, ${companyId}, ${String(body.bankAccountId || "")},
         ${title}, ${String(body.type || "Bank Statement")},
         ${String(body.periodStart || "")}, ${String(body.periodEnd || "")},
         ${expectedAmount}, ${actualAmount}, ${discrepancy}, ${status},
@@ -81,6 +101,7 @@ export async function POST(request: Request) {
 
     await recordAccountingAudit(sql, {
       tenantSlug,
+      companyId,
       actorName: preparedBy,
       action: `Created Reconciliation (${title})`,
       section: "Reconciliation",

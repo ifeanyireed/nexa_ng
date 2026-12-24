@@ -69,10 +69,12 @@ async function ensurePlatformTenantsTable() {
         erp_modules JSONB DEFAULT '{}'::jsonb,
         shop_sub_modules JSONB DEFAULT '{}'::jsonb,
         mobility_sub_modules JSONB DEFAULT '{}'::jsonb,
+        social_sub_modules JSONB DEFAULT '{}'::jsonb,
         created_at TIMESTAMPTZ DEFAULT CURRENT_TIMESTAMP,
         updated_at TIMESTAMPTZ DEFAULT CURRENT_TIMESTAMP
       );
     `;
+    await sql`ALTER TABLE platform_tenants ADD COLUMN IF NOT EXISTS social_sub_modules JSONB DEFAULT '{}'::jsonb;`.catch(() => {});
     await sql`CREATE INDEX IF NOT EXISTS idx_platform_tenants_slug ON platform_tenants(LOWER(slug));`;
     await sql`CREATE INDEX IF NOT EXISTS idx_platform_tenants_domain ON platform_tenants(LOWER(domain));`;
     isSchemaInitialized = true;
@@ -1161,6 +1163,331 @@ export async function bootstrapDedicatedTenantSchema(connectionString: string): 
         updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
       );
       CREATE INDEX IF NOT EXISTS idx_strategy_camp_ms_tenant_camp ON strategy_campaign_milestones(LOWER(tenant_slug), campaign_id);
+
+      -- Social Media Manager (16 tables)
+      CREATE TABLE IF NOT EXISTS social_accounts (
+        id VARCHAR(191) PRIMARY KEY,
+        tenant_slug VARCHAR(191) NOT NULL,
+        tenant_id VARCHAR(191) DEFAULT '',
+        platform VARCHAR(32) NOT NULL,
+        external_account_id VARCHAR(191) NOT NULL,
+        account_handle VARCHAR(191) NOT NULL DEFAULT '',
+        display_name VARCHAR(255) NOT NULL DEFAULT '',
+        avatar_url TEXT DEFAULT '',
+        access_token_enc TEXT NOT NULL DEFAULT '',
+        refresh_token_enc TEXT NOT NULL DEFAULT '',
+        token_expires_at TIMESTAMPTZ DEFAULT NULL,
+        scopes JSONB DEFAULT '[]'::jsonb,
+        status VARCHAR(32) NOT NULL DEFAULT 'connected',
+        last_synced_at TIMESTAMPTZ DEFAULT NULL,
+        last_error TEXT DEFAULT '',
+        metadata JSONB DEFAULT '{}'::jsonb,
+        created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+        updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+      );
+      CREATE UNIQUE INDEX IF NOT EXISTS idx_social_accounts_uniq ON social_accounts(LOWER(tenant_slug), platform, external_account_id);
+      CREATE INDEX IF NOT EXISTS idx_social_accounts_tenant_status ON social_accounts(LOWER(tenant_slug), status);
+
+      CREATE TABLE IF NOT EXISTS social_assets (
+        id VARCHAR(191) PRIMARY KEY,
+        tenant_slug VARCHAR(191) NOT NULL,
+        tenant_id VARCHAR(191) DEFAULT '',
+        title VARCHAR(255) NOT NULL DEFAULT '',
+        cloudinary_public_id VARCHAR(255) DEFAULT '',
+        media_url TEXT NOT NULL,
+        media_type VARCHAR(32) NOT NULL DEFAULT 'image',
+        aspect_variants JSONB DEFAULT '{}'::jsonb,
+        brand_kit_config JSONB DEFAULT '{}'::jsonb,
+        linked_shop_sku VARCHAR(191) DEFAULT '',
+        uploaded_by VARCHAR(191) DEFAULT '',
+        created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+        updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+      );
+      CREATE INDEX IF NOT EXISTS idx_social_assets_tenant_created ON social_assets(LOWER(tenant_slug), created_at DESC);
+      CREATE INDEX IF NOT EXISTS idx_social_assets_tenant_sku ON social_assets(LOWER(tenant_slug), linked_shop_sku);
+
+      CREATE TABLE IF NOT EXISTS social_posts (
+        id VARCHAR(191) PRIMARY KEY,
+        tenant_slug VARCHAR(191) NOT NULL,
+        tenant_id VARCHAR(191) DEFAULT '',
+        title VARCHAR(255) DEFAULT '',
+        caption TEXT NOT NULL DEFAULT '',
+        media_asset_ids JSONB DEFAULT '[]'::jsonb,
+        target_account_ids JSONB DEFAULT '[]'::jsonb,
+        platform_overrides JSONB DEFAULT '{}'::jsonb,
+        post_type VARCHAR(32) NOT NULL DEFAULT 'feed',
+        status VARCHAR(32) NOT NULL DEFAULT 'draft',
+        scheduled_at TIMESTAMPTZ DEFAULT NULL,
+        published_at TIMESTAMPTZ DEFAULT NULL,
+        external_post_ids JSONB DEFAULT '{}'::jsonb,
+        linked_shop_skus JSONB DEFAULT '[]'::jsonb,
+        utm_campaign VARCHAR(191) DEFAULT '',
+        utm_params JSONB DEFAULT '{}'::jsonb,
+        strategy_campaign_id VARCHAR(191) DEFAULT '',
+        strategy_deliverable_id VARCHAR(191) DEFAULT '',
+        ai_generated BOOLEAN NOT NULL DEFAULT FALSE,
+        author_id VARCHAR(191) DEFAULT '',
+        retry_count INT NOT NULL DEFAULT 0,
+        last_error TEXT DEFAULT '',
+        created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+        updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+      );
+      CREATE INDEX IF NOT EXISTS idx_social_posts_tenant_status ON social_posts(LOWER(tenant_slug), status, scheduled_at);
+      CREATE INDEX IF NOT EXISTS idx_social_posts_tenant_strategy ON social_posts(LOWER(tenant_slug), strategy_campaign_id);
+
+      CREATE TABLE IF NOT EXISTS social_post_approvals (
+        id VARCHAR(191) PRIMARY KEY,
+        tenant_slug VARCHAR(191) NOT NULL,
+        tenant_id VARCHAR(191) DEFAULT '',
+        post_id VARCHAR(191) NOT NULL,
+        reviewer_id VARCHAR(191) NOT NULL DEFAULT '',
+        reviewer_role VARCHAR(64) NOT NULL DEFAULT '',
+        decision VARCHAR(32) NOT NULL,
+        comment TEXT DEFAULT '',
+        version_snapshot JSONB DEFAULT '{}'::jsonb,
+        created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+        updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+      );
+      CREATE INDEX IF NOT EXISTS idx_social_approvals_tenant_post ON social_post_approvals(LOWER(tenant_slug), post_id, created_at DESC);
+
+      CREATE TABLE IF NOT EXISTS social_inbox_messages (
+        id VARCHAR(191) PRIMARY KEY,
+        tenant_slug VARCHAR(191) NOT NULL,
+        tenant_id VARCHAR(191) DEFAULT '',
+        account_id VARCHAR(191) NOT NULL,
+        platform VARCHAR(32) NOT NULL,
+        message_type VARCHAR(32) NOT NULL DEFAULT 'dm',
+        external_thread_id VARCHAR(191) DEFAULT '',
+        external_message_id VARCHAR(191) NOT NULL,
+        sender_handle VARCHAR(191) DEFAULT '',
+        sender_name VARCHAR(255) DEFAULT '',
+        body TEXT NOT NULL DEFAULT '',
+        direction VARCHAR(16) NOT NULL DEFAULT 'inbound',
+        sentiment VARCHAR(32) NOT NULL DEFAULT 'neutral',
+        assigned_to_user_id VARCHAR(191) DEFAULT '',
+        status VARCHAR(32) NOT NULL DEFAULT 'open',
+        crm_lead_id VARCHAR(191) DEFAULT '',
+        shop_order_id VARCHAR(191) DEFAULT '',
+        sla_due_at TIMESTAMPTZ DEFAULT NULL,
+        replied_at TIMESTAMPTZ DEFAULT NULL,
+        created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+        updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+      );
+      CREATE UNIQUE INDEX IF NOT EXISTS idx_social_inbox_uniq ON social_inbox_messages(LOWER(tenant_slug), platform, external_message_id);
+      CREATE INDEX IF NOT EXISTS idx_social_inbox_tenant_status ON social_inbox_messages(LOWER(tenant_slug), status, sla_due_at);
+      CREATE INDEX IF NOT EXISTS idx_social_inbox_tenant_assignee ON social_inbox_messages(LOWER(tenant_slug), assigned_to_user_id);
+
+      CREATE TABLE IF NOT EXISTS social_automation_rules (
+        id VARCHAR(191) PRIMARY KEY,
+        tenant_slug VARCHAR(191) NOT NULL,
+        tenant_id VARCHAR(191) DEFAULT '',
+        name VARCHAR(255) NOT NULL,
+        account_id VARCHAR(191) DEFAULT '',
+        trigger_surface VARCHAR(32) NOT NULL DEFAULT 'both',
+        keywords JSONB DEFAULT '[]'::jsonb,
+        match_mode VARCHAR(16) NOT NULL DEFAULT 'contains',
+        public_reply_template TEXT DEFAULT '',
+        dm_reply_template TEXT DEFAULT '',
+        linked_shop_sku VARCHAR(191) DEFAULT '',
+        storefront_checkout_url TEXT DEFAULT '',
+        assign_to_closer_id VARCHAR(191) DEFAULT '',
+        cooldown_minutes INT NOT NULL DEFAULT 60,
+        is_active BOOLEAN NOT NULL DEFAULT TRUE,
+        trigger_count INT NOT NULL DEFAULT 0,
+        created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+        updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+      );
+      CREATE INDEX IF NOT EXISTS idx_social_auto_tenant_active ON social_automation_rules(LOWER(tenant_slug), is_active, account_id);
+
+      CREATE TABLE IF NOT EXISTS social_bio_pages (
+        id VARCHAR(191) PRIMARY KEY,
+        tenant_slug VARCHAR(191) NOT NULL,
+        tenant_id VARCHAR(191) DEFAULT '',
+        slug VARCHAR(191) NOT NULL,
+        headline VARCHAR(255) DEFAULT '',
+        bio_text TEXT DEFAULT '',
+        theme_config JSONB DEFAULT '{}'::jsonb,
+        auto_sync_shop BOOLEAN NOT NULL DEFAULT TRUE,
+        auto_sync_deals BOOLEAN NOT NULL DEFAULT TRUE,
+        auto_sync_careers BOOLEAN NOT NULL DEFAULT FALSE,
+        crm_lead_form_enabled BOOLEAN NOT NULL DEFAULT TRUE,
+        is_published BOOLEAN NOT NULL DEFAULT TRUE,
+        created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+        updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+      );
+      CREATE UNIQUE INDEX IF NOT EXISTS idx_social_bio_pages_uniq ON social_bio_pages(LOWER(tenant_slug), slug);
+
+      CREATE TABLE IF NOT EXISTS social_bio_links (
+        id VARCHAR(191) PRIMARY KEY,
+        tenant_slug VARCHAR(191) NOT NULL,
+        tenant_id VARCHAR(191) DEFAULT '',
+        bio_page_id VARCHAR(191) NOT NULL,
+        block_type VARCHAR(32) NOT NULL DEFAULT 'custom_link',
+        title VARCHAR(255) NOT NULL,
+        target_url TEXT NOT NULL,
+        reference_id VARCHAR(191) DEFAULT '',
+        utm_source VARCHAR(100) DEFAULT 'social',
+        utm_medium VARCHAR(100) DEFAULT 'bio',
+        utm_campaign VARCHAR(191) DEFAULT '',
+        sort_order INT NOT NULL DEFAULT 0,
+        click_count INT NOT NULL DEFAULT 0,
+        is_active BOOLEAN NOT NULL DEFAULT TRUE,
+        created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+        updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+      );
+      CREATE INDEX IF NOT EXISTS idx_social_bio_links_tenant_page ON social_bio_links(LOWER(tenant_slug), bio_page_id, sort_order);
+
+      CREATE TABLE IF NOT EXISTS social_listening_monitors (
+        id VARCHAR(191) PRIMARY KEY,
+        tenant_slug VARCHAR(191) NOT NULL,
+        tenant_id VARCHAR(191) DEFAULT '',
+        name VARCHAR(255) NOT NULL,
+        monitor_type VARCHAR(32) NOT NULL DEFAULT 'keyword',
+        query_terms JSONB DEFAULT '[]'::jsonb,
+        platforms JSONB DEFAULT '[]'::jsonb,
+        auto_escalate_negative BOOLEAN NOT NULL DEFAULT TRUE,
+        escalation_target_role VARCHAR(32) NOT NULL DEFAULT 'manager',
+        is_active BOOLEAN NOT NULL DEFAULT TRUE,
+        created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+        updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+      );
+      CREATE INDEX IF NOT EXISTS idx_social_listen_tenant_active ON social_listening_monitors(LOWER(tenant_slug), is_active);
+
+      CREATE TABLE IF NOT EXISTS social_mentions (
+        id VARCHAR(191) PRIMARY KEY,
+        tenant_slug VARCHAR(191) NOT NULL,
+        tenant_id VARCHAR(191) DEFAULT '',
+        monitor_id VARCHAR(191) NOT NULL,
+        platform VARCHAR(32) NOT NULL,
+        external_id VARCHAR(191) NOT NULL,
+        author_handle VARCHAR(191) DEFAULT '',
+        content TEXT NOT NULL DEFAULT '',
+        permalink TEXT DEFAULT '',
+        sentiment VARCHAR(32) NOT NULL DEFAULT 'neutral',
+        sentiment_score NUMERIC(4,2) DEFAULT 0,
+        escalated_to_role VARCHAR(32) DEFAULT '',
+        escalation_ticket_id VARCHAR(191) DEFAULT '',
+        status VARCHAR(32) NOT NULL DEFAULT 'new',
+        created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+        updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+      );
+      CREATE UNIQUE INDEX IF NOT EXISTS idx_social_mentions_uniq ON social_mentions(LOWER(tenant_slug), platform, external_id);
+      CREATE INDEX IF NOT EXISTS idx_social_mentions_tenant_status ON social_mentions(LOWER(tenant_slug), status, sentiment);
+
+      CREATE TABLE IF NOT EXISTS social_ad_spends (
+        id VARCHAR(191) PRIMARY KEY,
+        tenant_slug VARCHAR(191) NOT NULL,
+        tenant_id VARCHAR(191) DEFAULT '',
+        campaign_name VARCHAR(255) NOT NULL,
+        account_id VARCHAR(191) DEFAULT '',
+        post_id VARCHAR(191) DEFAULT '',
+        strategy_campaign_id VARCHAR(191) DEFAULT '',
+        utm_campaign VARCHAR(191) DEFAULT '',
+        currency VARCHAR(10) NOT NULL DEFAULT 'NGN',
+        budget_amount NUMERIC(14,2) NOT NULL DEFAULT 0,
+        actual_spend NUMERIC(14,2) NOT NULL DEFAULT 0,
+        period_start DATE DEFAULT NULL,
+        period_end DATE DEFAULT NULL,
+        accounting_bill_id VARCHAR(191) DEFAULT '',
+        verified_orders_count INT NOT NULL DEFAULT 0,
+        verified_revenue_amount NUMERIC(14,2) NOT NULL DEFAULT 0,
+        created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+        updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+      );
+      CREATE INDEX IF NOT EXISTS idx_social_ad_spends_tenant_period ON social_ad_spends(LOWER(tenant_slug), period_start, period_end);
+      CREATE INDEX IF NOT EXISTS idx_social_ad_spends_tenant_utm ON social_ad_spends(LOWER(tenant_slug), utm_campaign);
+
+      CREATE TABLE IF NOT EXISTS social_creators (
+        id VARCHAR(191) PRIMARY KEY,
+        tenant_slug VARCHAR(191) NOT NULL,
+        tenant_id VARCHAR(191) DEFAULT '',
+        full_name VARCHAR(255) NOT NULL,
+        handle VARCHAR(191) NOT NULL,
+        platform VARCHAR(32) NOT NULL,
+        email VARCHAR(255) DEFAULT '',
+        phone VARCHAR(64) DEFAULT '',
+        referral_code VARCHAR(100) NOT NULL,
+        commission_rate_pct NUMERIC(5,2) NOT NULL DEFAULT 0,
+        payout_bank_details JSONB DEFAULT '{}'::jsonb,
+        status VARCHAR(32) NOT NULL DEFAULT 'active',
+        created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+        updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+      );
+      CREATE UNIQUE INDEX IF NOT EXISTS idx_social_creators_ref_uniq ON social_creators(LOWER(tenant_slug), referral_code);
+      CREATE INDEX IF NOT EXISTS idx_social_creators_tenant_status ON social_creators(LOWER(tenant_slug), status);
+
+      CREATE TABLE IF NOT EXISTS social_creator_campaigns (
+        id VARCHAR(191) PRIMARY KEY,
+        tenant_slug VARCHAR(191) NOT NULL,
+        tenant_id VARCHAR(191) DEFAULT '',
+        creator_id VARCHAR(191) NOT NULL,
+        campaign_name VARCHAR(255) NOT NULL,
+        brief TEXT DEFAULT '',
+        deliverable_urls JSONB DEFAULT '[]'::jsonb,
+        usage_rights_granted BOOLEAN NOT NULL DEFAULT FALSE,
+        attributed_orders_count INT NOT NULL DEFAULT 0,
+        attributed_revenue NUMERIC(14,2) NOT NULL DEFAULT 0,
+        commission_earned NUMERIC(14,2) NOT NULL DEFAULT 0,
+        payout_status VARCHAR(32) NOT NULL DEFAULT 'pending',
+        accounting_ap_id VARCHAR(191) DEFAULT '',
+        created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+        updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+      );
+      CREATE INDEX IF NOT EXISTS idx_social_creator_camp_tenant ON social_creator_campaigns(LOWER(tenant_slug), creator_id, payout_status);
+
+      CREATE TABLE IF NOT EXISTS social_advocacy_kits (
+        id VARCHAR(191) PRIMARY KEY,
+        tenant_slug VARCHAR(191) NOT NULL,
+        tenant_id VARCHAR(191) DEFAULT '',
+        title VARCHAR(255) NOT NULL,
+        caption_template TEXT NOT NULL DEFAULT '',
+        media_url TEXT DEFAULT '',
+        target_url TEXT NOT NULL DEFAULT '',
+        utm_campaign VARCHAR(191) DEFAULT '',
+        eligible_audience VARCHAR(32) NOT NULL DEFAULT 'all_staff',
+        hr_quest_id VARCHAR(191) DEFAULT '',
+        expires_at TIMESTAMPTZ DEFAULT NULL,
+        is_active BOOLEAN NOT NULL DEFAULT TRUE,
+        created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+        updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+      );
+      CREATE INDEX IF NOT EXISTS idx_social_advocacy_kits_tenant ON social_advocacy_kits(LOWER(tenant_slug), is_active, expires_at);
+
+      CREATE TABLE IF NOT EXISTS social_advocacy_shares (
+        id VARCHAR(191) PRIMARY KEY,
+        tenant_slug VARCHAR(191) NOT NULL,
+        tenant_id VARCHAR(191) DEFAULT '',
+        kit_id VARCHAR(191) NOT NULL,
+        user_id VARCHAR(191) NOT NULL,
+        user_role VARCHAR(64) DEFAULT '',
+        tracking_code VARCHAR(100) NOT NULL,
+        channel VARCHAR(32) NOT NULL DEFAULT 'whatsapp_status',
+        clicks_count INT NOT NULL DEFAULT 0,
+        conversions_count INT NOT NULL DEFAULT 0,
+        created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+        updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+      );
+      CREATE UNIQUE INDEX IF NOT EXISTS idx_social_advocacy_shares_uniq ON social_advocacy_shares(LOWER(tenant_slug), tracking_code);
+      CREATE INDEX IF NOT EXISTS idx_social_advocacy_shares_user ON social_advocacy_shares(LOWER(tenant_slug), user_id);
+
+      CREATE TABLE IF NOT EXISTS social_analytics_daily (
+        id VARCHAR(191) PRIMARY KEY,
+        tenant_slug VARCHAR(191) NOT NULL,
+        tenant_id VARCHAR(191) DEFAULT '',
+        metric_date DATE NOT NULL,
+        account_id VARCHAR(191) DEFAULT '',
+        post_id VARCHAR(191) DEFAULT '',
+        impressions INT NOT NULL DEFAULT 0,
+        reach INT NOT NULL DEFAULT 0,
+        engagements INT NOT NULL DEFAULT 0,
+        link_clicks INT NOT NULL DEFAULT 0,
+        crm_leads_count INT NOT NULL DEFAULT 0,
+        verified_orders_count INT NOT NULL DEFAULT 0,
+        verified_revenue NUMERIC(14,2) NOT NULL DEFAULT 0,
+        created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+        updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+      );
+      CREATE INDEX IF NOT EXISTS idx_social_analytics_tenant_date ON social_analytics_daily(LOWER(tenant_slug), metric_date DESC, account_id);
     `;
 
     return {

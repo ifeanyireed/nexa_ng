@@ -30,6 +30,10 @@ export function CampaignOperationsView() {
   const [filterStatus, setFilterStatus] = useState("");
   const [filterOwner, setFilterOwner] = useState("");
   const [selectedCampaign, setSelectedCampaign] = useState<any | null>(null);
+  const [reportQualifiedLeads, setReportQualifiedLeads] = useState("");
+  const [reportConversions, setReportConversions] = useState("");
+  const [reportAcquisitions, setReportAcquisitions] = useState("");
+  const [savingReport, setSavingReport] = useState(false);
 
   // Quick post-activation campaign form
   const [showCreate, setShowCreate] = useState(false);
@@ -54,6 +58,58 @@ export function CampaignOperationsView() {
   useEffect(() => {
     load();
   }, []);
+
+  useEffect(() => {
+    if (!selectedCampaign) {
+      setReportQualifiedLeads("");
+      setReportConversions("");
+      setReportAcquisitions("");
+      return;
+    }
+    setReportQualifiedLeads(String(selectedCampaign.reported_qualified_leads ?? 0));
+    setReportConversions(String(selectedCampaign.reported_conversions ?? 0));
+    setReportAcquisitions(String(selectedCampaign.reported_acquisitions ?? 0));
+  }, [selectedCampaign?.id]);
+
+  const handleSaveReporting = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!selectedCampaign) return;
+    setSavingReport(true);
+    setMsg("");
+    try {
+      const qualified = Number(reportQualifiedLeads || 0);
+      const conversions = Number(reportConversions || 0);
+      const acquisitions = Number(reportAcquisitions || 0);
+      const res = await strategyFetch("/api/erp/strategy/campaigns", {
+        method: "PATCH",
+        body: JSON.stringify({
+          action: "update_reporting",
+          id: selectedCampaign.id,
+          reportedQualifiedLeads: qualified,
+          reportedConversions: conversions,
+          reportedAcquisitions: acquisitions,
+        }),
+      });
+      const j = await res.json();
+      if (!res.ok) {
+        setMsg(j.error || "Failed to save campaign reporting");
+        return;
+      }
+      setSelectedCampaign((prev: any) =>
+        prev
+          ? {
+              ...prev,
+              reported_qualified_leads: qualified,
+              reported_conversions: conversions,
+              reported_acquisitions: acquisitions,
+            }
+          : null
+      );
+      await load();
+    } finally {
+      setSavingReport(false);
+    }
+  };
 
   const filtered = useMemo(() => {
     return (data.campaigns || []).filter((c: any) => {
@@ -341,6 +397,51 @@ export function CampaignOperationsView() {
                 <div>Actual: <strong>{formatStrategyCurrency(selectedCampaign.actual_expenditure)}</strong></div>
                 <div>Deliverables: <strong>{selectedCampaign.deliverableStats?.approved || 0}/{selectedCampaign.deliverableStats?.total || 0}</strong></div>
               </div>
+              <div className="grid grid-cols-1 md:grid-cols-3 gap-2 pt-2 border-t border-indigo-200/70">
+                <div>Reach Target: <strong>{Number(selectedCampaign.expected_reach || 0).toLocaleString()}</strong></div>
+                <div>Lead Target: <strong>{Number(selectedCampaign.lead_target || 0).toLocaleString()}</strong></div>
+                <div>Revenue Target: <strong>{formatStrategyCurrency(selectedCampaign.revenue_target || 0)}</strong></div>
+              </div>
+              <form onSubmit={handleSaveReporting} className="pt-2 border-t border-indigo-200/70 space-y-2">
+                <div className="text-[11px] font-bold uppercase tracking-wider text-indigo-800">
+                  Campaign Reporting (Actuals)
+                </div>
+                <div className="grid grid-cols-1 md:grid-cols-4 gap-2 items-end">
+                  <label className="space-y-1">
+                    <span className="block text-[10px] font-semibold text-slate-600">Qualified Leads</span>
+                    <input
+                      type="number"
+                      min="0"
+                      value={reportQualifiedLeads}
+                      onChange={(e) => setReportQualifiedLeads(e.target.value)}
+                      className="w-full px-2.5 py-1.5 rounded-lg border border-indigo-200 bg-white text-xs"
+                    />
+                  </label>
+                  <label className="space-y-1">
+                    <span className="block text-[10px] font-semibold text-slate-600">Conversions</span>
+                    <input
+                      type="number"
+                      min="0"
+                      value={reportConversions}
+                      onChange={(e) => setReportConversions(e.target.value)}
+                      className="w-full px-2.5 py-1.5 rounded-lg border border-indigo-200 bg-white text-xs"
+                    />
+                  </label>
+                  <label className="space-y-1">
+                    <span className="block text-[10px] font-semibold text-slate-600">Acquisitions</span>
+                    <input
+                      type="number"
+                      min="0"
+                      value={reportAcquisitions}
+                      onChange={(e) => setReportAcquisitions(e.target.value)}
+                      className="w-full px-2.5 py-1.5 rounded-lg border border-indigo-200 bg-white text-xs"
+                    />
+                  </label>
+                  <NexaButton type="submit" size="sm" disabled={savingReport}>
+                    {savingReport ? "Saving..." : "Save Report"}
+                  </NexaButton>
+                </div>
+              </form>
             </div>
           )}
         </NexaCard>
@@ -380,6 +481,8 @@ export function CampaignOperationsView() {
               <div className="space-y-1.5 text-xs">
                 <div className="flex justify-between"><span>Leads Generated</span><strong>{s.totalLeadsGenerated || 0}</strong></div>
                 <div className="flex justify-between"><span>Qualified Leads</span><strong>{s.totalQualifiedLeads || 0}</strong></div>
+                <div className="flex justify-between"><span>Conversions</span><strong>{s.totalConversions || 0}</strong></div>
+                <div className="flex justify-between"><span>Acquisitions</span><strong>{s.totalAcquisitions || 0}</strong></div>
               </div>
             </NexaCard>
             <NexaCard className="p-5">

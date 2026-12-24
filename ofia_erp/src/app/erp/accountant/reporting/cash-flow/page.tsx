@@ -1,12 +1,25 @@
 "use client";
 
-import React, { useMemo, useState } from "react";
+import React, { useMemo } from "react";
 import { useFinance } from "../../FinanceContext";
 import { IconPrinter } from "@tabler/icons-react";
 
 export default function CashFlowStatementPage() {
-  const { journalEntries, transactions, formatNaira } = useFinance();
-  const [scope, setScope] = useState<"Company" | "Consolidated Group">("Company");
+  const {
+    journalEntries,
+    transactions,
+    formatNaira,
+    companies,
+    activeCompanyId,
+    activeCompany,
+    isConsolidatedView,
+    setActiveCompanyId,
+  } = useFinance();
+  const scopeLabel = isConsolidatedView
+    ? "Consolidated Group"
+    : activeCompany
+    ? `${activeCompany.code} — ${activeCompany.name}`
+    : "Company Books";
 
   const posted = useMemo(
     () => journalEntries.filter((j) => (j.status || "Posted") === "Posted"),
@@ -62,12 +75,18 @@ export default function CashFlowStatementPage() {
         </div>
         <div className="flex items-center gap-2">
           <select
-            value={scope}
-            onChange={(e) => setScope(e.target.value as "Company" | "Consolidated Group")}
+            value={activeCompanyId}
+            onChange={(e) => setActiveCompanyId(e.target.value)}
             className="px-3 py-2 bg-gray-50 border border-gray-200 rounded-xl text-xs font-bold outline-none"
           >
-            <option value="Company">Company Books</option>
-            <option value="Consolidated Group">Consolidated Group</option>
+            {companies
+              .filter((c) => c.status !== "Archived")
+              .map((c) => (
+                <option key={c.id} value={c.id}>
+                  [{c.code}] {c.name}
+                </option>
+              ))}
+            <option value="consolidated">Consolidated Group</option>
           </select>
           <button
             onClick={() => window.print()}
@@ -83,7 +102,7 @@ export default function CashFlowStatementPage() {
         <table className="w-full text-left border-collapse text-xs">
           <thead>
             <tr className="bg-slate-50 border-b border-gray-200 text-[11px] font-black uppercase text-slate-500">
-              <th className="py-3 px-4">Cash Flow Section ({scope})</th>
+              <th className="py-3 px-4">Cash Flow Section ({scopeLabel})</th>
               <th className="py-3 px-4 text-right">Amount (NGN)</th>
             </tr>
           </thead>

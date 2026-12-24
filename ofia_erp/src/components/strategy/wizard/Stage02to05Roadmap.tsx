@@ -1,7 +1,7 @@
 "use client";
 
-import React, { useState } from "react";
-import { Calendar, CalendarClock, CheckCircle2, Copy, Plus, Trash2, AlertTriangle, Lock } from "lucide-react";
+import React, { useEffect, useRef, useState } from "react";
+import { ArrowUp, Calendar, CalendarClock, CheckCircle2, Copy, Plus, Trash2, AlertTriangle, Lock, X } from "lucide-react";
 import { NexaCard } from "@/components/nexa/NexaCard";
 import { NexaButton } from "@/components/nexa/NexaButton";
 import { NexaBadge } from "@/components/nexa/NexaBadge";
@@ -11,6 +11,7 @@ import {
   type WizardBusinessLine,
   type WizardDraftPayload,
   type WizardMilestone,
+  type WizardMilestoneSubtask,
   type WizardObjective,
 } from "./wizard-types";
 
@@ -43,6 +44,41 @@ export function Stage02to05Roadmap({
     startDate: string;
     dueDate: string;
   }>({ quarter: 1, startDate: "", dueDate: "" });
+  const [newSubtaskDrafts, setNewSubtaskDrafts] = useState<Record<string, string>>({});
+  const quarterTopRefs = useRef<Record<number, HTMLDivElement | null>>({});
+  const milestoneCardRefs = useRef<Record<string, HTMLDivElement | null>>({});
+  const pendingScrollMsRef = useRef<string | null>(null);
+  const [highlightedMilestoneId, setHighlightedMilestoneId] = useState<string | null>(null);
+
+  const scrollToQuarterTop = (quarter: 1 | 2 | 3 | 4) => {
+    quarterTopRefs.current[quarter]?.scrollIntoView({ behavior: "smooth", block: "start" });
+  };
+
+  useEffect(() => {
+    if (stage !== 4) return;
+    const targetId = pendingScrollMsRef.current;
+    if (!targetId) return;
+
+    const frameId = requestAnimationFrame(() => {
+      if (pendingScrollMsRef.current !== targetId) return;
+      pendingScrollMsRef.current = null;
+      const el = milestoneCardRefs.current[targetId];
+      if (el) {
+        el.scrollIntoView({ behavior: "smooth", block: "center" });
+        setHighlightedMilestoneId(targetId);
+      }
+    });
+
+    return () => cancelAnimationFrame(frameId);
+  }, [payload.milestones, stage]);
+
+  useEffect(() => {
+    if (!highlightedMilestoneId) return;
+    const timerId = setTimeout(() => {
+      setHighlightedMilestoneId(null);
+    }, 1800);
+    return () => clearTimeout(timerId);
+  }, [highlightedMilestoneId]);
 
   const shiftIsoDate = (isoDate: string, days = 0, months = 0): string => {
     const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec((isoDate || "").slice(0, 10));
@@ -79,10 +115,194 @@ export function Stage02to05Roadmap({
       title: ms.title.trim() ? `${ms.title.trim()} (Copy)` : "",
       supportingDepartments: [...(ms.supportingDepartments || [])],
       businessLineIds: ms.businessLineIds ? [...ms.businessLineIds] : undefined,
+      subtasks: (ms.subtasks || []).map((st) => ({
+        ...st,
+        id: `st-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+        completed: false,
+      })),
       isConfirmedDeadline: false,
       status: "planned",
     };
     onChange({ ...payload, milestones: [clone, ...payload.milestones] });
+  };
+
+  const updateMilestoneSubtasks = (msId: string, updater: (prev: WizardMilestoneSubtask[]) => WizardMilestoneSubtask[]) => {
+    onChange({
+      ...payload,
+      milestones: payload.milestones.map((item) =>
+        item.id === msId ? { ...item, subtasks: updater(item.subtasks || []) } : item
+      ),
+    });
+  };
+
+  const LINE_BREAK_REGEX = /\r\n|\r|\n|\u2028|\u2029/;
+
+  const parseSubtaskLines = (raw: string): string[] =>
+    raw
+      .split(LINE_BREAK_REGEX)
+      .map((line) =>
+        line
+          .trim()
+          .replace(/^(?:[•▪◦●○■□☐☑✓✔]\s*|[-*–—]\s+|\[\s*[xX]?\s*\]\s*)/, "")
+          .trim()
+      )
+      .filter(Boolean);
+
+  const buildSubtasks = (titles: string[]): WizardMilestoneSubtask[] => {
+    const now = Date.now();
+    return titles.map((title, idx) => ({
+      id: `st-${now}-${idx}-${Math.random().toString(36).slice(2, 6)}`,
+      title,
+      completed: false,
+    }));
+  };
+
+  const addSubtask = (msId: string) => {
+    const lines = parseSubtaskLines(newSubtaskDrafts[msId] || "");
+    if (lines.length === 0) return;
+    updateMilestoneSubtasks(msId, (prev) => [...prev, ...buildSubtasks(lines)]);
+    setNewSubtaskDrafts((prev) => ({ ...prev, [msId]: "" }));
+  };
+
+  const handleNewSubtaskPaste = (e: React.ClipboardEvent<HTMLInputElement>, msId: string) => {
+    if (!canEdit) return;
+    const pasted = e.clipboardData.getData("text");
+    if (!LINE_BREAK_REGEX.test(pasted)) return;
+
+    const currentVal = newSubtaskDrafts[msId] || "";
+    const selStart = e.currentTarget.selectionStart ?? currentVal.length;
+    const selEnd = e.currentTarget.selectionEnd ?? currentVal.length;
+    const combined = currentVal.slice(0, selStart) + pasted + currentVal.slice(selEnd);
+    const lines = parseSubtaskLines(combined);
+
+    if (lines.length === 0) {
+      e.preventDefault();
+      return;
+    }
+    if (lines.length > 1) {
+      e.preventDefault();
+      updateMilestoneSubtasks(msId, (prev) => [...prev, ...buildSubtasks(lines)]);
+      setNewSubtaskDrafts((prev) => ({ ...prev, [msId]: "" }));
+    }
+  };
+
+  const handleExistingSubtaskPaste = (
+    e: React.ClipboardEvent<HTMLInputElement>,
+    msId: string,
+    st: WizardMilestoneSubtask
+  ) => {
+    if (!canEdit) return;
+    const pasted = e.clipboardData.getData("text");
+    if (!LINE_BREAK_REGEX.test(pasted)) return;
+
+    const currentVal = st.title || "";
+    const selStart = e.currentTarget.selectionStart ?? currentVal.length;
+    const selEnd = e.currentTarget.selectionEnd ?? currentVal.length;
+    const combined = currentVal.slice(0, selStart) + pasted + currentVal.slice(selEnd);
+    const lines = parseSubtaskLines(combined);
+
+    if (lines.length > 1) {
+      e.preventDefault();
+      const extraSubtasks = buildSubtasks(lines.slice(1));
+      updateMilestoneSubtasks(msId, (prev) => {
+        const idx = prev.findIndex((item) => item.id === st.id);
+        if (idx === -1) return prev;
+        const next = [...prev];
+        next.splice(idx, 1, { ...prev[idx], title: lines[0] }, ...extraSubtasks);
+        return next;
+      });
+    }
+  };
+
+  const toggleSubtask = (msId: string, subtaskId: string) => {
+    updateMilestoneSubtasks(msId, (prev) =>
+      prev.map((st) => (st.id === subtaskId ? { ...st, completed: !st.completed } : st))
+    );
+  };
+
+  const updateSubtaskTitle = (msId: string, subtaskId: string, title: string) => {
+    updateMilestoneSubtasks(msId, (prev) =>
+      prev.map((st) => (st.id === subtaskId ? { ...st, title } : st))
+    );
+  };
+
+  const removeSubtask = (msId: string, subtaskId: string) => {
+    updateMilestoneSubtasks(msId, (prev) => prev.filter((st) => st.id !== subtaskId));
+  };
+
+  const renderSubtasksChecklist = (ms: WizardMilestone) => {
+    const subtasks = ms.subtasks || [];
+    const doneCount = subtasks.filter((s) => s.completed).length;
+    return (
+      <div className="p-2.5 rounded-lg border border-slate-200 bg-white space-y-2">
+        <div className="flex items-center justify-between">
+          <span className="text-[11px] font-bold text-slate-700">Sub-tasks</span>
+          {subtasks.length > 0 && (
+            <span className="text-[10px] font-semibold px-1.5 py-0.5 rounded-full bg-slate-100 text-slate-600">
+              {doneCount}/{subtasks.length} done
+            </span>
+          )}
+        </div>
+        {subtasks.length > 0 && (
+          <div className="space-y-1.5">
+            {subtasks.map((st) => (
+              <div key={st.id} className="flex items-center gap-2 text-xs">
+                <input
+                  type="checkbox"
+                  disabled={!canEdit}
+                  checked={st.completed}
+                  onChange={() => toggleSubtask(ms.id, st.id)}
+                  className="rounded border-slate-300 text-indigo-600 focus:ring-indigo-500 cursor-pointer"
+                />
+                <input
+                  disabled={!canEdit}
+                  value={st.title}
+                  onChange={(e) => updateSubtaskTitle(ms.id, st.id, e.target.value)}
+                  onPaste={(e) => handleExistingSubtaskPaste(e, ms.id, st)}
+                  className={`flex-1 bg-transparent text-xs focus:outline-none focus:bg-slate-50 px-1.5 py-0.5 rounded ${
+                    st.completed ? "line-through text-slate-400" : "text-slate-700"
+                  }`}
+                />
+                {canEdit && (
+                  <button
+                    type="button"
+                    title="Remove sub-task"
+                    onClick={() => removeSubtask(ms.id, st.id)}
+                    className="text-slate-400 hover:text-rose-600"
+                  >
+                    <X className="w-3.5 h-3.5" />
+                  </button>
+                )}
+              </div>
+            ))}
+          </div>
+        )}
+        {canEdit && (
+          <div className="flex items-center gap-1.5 pt-0.5">
+            <input
+              value={newSubtaskDrafts[ms.id] || ""}
+              onChange={(e) => setNewSubtaskDrafts((prev) => ({ ...prev, [ms.id]: e.target.value }))}
+              onPaste={(e) => handleNewSubtaskPaste(e, ms.id)}
+              onKeyDown={(e) => {
+                if (e.key === "Enter") {
+                  e.preventDefault();
+                  addSubtask(ms.id);
+                }
+              }}
+              placeholder={QUESTION_PLACEHOLDERS.milestoneSubtask}
+              className="flex-1 px-2 py-1 rounded-md border border-slate-200 text-xs bg-slate-50/50 focus:bg-white focus:outline-none focus:border-indigo-400"
+            />
+            <button
+              type="button"
+              onClick={() => addSubtask(ms.id)}
+              className="px-2.5 py-1 rounded-md bg-slate-900 text-white text-[11px] font-semibold hover:bg-slate-800 shrink-0"
+            >
+              Add
+            </button>
+          </div>
+        )}
+      </div>
+    );
   };
 
   const openReschedule = (ms: WizardMilestone) => {
@@ -130,19 +350,150 @@ export function Stage02to05Roadmap({
     });
   };
 
+  const sortMilestonesByDate = (list: WizardMilestone[]) =>
+    [...list].sort((a, b) => {
+      const aUntitled = !a.title.trim();
+      const bUntitled = !b.title.trim();
+      if (aUntitled !== bUntitled) return aUntitled ? -1 : 1;
+      const aKey = a.dueDate || a.startDate || "9999-12-31";
+      const bKey = b.dueDate || b.startDate || "9999-12-31";
+      if (aKey !== bKey) return aKey.localeCompare(bKey);
+      return (a.startDate || "").localeCompare(b.startDate || "");
+    });
+
+  const getMilestoneOrderedPosition = (
+    list: WizardMilestone[],
+    msId: string
+  ): { quarter: number; index: number } | null => {
+    const target = list.find((m) => m.id === msId);
+    if (!target) return null;
+    const sorted = sortMilestonesByDate(list.filter((m) => m.quarter === target.quarter));
+    const index = sorted.findIndex((m) => m.id === msId);
+    if (index === -1) return null;
+    return { quarter: target.quarter, index };
+  };
+
+  const trackMilestoneMove = (msId: string, nextMilestones: WizardMilestone[]) => {
+    const before = getMilestoneOrderedPosition(payload.milestones, msId);
+    const after = getMilestoneOrderedPosition(nextMilestones, msId);
+    if (before && after && (before.quarter !== after.quarter || before.index !== after.index)) {
+      pendingScrollMsRef.current = msId;
+    }
+  };
+
+  const SHORT_MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+
+  const formatMilestoneMonthLabel = (startDate: string, dueDate: string): string => {
+    const startMatch = /^\d{4}-(\d{2})-\d{2}/.exec((startDate || "").trim());
+    const dueMatch = /^\d{4}-(\d{2})-\d{2}/.exec((dueDate || "").trim());
+    const startMonth = startMatch ? Number(startMatch[1]) : 0;
+    const dueMonth = dueMatch ? Number(dueMatch[1]) : 0;
+    const validStart = startMonth >= 1 && startMonth <= 12 ? startMonth : 0;
+    const validDue = dueMonth >= 1 && dueMonth <= 12 ? dueMonth : 0;
+    if (validStart && validDue && validStart !== validDue) {
+      return `${SHORT_MONTHS[validStart - 1]}–${SHORT_MONTHS[validDue - 1]}`;
+    }
+    const single = validDue || validStart;
+    return single ? SHORT_MONTHS[single - 1] : "";
+  };
+
+  const getMilestoneTitleParts = (
+    businessLineId: string,
+    departmentCode: string,
+    startDate: string,
+    dueDate: string
+  ) => {
+    const monthLabel = formatMilestoneMonthLabel(startDate, dueDate);
+    const blLabel =
+      businessLineId === "ALL"
+        ? "All Business Lines"
+        : (() => {
+            const found = payload.businessLines.find((b) => b.id === businessLineId);
+            return (found?.name || found?.code || "").trim();
+          })();
+    const foundDept = departments.find((d) => d.code === departmentCode);
+    const deptLabel = (foundDept?.name || departmentCode || "").trim();
+    return { monthLabel, blLabel, deptLabel };
+  };
+
+  const buildDefaultMilestoneTitle = (
+    businessLineId: string,
+    departmentCode: string,
+    startDate: string,
+    dueDate: string
+  ): string => {
+    const { monthLabel, blLabel, deptLabel } = getMilestoneTitleParts(
+      businessLineId,
+      departmentCode,
+      startDate,
+      dueDate
+    );
+    if (!deptLabel && !blLabel) return "";
+    return [monthLabel, deptLabel, blLabel, "Milestone"].filter(Boolean).join(" ").trim();
+  };
+
+  const resolveMilestoneTitle = (
+    ms: WizardMilestone,
+    next: {
+      businessLineId?: string;
+      departmentCode?: string;
+      startDate?: string;
+      dueDate?: string;
+    }
+  ): string => {
+    const currentTitle = ms.title.trim();
+    const { monthLabel, blLabel, deptLabel } = getMilestoneTitleParts(
+      ms.businessLineId,
+      ms.departmentCode,
+      ms.startDate,
+      ms.dueDate
+    );
+    const currentAutoTitle =
+      deptLabel || blLabel
+        ? [monthLabel, deptLabel, blLabel, "Milestone"].filter(Boolean).join(" ").trim()
+        : "";
+    const prevMonthDeptBlTitle =
+      deptLabel || blLabel
+        ? [monthLabel, deptLabel, blLabel].filter(Boolean).join(" ").trim()
+        : "";
+    const prevDeptBlTitle = [deptLabel, blLabel].filter(Boolean).join(" ").trim();
+    const legacyBlDeptTitle = [blLabel, deptLabel].filter(Boolean).join(" ").trim();
+    if (
+      !currentTitle ||
+      currentTitle === currentAutoTitle ||
+      currentTitle === prevMonthDeptBlTitle ||
+      currentTitle === prevDeptBlTitle ||
+      currentTitle === legacyBlDeptTitle
+    ) {
+      return buildDefaultMilestoneTitle(
+        next.businessLineId ?? ms.businessLineId,
+        next.departmentCode ?? ms.departmentCode,
+        next.startDate ?? ms.startDate,
+        next.dueDate ?? ms.dueDate
+      );
+    }
+    return ms.title;
+  };
+
   const applyReschedule = (msId: string) => {
-    onChange({
-      ...payload,
-      milestones: payload.milestones.map((item) =>
-        item.id === msId
-          ? {
-              ...item,
-              quarter: rescheduleForm.quarter,
+    const nextMilestones = payload.milestones.map((item) =>
+      item.id === msId
+        ? {
+            ...item,
+            quarter: rescheduleForm.quarter,
+            startDate: rescheduleForm.startDate,
+            dueDate: rescheduleForm.dueDate,
+            title: resolveMilestoneTitle(item, {
               startDate: rescheduleForm.startDate,
               dueDate: rescheduleForm.dueDate,
-            }
-          : item
-      ),
+            }),
+          }
+        : item
+    );
+    trackMilestoneMove(msId, nextMilestones);
+    onChange({
+      ...payload,
+      milestones: nextMilestones,
     });
     setRescheduleId(null);
   };
@@ -234,17 +585,6 @@ export function Stage02to05Roadmap({
     </div>
   );
 
-  const sortMilestonesByDate = (list: WizardMilestone[]) =>
-    [...list].sort((a, b) => {
-      const aUntitled = !a.title.trim();
-      const bUntitled = !b.title.trim();
-      if (aUntitled !== bUntitled) return aUntitled ? -1 : 1;
-      const aKey = a.dueDate || a.startDate || "9999-12-31";
-      const bKey = b.dueDate || b.startDate || "9999-12-31";
-      if (aKey !== bKey) return aKey.localeCompare(bKey);
-      return (a.startDate || "").localeCompare(b.startDate || "");
-    });
-
   if (stage === 2) {
     const updateMission = (patch: Partial<WizardDraftPayload["mission"]>) => {
       onChange({ ...payload, mission: { ...payload.mission, ...patch } });
@@ -257,6 +597,7 @@ export function Stage02to05Roadmap({
         description: "",
         objectiveType: "non_financial",
         businessLineId: "",
+        departmentCode: "",
         quarter: null,
         targetValue: 0,
         unit: "",
@@ -367,19 +708,19 @@ export function Stage02to05Roadmap({
         <NexaCard className="p-6">
           <div className="flex items-center justify-between mb-4">
             <div>
-              <h3 className="text-base font-bold text-slate-900">Additional Non-Financial Strategic Objectives</h3>
-              <p className="text-xs text-slate-500">Define strategic product, operational, or customer outcomes beyond revenue.</p>
+              <h3 className="text-base font-bold text-slate-900">Management Objectives</h3>
+              <p className="text-xs text-slate-500">Define management and operational objectives, link each to a responsible department, and schedule target dates.</p>
             </div>
             {canEdit && (
               <NexaButton variant="outline" size="sm" onClick={addObjective}>
-                <Plus className="w-3.5 h-3.5 mr-1" /> Add Strategic Objective
+                <Plus className="w-3.5 h-3.5 mr-1" /> Add Management Objective
               </NexaButton>
             )}
           </div>
 
           {payload.objectives.length === 0 ? (
             <div className="p-6 border border-dashed border-slate-200 rounded-xl text-center text-xs text-slate-500">
-              No additional strategic objectives added yet. Click &ldquo;Add Strategic Objective&rdquo; to define one.
+              No management objectives added yet. Click &ldquo;Add Management Objective&rdquo; to define one.
             </div>
           ) : (
             <div className="space-y-4">
@@ -389,10 +730,32 @@ export function Stage02to05Roadmap({
                   copy[idx] = { ...copy[idx], ...patch };
                   onChange({ ...payload, objectives: copy });
                 };
+                const linkedDept = obj.departmentCode
+                  ? departments.find((d) => d.code === obj.departmentCode)
+                  : undefined;
                 return (
                   <div key={obj.id} className="p-4 border border-slate-200 rounded-xl space-y-3 bg-slate-50/40">
-                    <div className="flex items-center justify-between">
-                      <span className="text-xs font-bold text-slate-700">Objective #{idx + 1}</span>
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <div className="flex flex-wrap items-center gap-2">
+                        <span className="text-xs font-bold text-slate-700">Management Objective #{idx + 1}</span>
+                        {obj.departmentCode && (
+                          <span className="text-[10px] font-semibold px-2 py-0.5 rounded-full bg-indigo-50 text-indigo-700 border border-indigo-100">
+                            {linkedDept?.name || obj.departmentCode}
+                          </span>
+                        )}
+                        {(obj.quarter || obj.startDate || obj.endDate) && (
+                          <span className="text-[10px] font-semibold px-2 py-0.5 rounded-full bg-slate-100 text-slate-600 border border-slate-200">
+                            {[
+                              obj.quarter ? `Q${obj.quarter}` : "",
+                              obj.startDate && obj.endDate
+                                ? `${obj.startDate} → ${obj.endDate}`
+                                : obj.startDate || obj.endDate || "",
+                            ]
+                              .filter(Boolean)
+                              .join(" · ")}
+                          </span>
+                        )}
+                      </div>
                       {canEdit && (
                         <button
                           onClick={() => onChange({ ...payload, objectives: payload.objectives.filter((o) => o.id !== obj.id) })}
@@ -421,6 +784,17 @@ export function Stage02to05Roadmap({
                         <option value="medium">Priority: Medium</option>
                         <option value="low">Priority: Low</option>
                       </select>
+                      <select
+                        disabled={!canEdit}
+                        value={obj.departmentCode || ""}
+                        onChange={(e) => patchObj({ departmentCode: e.target.value })}
+                        className="px-3 py-2 rounded-xl border border-slate-200 text-xs bg-white"
+                      >
+                        <option value="">Link to Department (optional)...</option>
+                        {departments.map((d) => (
+                          <option key={d.code} value={d.code}>{d.name}</option>
+                        ))}
+                      </select>
                       <input
                         type="number"
                         disabled={!canEdit}
@@ -436,6 +810,69 @@ export function Stage02to05Roadmap({
                         placeholder="What unit of measurement applies?"
                         className="px-3 py-2 rounded-xl border border-slate-200 text-xs bg-white"
                       />
+                      <div className="md:col-span-3 grid grid-cols-1 md:grid-cols-3 gap-3">
+                        <label className="space-y-1">
+                          <span className="block text-[11px] font-semibold text-slate-600">Target Quarter</span>
+                          <select
+                            disabled={!canEdit}
+                            value={obj.quarter ? String(obj.quarter) : ""}
+                            onChange={(e) => {
+                              const raw = e.target.value;
+                              if (!raw) {
+                                patchObj({ quarter: null });
+                                return;
+                              }
+                              const qNum = Number(raw) as 1 | 2 | 3 | 4;
+                              const yr = Number(payload.planningPeriod.fiscalYear || new Date().getFullYear());
+                              const qStartMonth = String((qNum - 1) * 3 + 1).padStart(2, "0");
+                              const qEndMonth = String(qNum * 3).padStart(2, "0");
+                              const lastDay = new Date(Date.UTC(yr, qNum * 3, 0)).getUTCDate();
+                              patchObj({
+                                quarter: qNum,
+                                startDate: `${yr}-${qStartMonth}-01`,
+                                endDate: `${yr}-${qEndMonth}-${String(lastDay).padStart(2, "0")}`,
+                              });
+                            }}
+                            className="w-full px-3 py-2 rounded-xl border border-slate-200 text-xs bg-white"
+                          >
+                            <option value="">Full Year / Unscheduled</option>
+                            <option value="1">Q1 (Jan – Mar)</option>
+                            <option value="2">Q2 (Apr – Jun)</option>
+                            <option value="3">Q3 (Jul – Sep)</option>
+                            <option value="4">Q4 (Oct – Dec)</option>
+                          </select>
+                        </label>
+                        <label className="space-y-1">
+                          <span className="block text-[11px] font-semibold text-slate-600">Start Date</span>
+                          <input
+                            type="date"
+                            disabled={!canEdit}
+                            value={obj.startDate || ""}
+                            onChange={(e) => patchObj({ startDate: e.target.value })}
+                            className="w-full px-3 py-2 rounded-xl border border-slate-200 text-xs bg-white"
+                          />
+                        </label>
+                        <label className="space-y-1">
+                          <span className="block text-[11px] font-semibold text-slate-600">End / Due Date</span>
+                          <input
+                            type="date"
+                            disabled={!canEdit}
+                            value={obj.endDate || ""}
+                            onChange={(e) => {
+                              const val = e.target.value;
+                              if (obj.quarter !== null && val) {
+                                patchObj({
+                                  endDate: val,
+                                  quarter: quarterFromDate(val, obj.quarter as 1 | 2 | 3 | 4),
+                                });
+                              } else {
+                                patchObj({ endDate: val });
+                              }
+                            }}
+                            className="w-full px-3 py-2 rounded-xl border border-slate-200 text-xs bg-white"
+                          />
+                        </label>
+                      </div>
                       <select
                         disabled={!canEdit}
                         value={obj.sponsorId}
@@ -452,14 +889,14 @@ export function Stage02to05Roadmap({
                         value={obj.measurementSource}
                         onChange={(e) => patchObj({ measurementSource: e.target.value })}
                         placeholder="Which system or record verifies this objective?"
-                        className="px-3 py-2 rounded-xl border border-slate-200 text-xs bg-white"
+                        className="md:col-span-2 px-3 py-2 rounded-xl border border-slate-200 text-xs bg-white"
                       />
                       <input
                         disabled={!canEdit}
                         value={obj.successIndicators.join(", ")}
                         onChange={(e) => patchObj({ successIndicators: e.target.value.split(",").map((s) => s.trim()).filter(Boolean) })}
                         placeholder={QUESTION_PLACEHOLDERS.objectiveCriteria}
-                        className="md:col-span-2 px-3 py-2 rounded-xl border border-slate-200 text-xs bg-white"
+                        className="md:col-span-3 px-3 py-2 rounded-xl border border-slate-200 text-xs bg-white"
                       />
                     </div>
                   </div>
@@ -649,6 +1086,7 @@ export function Stage02to05Roadmap({
         ownerId: "",
         status: "planned",
         category: "quarterly_milestone",
+        subtasks: [],
       };
       onChange({ ...payload, milestones: [next, ...payload.milestones] });
     };
@@ -772,8 +1210,13 @@ export function Stage02to05Roadmap({
           {quarters.map(({ q, label }) => {
             const qMilestones = sortMilestonesByDate(payload.milestones.filter((m) => m.quarter === q));
             return (
-              <NexaCard key={q} className="p-5 space-y-3">
-                <div className="flex items-center justify-between">
+              <NexaCard key={q} className="p-5 space-y-3 overflow-visible">
+                <div
+                  ref={(el) => {
+                    quarterTopRefs.current[q] = el;
+                  }}
+                  className="flex items-center justify-between scroll-mt-4"
+                >
                   <h4 className="text-sm font-bold text-slate-900">{label}</h4>
                   {canEdit && (
                     <NexaButton variant="outline" size="sm" onClick={() => addMilestone(q)}>
@@ -786,16 +1229,40 @@ export function Stage02to05Roadmap({
                     No milestones in {label} yet.
                   </div>
                 ) : (
-                  <div className="space-y-3">
-                    {qMilestones.map((ms) => {
+                  <>
+                    <div className="space-y-3">
+                    {qMilestones.map((ms, msIdx) => {
                       const patchMs = (patch: Partial<WizardMilestone>) => {
+                        const nextMilestones = payload.milestones.map((item) =>
+                          item.id === ms.id ? { ...item, ...patch } : item
+                        );
+                        if (
+                          "title" in patch ||
+                          "startDate" in patch ||
+                          "dueDate" in patch ||
+                          "quarter" in patch
+                        ) {
+                          trackMilestoneMove(ms.id, nextMilestones);
+                        }
                         onChange({
                           ...payload,
-                          milestones: payload.milestones.map((item) => (item.id === ms.id ? { ...item, ...patch } : item)),
+                          milestones: nextMilestones,
                         });
                       };
                       return (
-                        <div key={ms.id} className="p-3 border border-slate-200 rounded-xl space-y-2 bg-slate-50/50">
+                        <div
+                          key={ms.id}
+                          ref={(el) => {
+                            milestoneCardRefs.current[ms.id] = el;
+                          }}
+                          className={`p-3 border rounded-xl space-y-2 scroll-mt-6 transition-all duration-300 ${
+                            highlightedMilestoneId === ms.id
+                              ? "border-indigo-300 bg-indigo-50/40 ring-2 ring-indigo-400/70"
+                              : msIdx % 2 === 1
+                              ? "border-slate-300/80 bg-slate-100/90"
+                              : "border-slate-200 bg-white"
+                          }`}
+                        >
                           <div className="flex items-center justify-between gap-2">
                             <input
                               disabled={!canEdit}
@@ -848,6 +1315,7 @@ export function Stage02to05Roadmap({
                                       : val
                                       ? [val]
                                       : [],
+                                  title: resolveMilestoneTitle(ms, { businessLineId: val }),
                                 });
                               }}
                               className="px-2.5 py-1.5 rounded-lg border border-slate-200 text-xs bg-white"
@@ -861,7 +1329,13 @@ export function Stage02to05Roadmap({
                             <select
                               disabled={!canEdit}
                               value={ms.departmentCode}
-                              onChange={(e) => patchMs({ departmentCode: e.target.value })}
+                              onChange={(e) => {
+                                const val = e.target.value;
+                                patchMs({
+                                  departmentCode: val,
+                                  title: resolveMilestoneTitle(ms, { departmentCode: val }),
+                                });
+                              }}
                               className="px-2.5 py-1.5 rounded-lg border border-slate-200 text-xs bg-white"
                             >
                               <option value="">Responsible Department...</option>
@@ -873,14 +1347,26 @@ export function Stage02to05Roadmap({
                               type="date"
                               disabled={!canEdit}
                               value={ms.startDate}
-                              onChange={(e) => patchMs({ startDate: e.target.value })}
+                              onChange={(e) => {
+                                const val = e.target.value;
+                                patchMs({
+                                  startDate: val,
+                                  title: resolveMilestoneTitle(ms, { startDate: val }),
+                                });
+                              }}
                               className="px-2.5 py-1.5 rounded-lg border border-slate-200 text-xs bg-white"
                             />
                             <input
                               type="date"
                               disabled={!canEdit}
                               value={ms.dueDate}
-                              onChange={(e) => patchMs({ dueDate: e.target.value })}
+                              onChange={(e) => {
+                                const val = e.target.value;
+                                patchMs({
+                                  dueDate: val,
+                                  title: resolveMilestoneTitle(ms, { dueDate: val }),
+                                });
+                              }}
                               className="px-2.5 py-1.5 rounded-lg border border-slate-200 text-xs bg-white"
                             />
                           </div>
@@ -891,6 +1377,7 @@ export function Stage02to05Roadmap({
                             placeholder={QUESTION_PLACEHOLDERS.milestoneCriteria}
                             className="w-full px-2.5 py-1.5 rounded-lg border border-slate-200 text-xs bg-white"
                           />
+                          {renderSubtasksChecklist(ms)}
                           <label className="flex items-center gap-1.5 text-[11px] font-semibold text-slate-700 cursor-pointer">
                             <input
                               type="checkbox"
@@ -905,6 +1392,18 @@ export function Stage02to05Roadmap({
                       );
                     })}
                   </div>
+                    <div className="sticky bottom-3 pt-1 flex justify-end pointer-events-none">
+                      <button
+                        type="button"
+                        onClick={() => scrollToQuarterTop(q)}
+                        title={`Scroll to top of Q${q} milestones`}
+                        className="pointer-events-auto inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-white/95 backdrop-blur border border-slate-200 shadow-sm text-[11px] font-semibold text-slate-700 hover:text-indigo-600 hover:border-indigo-300 transition-colors cursor-pointer"
+                      >
+                        <ArrowUp className="w-3.5 h-3.5" />
+                        Top of Q{q}
+                      </button>
+                    </div>
+                  </>
                 )}
               </NexaCard>
             );
@@ -967,8 +1466,15 @@ export function Stage02to05Roadmap({
               <div key={q} className="border border-slate-200 rounded-xl p-3 bg-slate-50/40">
                 <div className="text-xs font-bold text-indigo-700 mb-2">Quarter {q}</div>
                 <div className="space-y-2">
-                  {sortMilestonesByDate(payload.milestones.filter((m) => m.quarter === q)).map((m) => (
-                    <div key={m.id} className="p-2 rounded-lg bg-white border border-slate-200 text-xs">
+                  {sortMilestonesByDate(payload.milestones.filter((m) => m.quarter === q)).map((m, mIdx) => (
+                    <div
+                      key={m.id}
+                      className={`p-2 rounded-lg border text-xs ${
+                        mIdx % 2 === 1
+                          ? "bg-slate-100/90 border-slate-300/80"
+                          : "bg-white border-slate-200"
+                      }`}
+                    >
                       <div className="flex items-start justify-between gap-1.5">
                         <div className="font-bold text-slate-800">{m.title || "Untitled Milestone"}</div>
                         {canEdit && (
@@ -999,6 +1505,11 @@ export function Stage02to05Roadmap({
                           : payload.businessLines.find((b) => b.id === m.businessLineId)?.name
                           ? ` · ${payload.businessLines.find((b) => b.id === m.businessLineId)?.name}`
                           : ""}
+                        {(m.subtasks || []).length > 0 && (
+                          <span className="ml-1.5 font-semibold text-indigo-600">
+                            · {(m.subtasks || []).filter((s) => s.completed).length}/{(m.subtasks || []).length} sub-tasks
+                          </span>
+                        )}
                       </div>
                       {m.isConfirmedDeadline && <NexaBadge variant="warning">Confirmed Deadline</NexaBadge>}
                     </div>
@@ -1009,8 +1520,15 @@ export function Stage02to05Roadmap({
           </div>
         ) : calView === "timeline" ? (
           <div className="space-y-2">
-            {sortMilestonesByDate(payload.milestones).map((m) => (
-              <div key={m.id} className="flex items-center gap-3 p-2.5 border border-slate-200 rounded-xl text-xs">
+            {sortMilestonesByDate(payload.milestones).map((m, mIdx) => (
+              <div
+                key={m.id}
+                className={`flex items-center gap-3 p-2.5 border rounded-xl text-xs ${
+                  mIdx % 2 === 1
+                    ? "bg-slate-100/90 border-slate-300/80"
+                    : "bg-white border-slate-200"
+                }`}
+              >
                 <div className="w-48 font-semibold text-slate-800 truncate">{m.title || "Untitled"}</div>
                 <div className="flex-1 bg-slate-100 rounded-full h-3 overflow-hidden relative">
                   <div
@@ -1044,8 +1562,13 @@ export function Stage02to05Roadmap({
           </div>
         ) : (
           <div className="divide-y divide-slate-100 border border-slate-200 rounded-xl">
-            {sortMilestonesByDate(payload.milestones).map((m) => (
-              <div key={m.id} className="px-4 py-3 space-y-2 text-xs">
+            {sortMilestonesByDate(payload.milestones).map((m, mIdx) => (
+              <div
+                key={m.id}
+                className={`px-4 py-3 space-y-2 text-xs ${
+                  mIdx % 2 === 1 ? "bg-slate-100/80" : "bg-white"
+                }`}
+              >
                 <div className="flex items-center justify-between gap-2">
                   <div>
                     <span className="font-bold text-slate-800">{m.title || "Untitled"}</span>
@@ -1084,11 +1607,64 @@ export function Stage02to05Roadmap({
                   </div>
                 </div>
                 {canEdit && rescheduleId === m.id && renderReschedulePanel(m.id)}
+                {((m.subtasks || []).length > 0 || canEdit) && renderSubtasksChecklist(m)}
               </div>
             ))}
           </div>
         )}
       </NexaCard>
+      {(() => {
+        const scheduledObjectives = payload.objectives.filter(
+          (o) => o.quarter || o.startDate || o.endDate
+        );
+        if (scheduledObjectives.length === 0) return null;
+        return (
+          <NexaCard className="p-5 space-y-3">
+            <div>
+              <h4 className="text-sm font-bold text-slate-900">Scheduled Management Objectives</h4>
+              <p className="text-xs text-slate-500">
+                Linked departments and target windows defined in Stage 02.
+              </p>
+            </div>
+            <div className="divide-y divide-slate-100 border border-slate-200 rounded-xl">
+              {scheduledObjectives.map((o) => {
+                const deptName = o.departmentCode
+                  ? departments.find((d) => d.code === o.departmentCode)?.name || o.departmentCode
+                  : "Company-wide";
+                const dateRange =
+                  o.startDate && o.endDate
+                    ? `${o.startDate} → ${o.endDate}`
+                    : o.startDate || o.endDate || "Unscheduled dates";
+                return (
+                  <div key={o.id} className="px-4 py-2.5 flex flex-wrap items-center justify-between gap-2 text-xs">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <span className="font-bold text-slate-800">{o.title || "Untitled Objective"}</span>
+                      <span className="text-slate-500">
+                        · {deptName}
+                        {o.quarter ? ` · Q${o.quarter}` : ""}
+                      </span>
+                    </div>
+                    <div className="flex items-center gap-2 shrink-0">
+                      <NexaBadge
+                        variant={
+                          o.priority === "critical"
+                            ? "danger"
+                            : o.priority === "high"
+                            ? "warning"
+                            : "default"
+                        }
+                      >
+                        {o.priority}
+                      </NexaBadge>
+                      <span className="text-slate-600">{dateRange}</span>
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          </NexaCard>
+        );
+      })()}
     </div>
   );
 }

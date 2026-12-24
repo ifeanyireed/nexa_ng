@@ -19,6 +19,7 @@ export interface TenantOrg {
   vertical?: string;
   shopSubModules?: Record<string, boolean>;
   mobilitySubModules?: Record<string, boolean>;
+  socialSubModules?: Record<string, boolean>;
   logo?: string;
   loginImage?: string;
   heroTitle?: string;
@@ -101,6 +102,34 @@ export const MOBILITY_SUB_MODULES: MobilitySubModuleItem[] = [
   { key: "staff", label: "Staff Corporate Commute", shortLabel: "Staff Commute", description: "Corporate employer contracts, employee subscriptions, and commuter routes", iconName: "Building2", path: "/erp/admin/mobility/services/staff", badge: "Corporate" },
 ];
 
+export interface SocialSubModuleItem {
+  key: string;
+  label: string;
+  shortLabel: string;
+  description: string;
+  iconName: string;
+  path: string;
+  badge?: string;
+}
+
+export const SOCIAL_SUB_MODULES: SocialSubModuleItem[] = [
+  { key: "social_accounts", label: "Multi-Channel Accounts & OAuth Vault", shortLabel: "Accounts", description: "Instagram, Facebook, TikTok, X, LinkedIn, YouTube & WhatsApp encrypted OAuth vault", iconName: "Globe", path: "/erp/admin/social/accounts", badge: "OAuth" },
+  { key: "social_calendar", label: "Visual Content Calendar & Publishing", shortLabel: "Calendar", description: "Drag-and-drop scheduling, multi-channel previews, queues & Redis-locked publishing", iconName: "Calendar", path: "/erp/admin/social/calendar", badge: "Publish" },
+  { key: "social_catalog_sync", label: "Live Shop & Storefront Catalog Sync", shortLabel: "Catalog Sync", description: "Pull live Shop SKUs, Services & Deals with checkout links and stock-zero auto-pause", iconName: "ShoppingBag", path: "/erp/admin/social/composer", badge: "Commerce" },
+  { key: "social_inbox", label: "Unified Social Inbox & CRM Handoff", shortLabel: "Social Inbox", description: "Unified comments, mentions & DMs with 1-click CRM lead and sales closer assignment", iconName: "MessageSquare", path: "/erp/admin/social/inbox", badge: "CRM" },
+  { key: "social_automation", label: "DM-to-Order & Comment Automation", shortLabel: "Automation", description: "Keyword-triggered public replies & automated DMs with Storefront/Escrow checkout links", iconName: "Zap", path: "/erp/admin/social/automation", badge: "Auto DM" },
+  { key: "social_ai_studio", label: "AI Content Studio & Repurposing", shortLabel: "AI Studio", description: "AI captions, hooks, video scripts & 1-click repurposing of ERP articles, blasts & launches", iconName: "Sparkles", path: "/erp/admin/social/composer?tab=ai", badge: "AI" },
+  { key: "social_media_kit", label: "Cloudinary Media Library & Brand Kit", shortLabel: "Media & Kit", description: "Tenant Cloudinary assets, aspect-ratio transforms, brand colors & synced product photos", iconName: "Image", path: "/erp/admin/social/media", badge: "Assets" },
+  { key: "social_approvals", label: "Role-Based Approval Workflows", shortLabel: "Approvals", description: "Multi-stage draft, manager/GM review, MD sign-off & immutable audit trail", iconName: "ShieldCheck", path: "/erp/admin/social/calendar?tab=approvals", badge: "RBAC" },
+  { key: "social_strategy_sync", label: "Strategy & Operations Campaign Sync", shortLabel: "Strategy Sync", description: "Align social campaigns with GM annual roadmap, Campaign Calendar & deliverables", iconName: "Target", path: "/erp/admin/social/calendar?tab=campaigns", badge: "GM Ops" },
+  { key: "social_roi_accounting", label: "Paid Social Budgets & Accounting ROI", shortLabel: "Paid & ROI", description: "Ad spend AP bill sync and UTM attribution to verified collected Accounting revenue", iconName: "DollarSign", path: "/erp/admin/social/roi", badge: "ROAS" },
+  { key: "social_listening", label: "Social Listening & Crisis Escalation", shortLabel: "Listening", description: "Brand/competitor keyword tracking, AI sentiment & escalations to dispatch/shop/manager", iconName: "Radio", path: "/erp/admin/social/listening", badge: "Alerts" },
+  { key: "social_analytics", label: "Executive Analytics & PDF Reports", shortLabel: "Analytics", description: "Cross-channel conversion funnel dashboards, benchmarks & scheduled MD/GM PDF exports", iconName: "BarChart3", path: "/erp/admin/social", badge: "BI" },
+  { key: "social_creators", label: "Influencer, Creator & Affiliate Manager", shortLabel: "Creators", description: "Creator briefs, Shop referral codes, UGC rights & verified AP/Wallet commission payouts", iconName: "Gift", path: "/erp/admin/social/creators", badge: "Affiliates" },
+  { key: "social_link_in_bio", label: "Dynamic Link-in-Bio & Smart UTM Builder", shortLabel: "Link-in-Bio", description: "Branded /bio/[tenantSlug] micro-storefront synced to Shop, Deals, Careers & CRM forms", iconName: "Link2", path: "/erp/admin/social/bio", badge: "Bio Hub" },
+  { key: "social_advocacy", label: "Employee & Field-Agent Advocacy Hub", shortLabel: "Advocacy", description: "Pre-approved staff & field-agent share kits, personal tracking links & HR quest leaderboards", iconName: "Users", path: "/erp/admin/social/advocacy", badge: "Team" },
+];
+
 export interface VerticalArchetype {
   id: string;
   name: string;
@@ -127,6 +156,7 @@ export const TENANT_VERTICAL_ARCHETYPES: VerticalArchetype[] = [
 export const SUPER_ADMIN_ERP_MODULES: ErpModuleItem[] = [
   { key: "ai", label: "Ofia Voice Agent", category: "Core", description: "15 autonomous specialist voice AI agents for telephony qualification, customer support, and outreach operations.", iconName: "Bot", color: "#0069FF", badge: "15 AI" },
   { key: "crm", label: "CRM & Email Marketing", category: "Sales & Commerce", description: "B2B sales pipelines, contact lists, scheduled email blasts, and lead scoring.", iconName: "BarChart3", color: "#EC4899", badge: "CRM" },
+  { key: "social", label: "Ofia Social Media Manager", category: "Sales & Commerce", description: "Multi-channel publishing, unified social inbox, DM-to-order automation, AI studio, link-in-bio, creators, and verified ROI.", iconName: "Share2", color: "#E11D48", badge: "15 Features" },
   { key: "marketplace", label: "Ofia Marketplace Manager", category: "Sales & Commerce", description: "Public storefront, listing catalog, and customer direct bookings.", iconName: "ShoppingBag", color: "#0E9F6E" },
   { key: "shop", label: "Ofia Shop Manager", category: "Sales & Commerce", description: "Multi-warehouse inventory (IMS), POS cashier registers, and viral referrals.", iconName: "Store", color: "#10B981", badge: "Retail" },
   { key: "accounting", label: "Accounting & Ledgers", category: "People & Finance", description: "General ledger, charts of accounts, trial balance, and tax remittances.", iconName: "Layers", color: "#0E9F6E", badge: "GL" },

@@ -17,9 +17,11 @@ import {
   ErpModuleItem,
   SHOP_SUB_MODULES,
   MOBILITY_SUB_MODULES,
+  SOCIAL_SUB_MODULES,
   TENANT_VERTICAL_ARCHETYPES,
   ShopSubModuleItem,
   MobilitySubModuleItem,
+  SocialSubModuleItem,
   VerticalArchetype,
 } from "@/lib/admin-data";
 import { USER_API, GTM_API } from "@/lib/api-client";
@@ -99,6 +101,10 @@ import {
   Network,
   Mail,
   CloudUpload,
+  Share2,
+  MessageSquare,
+  Target,
+  Link2,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { isCustomDomain, getExpectedDnsRecord, type DomainVerificationResult } from "@/lib/domain-utils";
@@ -180,6 +186,20 @@ const getModuleIcon = (iconName: string) => {
       return <Navigation className="w-4 h-4" />;
     case "School":
       return <School className="w-4 h-4" />;
+    case "Share2":
+      return <Share2 className="w-4 h-4" />;
+    case "MessageSquare":
+      return <MessageSquare className="w-4 h-4" />;
+    case "Target":
+      return <Target className="w-4 h-4" />;
+    case "Link2":
+      return <Link2 className="w-4 h-4" />;
+    case "Image":
+      return <ImageIcon className="w-4 h-4" />;
+    case "DollarSign":
+      return <DollarSign className="w-4 h-4" />;
+    case "Globe":
+      return <Globe className="w-4 h-4" />;
     default:
       return <Layers className="w-4 h-4" />;
   }
@@ -211,6 +231,7 @@ function TenantManagementContent() {
   const [newErpModules, setNewErpModules] = useState<Record<string, boolean>>({
     ai: true,
     crm: true,
+    social: true,
     marketplace: true,
     shop: true,
     accounting: true,
@@ -351,6 +372,10 @@ function TenantManagementContent() {
             if (typeof rawMobilitySubs === "string") {
               try { rawMobilitySubs = JSON.parse(rawMobilitySubs); } catch { rawMobilitySubs = {}; }
             }
+            let rawSocialSubs = org.social_sub_modules || org.socialSubModules;
+            if (typeof rawSocialSubs === "string") {
+              try { rawSocialSubs = JSON.parse(rawSocialSubs); } catch { rawSocialSubs = {}; }
+            }
 
             const initialErpDefaults = INITIAL_TENANTS[0]?.erpModules || {};
             const resolvedErpModules: Record<string, boolean> = {
@@ -364,6 +389,9 @@ function TenantManagementContent() {
             }
             resolvedErpModules.strategy = Boolean(
               rawErp && typeof rawErp === "object" && rawErp.strategy === true
+            );
+            resolvedErpModules.social = Boolean(
+              rawErp && typeof rawErp === "object" && rawErp.social === true
             );
 
             return {
@@ -414,6 +442,9 @@ function TenantManagementContent() {
                     school: false,
                     staff: false,
                   },
+              socialSubModules: (rawSocialSubs && typeof rawSocialSubs === "object" && Object.keys(rawSocialSubs).length > 0)
+                ? rawSocialSubs
+                : Object.fromEntries(SOCIAL_SUB_MODULES.map((s) => [s.key, true])),
               databaseUrl: org.database_url || org.databaseUrl || "",
               cloudinaryUrl: org.cloudinary_url || org.cloudinaryUrl || "",
               isCustomDb: Boolean(org.is_custom_db || org.isCustomDb || org.database_url || org.databaseUrl),
@@ -522,6 +553,7 @@ function TenantManagementContent() {
           erp_modules: updatedModules,
           shop_sub_modules: tenant.shopSubModules,
           mobility_sub_modules: tenant.mobilitySubModules,
+          social_sub_modules: tenant.socialSubModules,
         }),
       });
 
@@ -663,6 +695,7 @@ function TenantManagementContent() {
           erp_modules: updatedModules,
           shop_sub_modules: tenant.shopSubModules,
           mobility_sub_modules: tenant.mobilitySubModules,
+          social_sub_modules: tenant.socialSubModules,
         }),
       });
 
@@ -803,6 +836,7 @@ function TenantManagementContent() {
           erp_modules: tenant.erpModules,
           shop_sub_modules: updatedSubs,
           mobility_sub_modules: tenant.mobilitySubModules,
+          social_sub_modules: tenant.socialSubModules,
         }),
       });
 
@@ -872,6 +906,7 @@ function TenantManagementContent() {
           erp_modules: tenant.erpModules,
           shop_sub_modules: updatedSubs,
           mobility_sub_modules: tenant.mobilitySubModules,
+          social_sub_modules: tenant.socialSubModules,
         }),
       });
 
@@ -953,6 +988,7 @@ function TenantManagementContent() {
           erp_modules: tenant.erpModules,
           shop_sub_modules: tenant.shopSubModules,
           mobility_sub_modules: updatedSubs,
+          social_sub_modules: tenant.socialSubModules,
         }),
       });
 
@@ -1023,6 +1059,7 @@ function TenantManagementContent() {
           erp_modules: tenant.erpModules,
           shop_sub_modules: tenant.shopSubModules,
           mobility_sub_modules: updatedSubs,
+          social_sub_modules: tenant.socialSubModules,
         }),
       });
 
@@ -1051,6 +1088,192 @@ function TenantManagementContent() {
         prev.map((t) =>
           t.id === tenant.id || t.slug === tenant.slug
             ? { ...t, mobilitySubModules: previousSubs, erpModules: tenant.erpModules }
+            : t
+        )
+      );
+    } finally {
+      setIsSavingDb(false);
+    }
+  };
+
+  // Toggle individual Social Media Manager Sub-Module
+  const handleToggleSocialSubModule = async (tenantId: string, subKey: string) => {
+    const tenant = tenants.find((t) => t.id === tenantId || t.slug === tenantId);
+    if (!tenant) return;
+
+    const defaultSocialSubs = Object.fromEntries(SOCIAL_SUB_MODULES.map((s) => [s.key, true]));
+    const currentSubs = tenant.socialSubModules && Object.keys(tenant.socialSubModules).length > 0
+      ? tenant.socialSubModules
+      : defaultSocialSubs;
+    const newStatus = !(currentSubs[subKey] ?? true);
+    const updatedSubs = { ...currentSubs, [subKey]: newStatus };
+    const updatedModules = { ...(tenant.erpModules || {}), [subKey]: newStatus };
+
+    setTenants((prev) =>
+      prev.map((t) =>
+        t.id === tenant.id || t.slug === tenant.slug
+          ? { ...t, socialSubModules: updatedSubs, erpModules: updatedModules }
+          : t
+      )
+    );
+
+    setSavingModuleKeys((prev) => ({ ...prev, [`social_${subKey}`]: true }));
+    setIsSavingDb(true);
+    try {
+      const targetSlug = tenant.slug || tenant.id;
+      const res = await fetch(`/api/admin/tenants/${encodeURIComponent(targetSlug)}`, {
+        method: "PUT",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          id: tenant.id,
+          slug: tenant.slug,
+          erp_modules: tenant.erpModules,
+          shop_sub_modules: tenant.shopSubModules,
+          mobility_sub_modules: tenant.mobilitySubModules,
+          social_sub_modules: updatedSubs,
+        }),
+      });
+
+      if (!res.ok) {
+        const errJson = await res.json().catch(() => ({}));
+        throw new Error(errJson.error || `HTTP ${res.status}`);
+      }
+
+      const subItem = SOCIAL_SUB_MODULES.find((s) => s.key === subKey);
+      showToast(`⚡ ${tenant.name}: '${subItem?.shortLabel || subKey}' sub-module ${newStatus ? "enabled" : "disabled"}`);
+
+      const defaultRoleKeys = [
+        "tenant_provision",
+        "admin",
+        "md",
+        "general_manager",
+        "manager",
+        "marketer",
+        "sales_closer",
+        "employee",
+        "hr",
+        "accountant",
+        "dispatcher",
+      ];
+      const matrixPayload: Record<string, Record<string, boolean>> = {};
+      defaultRoleKeys.forEach((role) => {
+        if (role === "sales_closer") {
+          matrixPayload[role] = { social_inbox: Boolean(updatedSubs.social_inbox) };
+        } else if (role === "employee") {
+          matrixPayload[role] = { social_advocacy: Boolean(updatedSubs.social_advocacy) };
+        } else if (role === "accountant") {
+          matrixPayload[role] = { social_roi_accounting: Boolean(updatedSubs.social_roi_accounting) };
+        } else if (role === "dispatcher") {
+          matrixPayload[role] = { social_listening: Boolean(updatedSubs.social_listening) };
+        } else {
+          matrixPayload[role] = {
+            ...(tenant.erpModules || {}),
+            ...(tenant.shopSubModules || {}),
+            ...(tenant.mobilitySubModules || {}),
+            ...updatedSubs,
+          };
+        }
+      });
+      USER_API.saveTenantRBAC(tenant.slug, matrixPayload).catch(() => null);
+    } catch (err: any) {
+      console.warn("Failed to persist social sub-module toggle:", err);
+      showToast(`⚠️ Failed to persist sub-module: ${err.message || "Error"}`);
+      setTenants((prev) =>
+        prev.map((t) =>
+          t.id === tenant.id || t.slug === tenant.slug
+            ? { ...t, socialSubModules: currentSubs, erpModules: tenant.erpModules }
+            : t
+        )
+      );
+    } finally {
+      setIsSavingDb(false);
+      setSavingModuleKeys((prev) => ({ ...prev, [`social_${subKey}`]: false }));
+    }
+  };
+
+  // Bulk toggle Social Media Manager Sub-Modules
+  const handleBulkToggleSocialSubModules = async (tenantId: string, enableAll: boolean) => {
+    const tenant = tenants.find((t) => t.id === tenantId || t.slug === tenantId);
+    if (!tenant) return;
+
+    const previousSubs = tenant.socialSubModules || {};
+    const updatedSubs: Record<string, boolean> = {};
+    SOCIAL_SUB_MODULES.forEach((s) => {
+      updatedSubs[s.key] = enableAll;
+    });
+    const updatedModules = { ...(tenant.erpModules || {}), ...updatedSubs };
+
+    setTenants((prev) =>
+      prev.map((t) =>
+        t.id === tenant.id || t.slug === tenant.slug
+          ? { ...t, socialSubModules: updatedSubs, erpModules: updatedModules }
+          : t
+      )
+    );
+
+    setIsSavingDb(true);
+    try {
+      const targetSlug = tenant.slug || tenant.id;
+      const res = await fetch(`/api/admin/tenants/${encodeURIComponent(targetSlug)}`, {
+        method: "PUT",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          id: tenant.id,
+          slug: tenant.slug,
+          erp_modules: tenant.erpModules,
+          shop_sub_modules: tenant.shopSubModules,
+          mobility_sub_modules: tenant.mobilitySubModules,
+          social_sub_modules: updatedSubs,
+        }),
+      });
+
+      if (!res.ok) {
+        const errJson = await res.json().catch(() => ({}));
+        throw new Error(errJson.error || `HTTP ${res.status}`);
+      }
+
+      showToast(`⚡ ${tenant.name}: All Social Media Manager sub-modules ${enableAll ? "enabled" : "disabled"}`);
+
+      const defaultRoleKeys = [
+        "tenant_provision",
+        "admin",
+        "md",
+        "general_manager",
+        "manager",
+        "marketer",
+        "sales_closer",
+        "employee",
+        "hr",
+        "accountant",
+        "dispatcher",
+      ];
+      const matrixPayload: Record<string, Record<string, boolean>> = {};
+      defaultRoleKeys.forEach((role) => {
+        if (role === "sales_closer") {
+          matrixPayload[role] = { social_inbox: enableAll };
+        } else if (role === "employee") {
+          matrixPayload[role] = { social_advocacy: enableAll };
+        } else if (role === "accountant") {
+          matrixPayload[role] = { social_roi_accounting: enableAll };
+        } else if (role === "dispatcher") {
+          matrixPayload[role] = { social_listening: enableAll };
+        } else {
+          matrixPayload[role] = {
+            ...(tenant.erpModules || {}),
+            ...(tenant.shopSubModules || {}),
+            ...(tenant.mobilitySubModules || {}),
+            ...updatedSubs,
+          };
+        }
+      });
+      USER_API.saveTenantRBAC(tenant.slug, matrixPayload).catch(() => null);
+    } catch (err: any) {
+      console.warn("Failed to persist bulk social toggle:", err);
+      showToast(`⚠️ Failed to persist: ${err.message || "Error"}`);
+      setTenants((prev) =>
+        prev.map((t) =>
+          t.id === tenant.id || t.slug === tenant.slug
+            ? { ...t, socialSubModules: previousSubs, erpModules: tenant.erpModules }
             : t
         )
       );
@@ -1458,6 +1681,7 @@ function TenantManagementContent() {
       erp_modules: selectedTenantForEdit.erpModules,
       shop_sub_modules: selectedTenantForEdit.shopSubModules,
       mobility_sub_modules: selectedTenantForEdit.mobilitySubModules,
+      social_sub_modules: selectedTenantForEdit.socialSubModules,
     };
 
     setIsSavingDb(true);
@@ -1614,6 +1838,10 @@ function TenantManagementContent() {
     MOBILITY_SUB_MODULES.forEach((s) => {
       defaultMobilitySubs[s.key] = true;
     });
+    const defaultSocialSubs: Record<string, boolean> = {};
+    SOCIAL_SUB_MODULES.forEach((s) => {
+      defaultSocialSubs[s.key] = Boolean(newErpModules.social);
+    });
 
     const newTenant: TenantOrg = {
       id: `org-${Date.now()}`,
@@ -1635,6 +1863,7 @@ function TenantManagementContent() {
       erpModules: newErpModules,
       shopSubModules: defaultShopSubs,
       mobilitySubModules: defaultMobilitySubs,
+      socialSubModules: defaultSocialSubs,
       databaseUrl: newDatabaseUrl.trim(),
       cloudinaryUrl: newCloudinaryUrl.trim(),
       isCustomDb: Boolean(newDatabaseUrl.trim()),
@@ -1666,6 +1895,7 @@ function TenantManagementContent() {
           erp_modules: newErpModules,
           shop_sub_modules: defaultShopSubs,
           mobility_sub_modules: defaultMobilitySubs,
+          social_sub_modules: defaultSocialSubs,
         }),
       });
 
@@ -2821,7 +3051,12 @@ function TenantManagementContent() {
 
                     <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3.5">
                       {SUPER_ADMIN_ERP_MODULES.map((mod) => {
-                        const isEnabled = mod.key === "strategy" ? Boolean(focusedTenant.erpModules?.strategy) : (focusedTenant.erpModules?.[mod.key] ?? true);
+                        const isEnabled =
+                          mod.key === "strategy"
+                            ? Boolean(focusedTenant.erpModules?.strategy)
+                            : mod.key === "social"
+                            ? Boolean(focusedTenant.erpModules?.social)
+                            : (focusedTenant.erpModules?.[mod.key] ?? true);
                         const isSaving = savingModuleKeys[mod.key];
 
                         if (mod.key === "shop") {
@@ -3364,6 +3599,260 @@ function TenantManagementContent() {
                           );
                         }
 
+                        if (mod.key === "social") {
+                          const socialSubs =
+                            focusedTenant.socialSubModules && Object.keys(focusedTenant.socialSubModules).length > 0
+                              ? focusedTenant.socialSubModules
+                              : Object.fromEntries(SOCIAL_SUB_MODULES.map((s) => [s.key, true]));
+
+                          return (
+                            <div
+                              key={mod.key}
+                              className={cn(
+                                "col-span-1 sm:col-span-2 lg:col-span-3 p-5 sm:p-6 rounded-3xl border transition-all space-y-5",
+                                isEnabled
+                                  ? "bg-[var(--nexa-bg-base)] border-[#E11D48]/40 shadow-sm ring-1 ring-[#E11D48]/15"
+                                  : "bg-[var(--nexa-bg-base)]/30 border-[var(--nexa-border)]/50 opacity-75"
+                              )}
+                            >
+                              {/* SOCIAL MEDIA MANAGER HEADER */}
+                              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-4 border-b border-[var(--nexa-border)]">
+                                <div className="flex items-center gap-3.5">
+                                  <div
+                                    className={cn(
+                                      "w-12 h-12 rounded-2xl flex items-center justify-center text-white text-lg shrink-0 shadow-sm transition-transform",
+                                      isEnabled ? "bg-[#E11D48]" : "bg-slate-400 dark:bg-slate-700 opacity-50"
+                                    )}
+                                  >
+                                    <Share2 className="w-6 h-6" />
+                                  </div>
+                                  <div>
+                                    <div className="flex items-center gap-2 flex-wrap">
+                                      <h4 className="text-base font-black text-[var(--nexa-text-primary)]">
+                                        Ofia Social Media Manager
+                                      </h4>
+                                      <span className="text-[10px] font-extrabold px-2 py-0.5 rounded-full bg-[#E11D48]/15 text-[#E11D48] border border-[#E11D48]/30 uppercase">
+                                        Social Commerce & Growth
+                                      </span>
+                                      <span
+                                        className={cn(
+                                          "text-[10px] font-extrabold px-2 py-0.5 rounded-full uppercase",
+                                          isEnabled
+                                            ? "bg-emerald-500/10 text-emerald-600 border border-emerald-500/20"
+                                            : "bg-rose-500/10 text-rose-600 border border-rose-500/20"
+                                        )}
+                                      >
+                                        {isEnabled ? "Module Active" : "Module Disabled"}
+                                      </span>
+                                    </div>
+                                    <p className="text-xs text-[var(--nexa-text-muted)] mt-0.5">
+                                      Multi-channel OAuth vault, visual calendar, Shop catalog sync, unified inbox, DM-to-order automation, AI studio, link-in-bio, creators, advocacy, and verified ROI.
+                                    </p>
+                                  </div>
+                                </div>
+
+                                {/* MASTER TOGGLE BUTTON */}
+                                <div className="flex items-center gap-3 self-end sm:self-center">
+                                  <span className="text-xs font-bold text-[var(--nexa-text-secondary)]">
+                                    {isEnabled ? "Enabled" : "Disabled"}
+                                  </span>
+                                  <button
+                                    type="button"
+                                    onClick={(e) => {
+                                      e.stopPropagation();
+                                      if (!isSaving) handleToggleModule(focusedTenant.id, "social");
+                                    }}
+                                    disabled={isSaving}
+                                    className={cn(
+                                      "w-12 h-6 rounded-full p-0.5 transition-colors shrink-0 relative cursor-pointer",
+                                      isEnabled ? "bg-[#E11D48]" : "bg-slate-300 dark:bg-slate-700"
+                                    )}
+                                  >
+                                    <div
+                                      className={cn(
+                                        "w-5 h-5 rounded-full bg-white shadow-sm transform transition-transform flex items-center justify-center",
+                                        isEnabled ? "translate-x-6" : "translate-x-0"
+                                      )}
+                                    >
+                                      {isSaving && (
+                                        <Loader2 className="w-3 h-3 text-[#E11D48] animate-spin" />
+                                      )}
+                                    </div>
+                                  </button>
+                                </div>
+                              </div>
+
+                              {/* SOCIAL QUICK STATS & CONSOLE LAUNCHER */}
+                              <div className="p-4 rounded-2xl bg-[var(--nexa-bg-surface)] border border-[var(--nexa-border)] space-y-3">
+                                <div className="flex flex-col md:flex-row md:items-center justify-between gap-3">
+                                  <div>
+                                    <div className="flex items-center gap-2">
+                                      <Share2 className="w-4 h-4 text-[#E11D48]" />
+                                      <h5 className="text-xs font-black uppercase tracking-wider text-[var(--nexa-text-primary)]">
+                                        Social Media & Commerce Command Hub
+                                      </h5>
+                                    </div>
+                                    <p className="text-[11px] text-[var(--nexa-text-muted)] mt-0.5">
+                                      Cross-channel publishing, unified CRM inbox, Storefront checkout automation, Strategy campaign sync, and Accounting ROAS attribution.
+                                    </p>
+                                  </div>
+
+                                  <div className="flex items-center gap-2.5">
+                                    <a
+                                      href="/erp/admin/social"
+                                      target="_blank"
+                                      rel="noreferrer"
+                                      className={cn(
+                                        "px-3.5 py-2 rounded-xl text-xs font-bold border transition-all flex items-center gap-1.5",
+                                        isEnabled
+                                          ? "bg-[#E11D48]/10 border-[#E11D48]/30 text-[#E11D48] hover:bg-[#E11D48]/20"
+                                          : "bg-[var(--nexa-bg-base)]/50 border-[var(--nexa-border)]/50 text-[var(--nexa-text-muted)] pointer-events-none opacity-50"
+                                      )}
+                                    >
+                                      <span>Launch Social Manager</span>
+                                      <ExternalLink className="w-3 h-3" />
+                                    </a>
+                                  </div>
+                                </div>
+
+                                <div className="flex items-center gap-2.5 pt-2 border-t border-[var(--nexa-border)]/60 text-xs flex-wrap">
+                                  <div className="w-6 h-6 rounded-lg bg-[#E11D48]/10 text-[#E11D48] flex items-center justify-center shrink-0">
+                                    <Share2 className="w-3.5 h-3.5" />
+                                  </div>
+                                  <span className="font-extrabold text-[var(--nexa-text-primary)]">
+                                    Social Commerce Suite
+                                  </span>
+                                  <span className="text-[10px] font-mono px-2 py-0.5 rounded-full bg-[#E11D48]/10 text-[#E11D48] border border-[#E11D48]/20">
+                                    {SOCIAL_SUB_MODULES.length} Sub-Modules Active: {SOCIAL_SUB_MODULES.filter((s) => socialSubs[s.key] ?? true).length}/{SOCIAL_SUB_MODULES.length}
+                                  </span>
+                                  <span className="text-[11px] text-[var(--nexa-text-muted)] truncate">
+                                    — OAuth Vault, Calendar, Shop Sync, Inbox, Automation, AI Studio, Link-in-Bio, ROI & Advocacy
+                                  </span>
+                                  <a
+                                    href="/erp/admin/social"
+                                    target="_blank"
+                                    rel="noreferrer"
+                                    className="ml-auto text-[11px] font-mono text-[#E11D48] hover:underline flex items-center gap-1"
+                                  >
+                                    Social Command Centre <ExternalLink className="w-3 h-3" />
+                                  </a>
+                                </div>
+                              </div>
+
+                              {/* SOCIAL SUB-MODULES GRID */}
+                              <div className="space-y-3">
+                                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+                                  <div className="flex items-center gap-2">
+                                    <Boxes className="w-4 h-4 text-[#E11D48]" />
+                                    <h5 className="text-xs font-black uppercase tracking-wider text-[var(--nexa-text-primary)]">
+                                      Ofia Social Media Manager Sub-Modules ({SOCIAL_SUB_MODULES.length} Features)
+                                    </h5>
+                                  </div>
+
+                                  {isEnabled && (
+                                    <div className="flex items-center gap-2">
+                                      <button
+                                        type="button"
+                                        onClick={() => handleBulkToggleSocialSubModules(focusedTenant.id, true)}
+                                        className="text-[11px] font-bold px-2.5 py-1 rounded-lg bg-[#E11D48]/10 text-[#E11D48] hover:bg-[#E11D48]/20 transition-colors cursor-pointer"
+                                      >
+                                        Enable All Sub-Modules
+                                      </button>
+                                      <button
+                                        type="button"
+                                        onClick={() => handleBulkToggleSocialSubModules(focusedTenant.id, false)}
+                                        className="text-[11px] font-bold px-2.5 py-1 rounded-lg bg-rose-500/10 text-rose-600 hover:bg-rose-500/20 transition-colors cursor-pointer"
+                                      >
+                                        Disable All
+                                      </button>
+                                    </div>
+                                  )}
+                                </div>
+
+                                {!isEnabled ? (
+                                  <div className="p-4 rounded-2xl bg-amber-500/10 border border-amber-500/20 text-amber-700 dark:text-amber-400 text-xs flex items-center gap-2.5">
+                                    <AlertTriangle className="w-4 h-4 shrink-0" />
+                                    <span>
+                                      Ofia Social Media Manager is currently toggled OFF. Turn on the main module switch above to configure and activate individual social sub-modules.
+                                    </span>
+                                  </div>
+                                ) : (
+                                  <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-3">
+                                    {SOCIAL_SUB_MODULES.map((sub) => {
+                                      const isSubEnabled = socialSubs[sub.key] ?? true;
+                                      const isSubSaving = savingModuleKeys[`social_${sub.key}`];
+
+                                      return (
+                                        <div
+                                          key={sub.key}
+                                          onClick={(e) => {
+                                            e.stopPropagation();
+                                            if (!isSubSaving) handleToggleSocialSubModule(focusedTenant.id, sub.key);
+                                          }}
+                                          className={cn(
+                                            "p-3.5 rounded-2xl border transition-all flex items-center justify-between gap-3 cursor-pointer select-none group",
+                                            isSubEnabled
+                                              ? "bg-[var(--nexa-bg-surface)] border-[var(--nexa-border)] hover:border-[#E11D48]/50 shadow-xs"
+                                              : "bg-[var(--nexa-bg-surface)]/40 border-[var(--nexa-border)]/50 opacity-60 hover:opacity-100",
+                                            isSubSaving && "opacity-75 cursor-wait"
+                                          )}
+                                        >
+                                          <div className="flex items-center gap-2.5 min-w-0">
+                                            <div
+                                              className={cn(
+                                                "w-8 h-8 rounded-xl flex items-center justify-center text-white text-xs shrink-0 transition-transform group-hover:scale-105",
+                                                isSubEnabled
+                                                  ? "bg-[#E11D48] shadow-xs"
+                                                  : "bg-slate-400 dark:bg-slate-700 opacity-50"
+                                              )}
+                                            >
+                                              {getModuleIcon(sub.iconName)}
+                                            </div>
+                                            <div className="min-w-0">
+                                              <div className="flex items-center gap-1.5">
+                                                <span className="text-xs font-bold text-[var(--nexa-text-primary)] truncate">
+                                                  {sub.shortLabel}
+                                                </span>
+                                                {sub.badge && isSubEnabled && (
+                                                  <span className="text-[8px] font-extrabold px-1.5 py-0.2 rounded-full bg-[#E11D48]/15 text-[#E11D48]">
+                                                    {sub.badge}
+                                                  </span>
+                                                )}
+                                              </div>
+                                              <p className="text-[10px] text-[var(--nexa-text-muted)] truncate max-w-[150px]">
+                                                {sub.description}
+                                              </p>
+                                            </div>
+                                          </div>
+
+                                          {/* SUB-TOGGLE SWITCH */}
+                                          <div
+                                            className={cn(
+                                              "w-9 h-5 rounded-full p-0.5 transition-colors shrink-0 relative",
+                                              isSubEnabled ? "bg-[#E11D48]" : "bg-slate-300 dark:bg-slate-700"
+                                            )}
+                                          >
+                                            <div
+                                              className={cn(
+                                                "w-4 h-4 rounded-full bg-white shadow-sm transform transition-transform flex items-center justify-center",
+                                                isSubEnabled ? "translate-x-4" : "translate-x-0"
+                                              )}
+                                            >
+                                              {isSubSaving && (
+                                                <Loader2 className="w-2.5 h-2.5 text-[#E11D48] animate-spin" />
+                                              )}
+                                            </div>
+                                          </div>
+                                        </div>
+                                      );
+                                    })}
+                                  </div>
+                                )}
+                              </div>
+                            </div>
+                          );
+                        }
+
                         return (
                           <div
                             key={mod.key}
@@ -3640,9 +4129,15 @@ function TenantManagementContent() {
                         {/* ERP MODULE CHIPS SUMMARY */}
                         <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-2">
                           {SUPER_ADMIN_ERP_MODULES.map((mod) => {
-                            const isEnabled = mod.key === "strategy" ? Boolean(tenant.erpModules?.strategy) : (tenant.erpModules?.[mod.key] ?? true);
+                            const isEnabled =
+                              mod.key === "strategy"
+                                ? Boolean(tenant.erpModules?.strategy)
+                                : mod.key === "social"
+                                ? Boolean(tenant.erpModules?.social)
+                                : (tenant.erpModules?.[mod.key] ?? true);
                             const isShop = mod.key === "shop";
                             const isMobility = mod.key === "mobility";
+                            const isSocial = mod.key === "social";
                             const vertKey = tenant.vertical || "retail";
                             const vertObj =
                               TENANT_VERTICAL_ARCHETYPES.find((v) => v.id === vertKey) ||
@@ -3652,6 +4147,9 @@ function TenantManagementContent() {
                               : 0;
                             const activeMobilitySubsCount = isMobility
                               ? MOBILITY_SUB_MODULES.filter((s) => tenant.mobilitySubModules?.[s.key] ?? true).length
+                              : 0;
+                            const activeSocialSubsCount = isSocial
+                              ? SOCIAL_SUB_MODULES.filter((s) => tenant.socialSubModules?.[s.key] ?? true).length
                               : 0;
 
                             return (
@@ -3674,6 +4172,8 @@ function TenantManagementContent() {
                                           ? "bg-[#10B981]/15 text-[#10B981]"
                                           : isMobility
                                           ? "bg-[#F59E0B]/15 text-[#F59E0B]"
+                                          : isSocial
+                                          ? "bg-[#E11D48]/15 text-[#E11D48]"
                                           : "bg-[#1A56DB]/10 text-[#1A56DB]"
                                         : "bg-[var(--nexa-bg-surface)] text-[var(--nexa-text-muted)]"
                                     )}
@@ -3695,12 +4195,19 @@ function TenantManagementContent() {
                                           Mobility
                                         </span>
                                       )}
+                                      {isSocial && isEnabled && (
+                                        <span className="text-[8px] font-extrabold px-1.5 py-0.2 rounded-full bg-[#E11D48]/15 text-[#E11D48] truncate">
+                                          Social
+                                        </span>
+                                      )}
                                     </div>
                                     <p className="text-[9px] text-[var(--nexa-text-muted)] font-mono truncate">
                                       {isShop && isEnabled
                                         ? `${activeShopSubsCount}/7 subs · ${vertObj.name}`
                                         : isMobility && isEnabled
                                         ? `${activeMobilitySubsCount}/${MOBILITY_SUB_MODULES.length} services · Active`
+                                        : isSocial && isEnabled
+                                        ? `${activeSocialSubsCount}/${SOCIAL_SUB_MODULES.length} features · Active`
                                         : `/erp/${mod.key}`}
                                     </p>
                                   </div>
@@ -3714,6 +4221,8 @@ function TenantManagementContent() {
                                         ? "bg-[#10B981]"
                                         : isMobility
                                         ? "bg-[#F59E0B]"
+                                        : isSocial
+                                        ? "bg-[#E11D48]"
                                         : "bg-[#1A56DB]"
                                       : "bg-[var(--nexa-border)]"
                                   )}

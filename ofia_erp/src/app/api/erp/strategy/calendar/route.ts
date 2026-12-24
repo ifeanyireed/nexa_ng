@@ -110,14 +110,15 @@ export async function POST(request: Request) {
     await sql`
       INSERT INTO strategy_milestones (
         id, tenant_slug, mission_id, business_line_id, department_code, category,
-        title, description, start_date, due_date, predecessor_milestone_id, owner_id, status
+        title, description, start_date, due_date, predecessor_milestone_id, owner_id, status, subtasks
       ) VALUES (
         ${id}, ${tenantSlug}, ${String(body.missionId || "")}, ${String(body.businessLineId || "")},
         ${deptCode}, ${String(body.category || "quarterly_milestone")},
         ${String(body.title || "").trim()}, ${String(body.description || "")},
         ${String(body.startDate || body.dueDate)}, ${String(body.dueDate)},
         ${String(body.predecessorMilestoneId || "")}, ${String(body.ownerId || actor.id)},
-        ${String(body.status || "planned")}
+        ${String(body.status || "planned")},
+        ${JSON.stringify(Array.isArray(body.subtasks) ? body.subtasks : [])}::jsonb
       );
     `;
 
@@ -162,12 +163,14 @@ export async function PATCH(request: Request) {
       );
     }
 
+    const nextSubtasks = Array.isArray(body.subtasks) ? body.subtasks : (ms.subtasks || []);
     await sql`
       UPDATE strategy_milestones
       SET status = ${String(body.status || ms.status)},
           start_date = ${String(body.startDate || ms.start_date)},
           due_date = ${String(body.dueDate || ms.due_date)},
           title = ${String(body.title || ms.title)},
+          subtasks = ${JSON.stringify(nextSubtasks)}::jsonb,
           updated_at = NOW()
       WHERE LOWER(tenant_slug) = ${tenantSlug} AND id = ${id};
     `;

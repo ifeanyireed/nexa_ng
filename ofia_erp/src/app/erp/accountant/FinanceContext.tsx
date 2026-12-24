@@ -147,6 +147,28 @@ export interface BankAccountItem {
 	status: string;
 }
 
+export interface AccountingCompany {
+	id: string;
+	code: string;
+	name: string;
+	legalName?: string;
+	rcNumber?: string;
+	tin?: string;
+	baseCurrency: string;
+	fiscalYearStartMonth: number;
+	coaMode: "shared" | "independent";
+	isParent: boolean;
+	status: string;
+	description?: string;
+	counts?: {
+		coa: number;
+		journals: number;
+		invoices: number;
+		expenses: number;
+		banks: number;
+	};
+}
+
 export interface CreateJournalPayload {
 	entryDate: string;
 	reference: string;
@@ -174,6 +196,13 @@ export interface CreateJournalPayload {
 
 interface FinanceContextType {
 	currentUser: User | null;
+	companies: AccountingCompany[];
+	activeCompanyId: string;
+	activeCompany: AccountingCompany | null;
+	isConsolidatedView: boolean;
+	coaModeInfo: { mode: "shared" | "independent" | "consolidated"; effectiveCoaCompanyId?: string };
+	setActiveCompanyId: (companyId: string) => void;
+	refreshCompanies: () => Promise<void>;
 	stats: Stats;
 	expenses: Expense[];
 	invoices: Invoice[];

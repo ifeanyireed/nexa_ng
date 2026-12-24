@@ -19,6 +19,11 @@ import {
   DEFAULT_DEPARTMENT_ACCESS,
 } from "@/lib/department-access";
 import { ShieldAlert, ArrowRight, Loader2 } from "lucide-react";
+import {
+  clearExpiredClientSessionAndRedirect,
+  getRemainingJwtSeconds,
+  isJwtValidAndUnexpired,
+} from "@/lib/jwt-session";
 
 export interface RoleGuardProps {
   children: React.ReactNode;
@@ -121,7 +126,7 @@ export function RoleGuard({
   useEffect(() => {
     if (typeof window === "undefined") return;
 
-    // 1. Authentication Guard: verify active session exists
+    // 1. Authentication Guard: verify active, unexpired 24h JWT session exists
     const stored = localStorage.getItem("erp_current_user");
     const authToken =
       localStorage.getItem("nexa_auth_token") ||
@@ -130,7 +135,13 @@ export function RoleGuard({
         ? document.cookie.match(/(?:^|;\s*)nexa_auth_token=([^;]*)/)?.[1]
         : null);
 
-    // If completely unauthenticated, immediately reject access and redirect to login
+    // If unauthenticated or JWT is expired, clear session and redirect to login
+    if (!authToken || !isJwtValidAndUnexpired(authToken)) {
+      setIsAuthorized(false);
+      clearExpiredClientSessionAndRedirect(pathname);
+      return;
+    }
+
     if (!stored && !authToken && !user) {
       setIsAuthorized(false);
       const returnUrl = encodeURIComponent(pathname);
@@ -541,6 +552,13 @@ export function RoleGuard({
     } else {
       setIsAuthorized(true);
     }
+    const timer = window.setTimeout(() => {
+      clearExpiredClientSessionAndRedirect(pathname);
+    }, Math.min(2147483647, Math.max(1000, getRemainingJwtSeconds(authToken) * 1000)));
+
+    return () => {
+      window.clearTimeout(timer);
+    };
   }, [pathname, user, allowedRoles, requiredModule, fallbackRoute, router, departmentConfigs, matrix, sessionVersion]);
 
   if (isAuthorized === null) {

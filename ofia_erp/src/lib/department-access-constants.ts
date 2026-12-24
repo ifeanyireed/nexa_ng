@@ -152,6 +152,29 @@ export const ERP_PAGE_CATALOG: ErpPageDef[] = [
     ],
   },
   {
+    key: "social",
+    label: "Social Media Manager",
+    category: "Enterprise Suite",
+    description: "Multi-channel publishing, unified social inbox, DM-to-order automation, AI studio, link-in-bio, creators, and verified ROI.",
+    href: "/erp/admin/social",
+    iconName: "Share2",
+    badge: "Social",
+    tabs: [
+      { id: "overview", label: "Social Overview", path: "/erp/admin/social" },
+      { id: "accounts", label: "Accounts & OAuth Vault", path: "/erp/admin/social/accounts" },
+      { id: "calendar", label: "Content Calendar", path: "/erp/admin/social/calendar" },
+      { id: "composer", label: "Post Composer", path: "/erp/admin/social/composer" },
+      { id: "media", label: "Media & Brand Kit", path: "/erp/admin/social/media" },
+      { id: "inbox", label: "Social Inbox", path: "/erp/admin/social/inbox" },
+      { id: "automation", label: "DM Automation", path: "/erp/admin/social/automation" },
+      { id: "bio", label: "Link-in-Bio", path: "/erp/admin/social/bio" },
+      { id: "roi", label: "Paid & ROI", path: "/erp/admin/social/roi" },
+      { id: "listening", label: "Social Listening", path: "/erp/admin/social/listening" },
+      { id: "creators", label: "Creators & Affiliates", path: "/erp/admin/social/creators" },
+      { id: "advocacy", label: "Employee Advocacy", path: "/erp/admin/social/advocacy" },
+    ],
+  },
+  {
     key: "accounting",
     label: "Accounting & Ledgers",
     category: "Enterprise Suite",
@@ -173,6 +196,7 @@ export const ERP_PAGE_CATALOG: ErpPageDef[] = [
       { id: "ap-payments", label: "AP Verification & Payment", path: "/erp/accountant/expense/ap-payments" },
       { id: "direct-expenses", label: "Direct Expenses", path: "/erp/accountant/expense/direct" },
       // 3. Accounting
+      { id: "companies", label: "Companies & Subsidiaries", path: "/erp/accountant/accounting/companies" },
       { id: "coa", label: "Chart of Accounts", path: "/erp/accountant/accounting/coa" },
       { id: "vendors", label: "Vendors (AP)", path: "/erp/accountant/accounting/vendors" },
       { id: "clients", label: "Clients (AR)", path: "/erp/accountant/accounting/clients" },
@@ -349,7 +373,7 @@ export const DEFAULT_DEPARTMENT_ACCESS: DepartmentAccessItem[] = [
     departmentName: "Systems & IT / ERP",
     accessiblePages: [
       "overview", "ai", "marketplace", "shop", "mobility",
-      "dispatch", "crm", "accounting", "hr", "workforce", "strategy", "users",
+      "dispatch", "crm", "social", "accounting", "hr", "workforce", "strategy", "users",
       "employee", "manager", "md"
     ],
     accessibleTabs: {},
@@ -371,9 +395,10 @@ export const DEFAULT_DEPARTMENT_ACCESS: DepartmentAccessItem[] = [
   {
     departmentCode: "DEPT-MKT",
     departmentName: "Commercial & Growth",
-    accessiblePages: ["crm", "ai", "marketplace", "shop", "employee"],
+    accessiblePages: ["crm", "social", "ai", "marketplace", "shop", "employee"],
     accessibleTabs: {
       crm: ["command", "lists", "blasts", "marketing", "calls", "leads", "quotations", "pipeline", "contacts"],
+      social: ["overview", "accounts", "calendar", "composer", "media", "inbox", "automation", "bio", "roi", "listening", "creators", "advocacy"],
       ai: ["command", "campaigns", "studio", "strategy", "knowledge", "analytics", "team", "telegram"],
       marketplace: ["overview", "shop", "bookings", "leads", "deals", "articles"],
       shop: ["catalog", "referrals"],
@@ -384,7 +409,7 @@ export const DEFAULT_DEPARTMENT_ACCESS: DepartmentAccessItem[] = [
   {
     departmentCode: "DEPT-EXE",
     departmentName: "Executive Directorate",
-    accessiblePages: ["overview", "md", "strategy", "accounting", "hr", "workforce", "mobility", "crm", "shop", "manager", "employee"],
+    accessiblePages: ["overview", "md", "strategy", "accounting", "hr", "workforce", "mobility", "crm", "social", "shop", "manager", "employee"],
     accessibleTabs: {
       overview: ["dashboard"],
       md: ["cockpit", "department"],
@@ -393,6 +418,7 @@ export const DEFAULT_DEPARTMENT_ACCESS: DepartmentAccessItem[] = [
       workforce: ["command", "recruitment", "people", "academy", "tasks", "attendance", "performance", "deployment", "service-delivery", "compensation", "reports"],
       mobility: ["command", "pricing"],
       crm: ["command", "pipeline"],
+      social: ["overview", "roi", "listening"],
       shop: ["overview"],
       manager: ["overview", "reviews"],
       employee: ["overview", "reviews", "quests", "profile"],

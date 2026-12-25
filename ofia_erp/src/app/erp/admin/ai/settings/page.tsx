@@ -29,16 +29,13 @@ export default function VoiceSettingsPage() {
   const [statusMsg, setStatusMsg] = useState<{ type: "success" | "error"; text: string } | null>(null);
 
   // Telephony & Voicebip State
-  const [telephonyProvider, setTelephonyProvider] = useState<"voicebip" | "webrtc_browser" | "termii" | "twilio">("voicebip");
+  const [telephonyProvider, setTelephonyProvider] = useState<"voicebip">("voicebip");
   const [voicebipApiKey, setVoicebipApiKey] = useState("");
   const [voicebipApiSecret, setVoicebipApiSecret] = useState("");
   const [voicebipWorkspaceId, setVoicebipWorkspaceId] = useState("");
   const [voicebipAgentId, setVoicebipAgentId] = useState("");
   const [voicebipSipEndpoint, setVoicebipSipEndpoint] = useState("sip.voicebip.com:5060");
   const [fromPhoneNumber, setFromPhoneNumber] = useState("+234 1 888 0000");
-  const [termiiApiKey, setTermiiApiKey] = useState("");
-  const [twilioAccountSid, setTwilioAccountSid] = useState("");
-  const [twilioAuthToken, setTwilioAuthToken] = useState("");
 
   // Persona State
   const [agentName, setAgentName] = useState("Ofia Executive Voice Assistant");
@@ -74,10 +71,7 @@ export default function VoiceSettingsPage() {
           if (data.voiceConfig) {
             const vc = data.voiceConfig;
             if (vc.telephony_provider) {
-              const prov = vc.telephony_provider.toLowerCase();
-              if (prov === "voicebip" || prov === "webrtc_browser" || prov === "termii" || prov === "twilio") {
-                setTelephonyProvider(prov as any);
-              }
+              setTelephonyProvider("voicebip");
             }
             if (vc.voicebip_api_key) setVoicebipApiKey(vc.voicebip_api_key);
             if (vc.voicebip_api_secret) setVoicebipApiSecret(vc.voicebip_api_secret);
@@ -85,9 +79,6 @@ export default function VoiceSettingsPage() {
             if (vc.voicebip_agent_id) setVoicebipAgentId(vc.voicebip_agent_id);
             if (vc.voicebip_sip_endpoint) setVoicebipSipEndpoint(vc.voicebip_sip_endpoint);
             if (vc.from_phone_number) setFromPhoneNumber(vc.from_phone_number);
-            if (vc.termii_api_key) setTermiiApiKey(vc.termii_api_key);
-            if (vc.telephony_account_sid) setTwilioAccountSid(vc.telephony_account_sid);
-            if (vc.telephony_auth_token) setTwilioAuthToken(vc.telephony_auth_token);
             if (vc.agent_name) setAgentName(vc.agent_name);
             if (vc.voice_id) setVoiceId(vc.voice_id);
             if (vc.model_name) setModelName(vc.model_name);
@@ -121,16 +112,13 @@ export default function VoiceSettingsPage() {
         action: "save_voice",
         tenantSlug: activeSlug,
         voiceConfig: {
-          telephony_provider: telephonyProvider.toUpperCase(),
+          telephony_provider: "VOICEBIP",
           voicebip_api_key: voicebipApiKey,
           voicebip_api_secret: voicebipApiSecret,
           voicebip_workspace_id: voicebipWorkspaceId,
           voicebip_agent_id: voicebipAgentId,
           voicebip_sip_endpoint: voicebipSipEndpoint,
           from_phone_number: fromPhoneNumber,
-          termii_api_key: termiiApiKey,
-          telephony_account_sid: twilioAccountSid,
-          telephony_auth_token: twilioAuthToken,
           agent_name: agentName,
           voice_id: voiceId,
           model_name: modelName,
@@ -264,57 +252,14 @@ export default function VoiceSettingsPage() {
                 <NexaBadge variant="brand">Voicebip Direct</NexaBadge>
               </div>
 
-              <div className="grid grid-cols-1 sm:grid-cols-4 gap-3">
-                {[
-                  {
-                    id: "voicebip",
-                    title: "Voicebip Service",
-                    badge: "Recommended",
-                    desc: "Direct Nigerian PSTN termination & SIP trunking (+234)",
-                  },
-                  {
-                    id: "webrtc_browser",
-                    title: "In-Browser WebRTC",
-                    badge: "Testing",
-                    desc: "Interactive microphone simulation without carrier charges",
-                  },
-                  {
-                    id: "termii",
-                    title: "Termii Voice",
-                    badge: "Fallback",
-                    desc: "Local Nigerian Telco routes (MTN/Airtel/Glo)",
-                  },
-                  {
-                    id: "twilio",
-                    title: "Twilio Voice",
-                    badge: "International",
-                    desc: "Global SIP media stream connectivity",
-                  },
-                ].map((p) => {
-                  const isSelected = telephonyProvider === p.id;
-                  return (
-                    <button
-                      key={p.id}
-                      type="button"
-                      onClick={() => setTelephonyProvider(p.id as any)}
-                      className={`p-3.5 rounded-2xl border text-left transition-all cursor-pointer ${
-                        isSelected
-                          ? "bg-[#1A56DB]/10 border-[#1A56DB] text-[#1A56DB] font-bold shadow-xs"
-                          : "bg-[var(--nexa-bg-base)] border-[var(--nexa-border)] text-[var(--nexa-text-secondary)] hover:border-slate-400"
-                      }`}
-                    >
-                      <div className="flex items-center justify-between mb-1">
-                        <span className="text-xs font-bold">{p.title}</span>
-                        <NexaBadge size="sm" variant={isSelected ? "brand" : "neutral"}>
-                          {p.badge}
-                        </NexaBadge>
-                      </div>
-                      <p className="text-[11px] text-[var(--nexa-text-muted)] line-clamp-2">
-                        {p.desc}
-                      </p>
-                    </button>
-                  );
-                })}
+              <div className="p-3.5 rounded-2xl border bg-[#1A56DB]/10 border-[#1A56DB] text-[#1A56DB]">
+                <div className="flex items-center justify-between mb-1">
+                  <span className="text-xs font-bold">Voicebip Service</span>
+                  <NexaBadge size="sm" variant="brand">Active Carrier</NexaBadge>
+                </div>
+                <p className="text-[11px] text-[var(--nexa-text-muted)]">
+                  Direct Nigerian PSTN termination (+234) and enterprise Voicebip SIP trunking.
+                </p>
               </div>
 
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 pt-2">
@@ -366,42 +311,6 @@ export default function VoiceSettingsPage() {
                       helperText="Dedicated VoIP SIP URI for low-latency bi-directional audio stream."
                     />
                   </>
-                )}
-
-                {telephonyProvider === "termii" && (
-                  <NexaInput
-                    label="Termii API Key"
-                    type="password"
-                    value={termiiApiKey}
-                    onChange={(e) => setTermiiApiKey(e.target.value)}
-                    placeholder="TL••••••••••••••••"
-                    helperText="Termii Dashboard &rarr; Settings &rarr; API Tokens."
-                  />
-                )}
-
-                {telephonyProvider === "twilio" && (
-                  <>
-                    <NexaInput
-                      label="Twilio Account SID"
-                      value={twilioAccountSid}
-                      onChange={(e) => setTwilioAccountSid(e.target.value)}
-                      placeholder="AC••••••••••••••••"
-                    />
-                    <NexaInput
-                      label="Twilio Auth Token"
-                      type="password"
-                      value={twilioAuthToken}
-                      onChange={(e) => setTwilioAuthToken(e.target.value)}
-                      placeholder="••••••••••••••••"
-                    />
-                  </>
-                )}
-
-                {telephonyProvider === "webrtc_browser" && (
-                  <div className="sm:col-span-2 p-3.5 rounded-xl bg-blue-500/10 text-xs text-[#1A56DB] flex items-center gap-2">
-                    <CheckCircle2 className="w-4 h-4 shrink-0" />
-                    <span>In-Browser testing mode uses local WebRTC and WebSockets. External telephony carrier credits are not billed.</span>
-                  </div>
                 )}
               </div>
             </NexaCard>

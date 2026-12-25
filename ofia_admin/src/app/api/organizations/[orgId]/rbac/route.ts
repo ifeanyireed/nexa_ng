@@ -113,6 +113,16 @@ export async function GET(
                 }
               }
             }
+            if (key === "ai") {
+              for (const rKey of Object.keys(matrix)) {
+                matrix[rKey].ai = false;
+                for (const mKey of Object.keys(matrix[rKey])) {
+                  if (mKey.startsWith("voice_")) {
+                    matrix[rKey][mKey] = false;
+                  }
+                }
+              }
+            }
           } else if (isEnabled === true) {
             if (!matrix.admin) matrix.admin = {};
             if (!matrix.tenant_provision) matrix.tenant_provision = {};
@@ -143,6 +153,12 @@ export async function GET(
                 matrix[roleKey].social = true;
               }
             }
+            if (key === "ai") {
+              for (const roleKey of ["marketer", "md", "general_manager", "manager"]) {
+                if (!matrix[roleKey]) matrix[roleKey] = {};
+                matrix[roleKey].ai = true;
+              }
+            }
           }
         }
 
@@ -166,6 +182,30 @@ export async function GET(
           matrix.dispatcher.social_listening = Boolean(socialSubModules.social_listening);
         } else if (erpModules.social === false && socialSubModules && typeof socialSubModules === "object") {
           for (const subKey of Object.keys(socialSubModules as Record<string, boolean>)) {
+            for (const rKey of Object.keys(matrix)) {
+              matrix[rKey][subKey] = false;
+            }
+          }
+        }
+
+        // Apply voice_sub_modules ground truth when ai (Voice AI) module is enabled
+        const voiceSubModules = tenant.voice_sub_modules;
+        if (erpModules.ai === true && voiceSubModules && typeof voiceSubModules === "object") {
+          for (const [subKey, subVal] of Object.entries(voiceSubModules as Record<string, boolean>)) {
+            const subEnabled = Boolean(subVal);
+            for (const roleKey of ["admin", "tenant_provision", "marketer", "md", "general_manager", "manager"]) {
+              if (!matrix[roleKey]) matrix[roleKey] = {};
+              matrix[roleKey][subKey] = subEnabled;
+            }
+          }
+          if (!matrix.sales_closer) matrix.sales_closer = {};
+          matrix.sales_closer.voice_calls = Boolean(voiceSubModules.voice_calls);
+          if (!matrix.dispatcher) matrix.dispatcher = {};
+          matrix.dispatcher.voice_calls = Boolean(voiceSubModules.voice_calls);
+          if (!matrix.accountant) matrix.accountant = {};
+          matrix.accountant.voice_analytics = Boolean(voiceSubModules.voice_analytics);
+        } else if (erpModules.ai === false && voiceSubModules && typeof voiceSubModules === "object") {
+          for (const subKey of Object.keys(voiceSubModules as Record<string, boolean>)) {
             for (const rKey of Object.keys(matrix)) {
               matrix[rKey][subKey] = false;
             }

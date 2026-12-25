@@ -18,10 +18,12 @@ import {
   SHOP_SUB_MODULES,
   MOBILITY_SUB_MODULES,
   SOCIAL_SUB_MODULES,
+  VOICE_SUB_MODULES,
   TENANT_VERTICAL_ARCHETYPES,
   ShopSubModuleItem,
   MobilitySubModuleItem,
   SocialSubModuleItem,
+  VoiceSubModuleItem,
   VerticalArchetype,
 } from "@/lib/admin-data";
 import { USER_API, GTM_API } from "@/lib/api-client";
@@ -376,6 +378,10 @@ function TenantManagementContent() {
             if (typeof rawSocialSubs === "string") {
               try { rawSocialSubs = JSON.parse(rawSocialSubs); } catch { rawSocialSubs = {}; }
             }
+            let rawVoiceSubs = org.voice_sub_modules || org.voiceSubModules;
+            if (typeof rawVoiceSubs === "string") {
+              try { rawVoiceSubs = JSON.parse(rawVoiceSubs); } catch { rawVoiceSubs = {}; }
+            }
 
             const initialErpDefaults = INITIAL_TENANTS[0]?.erpModules || {};
             const resolvedErpModules: Record<string, boolean> = {
@@ -445,6 +451,9 @@ function TenantManagementContent() {
               socialSubModules: (rawSocialSubs && typeof rawSocialSubs === "object" && Object.keys(rawSocialSubs).length > 0)
                 ? rawSocialSubs
                 : Object.fromEntries(SOCIAL_SUB_MODULES.map((s) => [s.key, true])),
+              voiceSubModules: (rawVoiceSubs && typeof rawVoiceSubs === "object" && Object.keys(rawVoiceSubs).length > 0)
+                ? rawVoiceSubs
+                : Object.fromEntries(VOICE_SUB_MODULES.map((s) => [s.key, true])),
               databaseUrl: org.database_url || org.databaseUrl || "",
               cloudinaryUrl: org.cloudinary_url || org.cloudinaryUrl || "",
               isCustomDb: Boolean(org.is_custom_db || org.isCustomDb || org.database_url || org.databaseUrl),
@@ -1282,6 +1291,188 @@ function TenantManagementContent() {
     }
   };
 
+  // Toggle individual Ofia Voice AI Sub-Module
+  const handleToggleVoiceSubModule = async (tenantId: string, subKey: string) => {
+    const tenant = tenants.find((t) => t.id === tenantId || t.slug === tenantId);
+    if (!tenant) return;
+
+    const defaultVoiceSubs = Object.fromEntries(VOICE_SUB_MODULES.map((s) => [s.key, true]));
+    const currentSubs = tenant.voiceSubModules && Object.keys(tenant.voiceSubModules).length > 0
+      ? tenant.voiceSubModules
+      : defaultVoiceSubs;
+    const newStatus = !(currentSubs[subKey] ?? true);
+    const updatedSubs = { ...currentSubs, [subKey]: newStatus };
+    const updatedModules = { ...(tenant.erpModules || {}), [subKey]: newStatus };
+
+    setTenants((prev) =>
+      prev.map((t) =>
+        t.id === tenant.id || t.slug === tenant.slug
+          ? { ...t, voiceSubModules: updatedSubs, erpModules: updatedModules }
+          : t
+      )
+    );
+
+    setSavingModuleKeys((prev) => ({ ...prev, [`voice_${subKey}`]: true }));
+    setIsSavingDb(true);
+    try {
+      const targetSlug = tenant.slug || tenant.id;
+      const res = await fetch(`/api/admin/tenants/${encodeURIComponent(targetSlug)}`, {
+        method: "PUT",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          id: tenant.id,
+          slug: tenant.slug,
+          erp_modules: tenant.erpModules,
+          shop_sub_modules: tenant.shopSubModules,
+          mobility_sub_modules: tenant.mobilitySubModules,
+          social_sub_modules: tenant.socialSubModules,
+          voice_sub_modules: updatedSubs,
+        }),
+      });
+
+      if (!res.ok) {
+        const errJson = await res.json().catch(() => ({}));
+        throw new Error(errJson.error || `HTTP ${res.status}`);
+      }
+
+      const subItem = VOICE_SUB_MODULES.find((s) => s.key === subKey);
+      showToast(`⚡ ${tenant.name}: '${subItem?.shortLabel || subKey}' sub-module ${newStatus ? "enabled" : "disabled"}`);
+
+      const defaultRoleKeys = [
+        "tenant_provision",
+        "admin",
+        "md",
+        "general_manager",
+        "manager",
+        "marketer",
+        "sales_closer",
+        "employee",
+        "hr",
+        "accountant",
+        "dispatcher",
+      ];
+      const matrixPayload: Record<string, Record<string, boolean>> = {};
+      defaultRoleKeys.forEach((role) => {
+        if (role === "sales_closer" || role === "dispatcher") {
+          matrixPayload[role] = { voice_calls: Boolean(updatedSubs.voice_calls) };
+        } else if (role === "accountant") {
+          matrixPayload[role] = { voice_analytics: Boolean(updatedSubs.voice_analytics) };
+        } else {
+          matrixPayload[role] = {
+            ...(tenant.erpModules || {}),
+            ...(tenant.shopSubModules || {}),
+            ...(tenant.mobilitySubModules || {}),
+            ...(tenant.socialSubModules || {}),
+            ...updatedSubs,
+          };
+        }
+      });
+      USER_API.saveTenantRBAC(tenant.slug, matrixPayload).catch(() => null);
+    } catch (err: any) {
+      console.warn("Failed to persist voice sub-module toggle:", err);
+      showToast(`⚠️ Failed to persist sub-module: ${err.message || "Error"}`);
+      setTenants((prev) =>
+        prev.map((t) =>
+          t.id === tenant.id || t.slug === tenant.slug
+            ? { ...t, voiceSubModules: currentSubs, erpModules: tenant.erpModules }
+            : t
+        )
+      );
+    } finally {
+      setIsSavingDb(false);
+      setSavingModuleKeys((prev) => ({ ...prev, [`voice_${subKey}`]: false }));
+    }
+  };
+
+  // Bulk toggle Ofia Voice AI Sub-Modules
+  const handleBulkToggleVoiceSubModules = async (tenantId: string, enableAll: boolean) => {
+    const tenant = tenants.find((t) => t.id === tenantId || t.slug === tenantId);
+    if (!tenant) return;
+
+    const previousSubs = tenant.voiceSubModules || {};
+    const updatedSubs: Record<string, boolean> = {};
+    VOICE_SUB_MODULES.forEach((s) => {
+      updatedSubs[s.key] = enableAll;
+    });
+    const updatedModules = { ...(tenant.erpModules || {}), ...updatedSubs };
+
+    setTenants((prev) =>
+      prev.map((t) =>
+        t.id === tenant.id || t.slug === tenant.slug
+          ? { ...t, voiceSubModules: updatedSubs, erpModules: updatedModules }
+          : t
+      )
+    );
+
+    setIsSavingDb(true);
+    try {
+      const targetSlug = tenant.slug || tenant.id;
+      const res = await fetch(`/api/admin/tenants/${encodeURIComponent(targetSlug)}`, {
+        method: "PUT",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          id: tenant.id,
+          slug: tenant.slug,
+          erp_modules: tenant.erpModules,
+          shop_sub_modules: tenant.shopSubModules,
+          mobility_sub_modules: tenant.mobilitySubModules,
+          social_sub_modules: tenant.socialSubModules,
+          voice_sub_modules: updatedSubs,
+        }),
+      });
+
+      if (!res.ok) {
+        const errJson = await res.json().catch(() => ({}));
+        throw new Error(errJson.error || `HTTP ${res.status}`);
+      }
+
+      showToast(`⚡ ${tenant.name}: All Ofia Voice AI sub-modules ${enableAll ? "enabled" : "disabled"}`);
+
+      const defaultRoleKeys = [
+        "tenant_provision",
+        "admin",
+        "md",
+        "general_manager",
+        "manager",
+        "marketer",
+        "sales_closer",
+        "employee",
+        "hr",
+        "accountant",
+        "dispatcher",
+      ];
+      const matrixPayload: Record<string, Record<string, boolean>> = {};
+      defaultRoleKeys.forEach((role) => {
+        if (role === "sales_closer" || role === "dispatcher") {
+          matrixPayload[role] = { voice_calls: enableAll };
+        } else if (role === "accountant") {
+          matrixPayload[role] = { voice_analytics: enableAll };
+        } else {
+          matrixPayload[role] = {
+            ...(tenant.erpModules || {}),
+            ...(tenant.shopSubModules || {}),
+            ...(tenant.mobilitySubModules || {}),
+            ...(tenant.socialSubModules || {}),
+            ...updatedSubs,
+          };
+        }
+      });
+      USER_API.saveTenantRBAC(tenant.slug, matrixPayload).catch(() => null);
+    } catch (err: any) {
+      console.warn("Failed to persist bulk voice toggle:", err);
+      showToast(`⚠️ Failed to persist: ${err.message || "Error"}`);
+      setTenants((prev) =>
+        prev.map((t) =>
+          t.id === tenant.id || t.slug === tenant.slug
+            ? { ...t, voiceSubModules: previousSubs, erpModules: tenant.erpModules }
+            : t
+        )
+      );
+    } finally {
+      setIsSavingDb(false);
+    }
+  };
+
   // Assign Industry Vertical Archetype for Tenant
   const handleAssignVertical = async (tenantId: string, verticalKey: string) => {
     const tenant = tenants.find((t) => t.id === tenantId || t.slug === tenantId);
@@ -1864,6 +2055,7 @@ function TenantManagementContent() {
       shopSubModules: defaultShopSubs,
       mobilitySubModules: defaultMobilitySubs,
       socialSubModules: defaultSocialSubs,
+      voiceSubModules: Object.fromEntries(VOICE_SUB_MODULES.map((s) => [s.key, newPlanTier !== "FREE_TRIAL" && newPlanTier !== "STARTER"])),
       databaseUrl: newDatabaseUrl.trim(),
       cloudinaryUrl: newCloudinaryUrl.trim(),
       isCustomDb: Boolean(newDatabaseUrl.trim()),
@@ -1896,6 +2088,7 @@ function TenantManagementContent() {
           shop_sub_modules: defaultShopSubs,
           mobility_sub_modules: defaultMobilitySubs,
           social_sub_modules: defaultSocialSubs,
+          voice_sub_modules: newTenant.voiceSubModules,
         }),
       });
 
@@ -3599,6 +3792,201 @@ function TenantManagementContent() {
                           );
                         }
 
+                        if (mod.key === "ai") {
+                          const voiceSubs =
+                            focusedTenant.voiceSubModules && Object.keys(focusedTenant.voiceSubModules).length > 0
+                              ? focusedTenant.voiceSubModules
+                              : Object.fromEntries(VOICE_SUB_MODULES.map((s) => [s.key, true]));
+
+                          return (
+                            <div
+                              key={mod.key}
+                              className={cn(
+                                "col-span-1 sm:col-span-2 lg:col-span-3 p-5 sm:p-6 rounded-3xl border transition-all space-y-5",
+                                isEnabled
+                                  ? "bg-[var(--nexa-bg-base)] border-[#0069FF]/40 shadow-sm ring-1 ring-[#0069FF]/15"
+                                  : "bg-[var(--nexa-bg-base)]/30 border-[var(--nexa-border)]/50 opacity-75"
+                              )}
+                            >
+                              {/* VOICE AI HEADER */}
+                              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-4 border-b border-[var(--nexa-border)]">
+                                <div className="flex items-center gap-3.5">
+                                  <div
+                                    className={cn(
+                                      "w-12 h-12 rounded-2xl flex items-center justify-center text-white text-lg shrink-0 shadow-sm transition-transform",
+                                      isEnabled ? "bg-[#0069FF]" : "bg-slate-400 dark:bg-slate-700 opacity-50"
+                                    )}
+                                  >
+                                    <Bot className="w-6 h-6" />
+                                  </div>
+                                  <div>
+                                    <div className="flex items-center gap-2 flex-wrap">
+                                      <h4 className="text-base font-black text-[var(--nexa-text-primary)]">
+                                        Ofia Voice AI
+                                      </h4>
+                                      <span className="text-[10px] font-extrabold px-2 py-0.5 rounded-full bg-[#0069FF]/15 text-[#0069FF] border border-[#0069FF]/30 uppercase">
+                                        AI Employees for Every Business
+                                      </span>
+                                      <span
+                                        className={cn(
+                                          "text-[10px] font-extrabold px-2 py-0.5 rounded-full uppercase",
+                                          isEnabled
+                                            ? "bg-emerald-500/10 text-emerald-600 border border-emerald-500/20"
+                                            : "bg-rose-500/10 text-rose-600 border border-rose-500/20"
+                                        )}
+                                      >
+                                        {isEnabled ? "Module Active" : "Module Disabled"}
+                                      </span>
+                                    </div>
+                                    <p className="text-xs text-[var(--nexa-text-muted)] mt-0.5">
+                                      Multi-agent AI Receptionist, Sales, Customer Success &amp; Operations Employees across 6 enterprise verticals with live ERP tools and metered telephony.
+                                    </p>
+                                  </div>
+                                </div>
+
+                                <div className="flex items-center gap-3 self-end sm:self-center">
+                                  <span className="text-xs font-bold text-[var(--nexa-text-secondary)]">
+                                    {isEnabled ? "Enabled" : "Disabled"}
+                                  </span>
+                                  <button
+                                    type="button"
+                                    onClick={(e) => {
+                                      e.stopPropagation();
+                                      if (!isSaving) handleToggleModule(focusedTenant.id, "ai");
+                                    }}
+                                    disabled={isSaving}
+                                    className={cn(
+                                      "w-12 h-6 rounded-full p-0.5 transition-colors shrink-0 relative cursor-pointer",
+                                      isEnabled ? "bg-[#0069FF]" : "bg-slate-300 dark:bg-slate-700"
+                                    )}
+                                  >
+                                    <div
+                                      className={cn(
+                                        "w-5 h-5 rounded-full bg-white shadow-sm transform transition-transform flex items-center justify-center",
+                                        isEnabled ? "translate-x-6" : "translate-x-0"
+                                      )}
+                                    >
+                                      {isSaving && (
+                                        <Loader2 className="w-3 h-3 text-[#0069FF] animate-spin" />
+                                      )}
+                                    </div>
+                                  </button>
+                                </div>
+                              </div>
+
+                              {/* VOICE AI SUB-MODULES GRID */}
+                              <div className="space-y-3">
+                                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+                                  <div className="flex items-center gap-2">
+                                    <Boxes className="w-4 h-4 text-[#0069FF]" />
+                                    <h5 className="text-xs font-black uppercase tracking-wider text-[var(--nexa-text-primary)]">
+                                      Ofia Voice AI Sub-Modules ({VOICE_SUB_MODULES.filter((s) => voiceSubs[s.key] ?? true).length}/{VOICE_SUB_MODULES.length} Active)
+                                    </h5>
+                                  </div>
+
+                                  {isEnabled && (
+                                    <div className="flex items-center gap-2">
+                                      <button
+                                        type="button"
+                                        onClick={() => handleBulkToggleVoiceSubModules(focusedTenant.id, true)}
+                                        className="text-[11px] font-bold px-2.5 py-1 rounded-lg bg-[#0069FF]/10 text-[#0069FF] hover:bg-[#0069FF]/20 transition-colors cursor-pointer"
+                                      >
+                                        Enable All Sub-Modules
+                                      </button>
+                                      <button
+                                        type="button"
+                                        onClick={() => handleBulkToggleVoiceSubModules(focusedTenant.id, false)}
+                                        className="text-[11px] font-bold px-2.5 py-1 rounded-lg bg-rose-500/10 text-rose-600 hover:bg-rose-500/20 transition-colors cursor-pointer"
+                                      >
+                                        Disable All
+                                      </button>
+                                    </div>
+                                  )}
+                                </div>
+
+                                {!isEnabled ? (
+                                  <div className="p-4 rounded-2xl bg-amber-500/10 border border-amber-500/20 text-amber-700 dark:text-amber-400 text-xs flex items-center gap-2.5">
+                                    <AlertTriangle className="w-4 h-4 shrink-0" />
+                                    <span>
+                                      Ofia Voice AI is currently toggled OFF. Turn on the main module switch above to configure individual Voice AI sub-modules.
+                                    </span>
+                                  </div>
+                                ) : (
+                                  <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-3">
+                                    {VOICE_SUB_MODULES.map((sub) => {
+                                      const isSubEnabled = voiceSubs[sub.key] ?? true;
+                                      const isSubSaving = savingModuleKeys[`voice_${sub.key}`];
+
+                                      return (
+                                        <div
+                                          key={sub.key}
+                                          onClick={(e) => {
+                                            e.stopPropagation();
+                                            if (!isSubSaving) handleToggleVoiceSubModule(focusedTenant.id, sub.key);
+                                          }}
+                                          className={cn(
+                                            "p-3.5 rounded-2xl border transition-all flex items-center justify-between gap-3 cursor-pointer select-none group",
+                                            isSubEnabled
+                                              ? "bg-[var(--nexa-bg-surface)] border-[var(--nexa-border)] hover:border-[#0069FF]/50 shadow-xs"
+                                              : "bg-[var(--nexa-bg-surface)]/40 border-[var(--nexa-border)]/50 opacity-60 hover:opacity-100",
+                                            isSubSaving && "opacity-75 cursor-wait"
+                                          )}
+                                        >
+                                          <div className="flex items-center gap-2.5 min-w-0">
+                                            <div
+                                              className={cn(
+                                                "w-8 h-8 rounded-xl flex items-center justify-center text-white text-xs shrink-0 transition-transform group-hover:scale-105",
+                                                isSubEnabled
+                                                  ? "bg-[#0069FF] shadow-xs"
+                                                  : "bg-slate-400 dark:bg-slate-700 opacity-50"
+                                              )}
+                                            >
+                                              {getModuleIcon(sub.iconName)}
+                                            </div>
+                                            <div className="min-w-0">
+                                              <div className="flex items-center gap-1.5">
+                                                <span className="text-xs font-bold text-[var(--nexa-text-primary)] truncate">
+                                                  {sub.shortLabel}
+                                                </span>
+                                                {sub.badge && isSubEnabled && (
+                                                  <span className="text-[8px] font-extrabold px-1.5 py-0.2 rounded-full bg-[#0069FF]/15 text-[#0069FF]">
+                                                    {sub.badge}
+                                                  </span>
+                                                )}
+                                              </div>
+                                              <p className="text-[10px] text-[var(--nexa-text-muted)] truncate max-w-[150px]">
+                                                {sub.description}
+                                              </p>
+                                            </div>
+                                          </div>
+
+                                          <div
+                                            className={cn(
+                                              "w-9 h-5 rounded-full p-0.5 transition-colors shrink-0 relative",
+                                              isSubEnabled ? "bg-[#0069FF]" : "bg-slate-300 dark:bg-slate-700"
+                                            )}
+                                          >
+                                            <div
+                                              className={cn(
+                                                "w-4 h-4 rounded-full bg-white shadow-sm transform transition-transform flex items-center justify-center",
+                                                isSubEnabled ? "translate-x-4" : "translate-x-0"
+                                              )}
+                                            >
+                                              {isSubSaving && (
+                                                <Loader2 className="w-2.5 h-2.5 text-[#0069FF] animate-spin" />
+                                              )}
+                                            </div>
+                                          </div>
+                                        </div>
+                                      );
+                                    })}
+                                  </div>
+                                )}
+                              </div>
+                            </div>
+                          );
+                        }
+
                         if (mod.key === "social") {
                           const socialSubs =
                             focusedTenant.socialSubModules && Object.keys(focusedTenant.socialSubModules).length > 0
@@ -4138,6 +4526,7 @@ function TenantManagementContent() {
                             const isShop = mod.key === "shop";
                             const isMobility = mod.key === "mobility";
                             const isSocial = mod.key === "social";
+                            const isVoice = mod.key === "ai";
                             const vertKey = tenant.vertical || "retail";
                             const vertObj =
                               TENANT_VERTICAL_ARCHETYPES.find((v) => v.id === vertKey) ||
@@ -4150,6 +4539,9 @@ function TenantManagementContent() {
                               : 0;
                             const activeSocialSubsCount = isSocial
                               ? SOCIAL_SUB_MODULES.filter((s) => tenant.socialSubModules?.[s.key] ?? true).length
+                              : 0;
+                            const activeVoiceSubsCount = isVoice
+                              ? VOICE_SUB_MODULES.filter((s) => tenant.voiceSubModules?.[s.key] ?? true).length
                               : 0;
 
                             return (
@@ -4208,6 +4600,8 @@ function TenantManagementContent() {
                                         ? `${activeMobilitySubsCount}/${MOBILITY_SUB_MODULES.length} services · Active`
                                         : isSocial && isEnabled
                                         ? `${activeSocialSubsCount}/${SOCIAL_SUB_MODULES.length} features · Active`
+                                        : isVoice && isEnabled
+                                        ? `${activeVoiceSubsCount}/${VOICE_SUB_MODULES.length} modules · Active`
                                         : `/erp/${mod.key}`}
                                     </p>
                                   </div>

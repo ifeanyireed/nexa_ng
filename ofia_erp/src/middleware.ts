@@ -295,6 +295,7 @@ function isRouteAllowedForRole(role: string, pathname: string, assignedPages: st
       pathname.startsWith("/erp/employee") ||
       pathname.startsWith("/erp/strategy/campaigns") ||
       pathname.startsWith("/erp/admin/social/roi") ||
+      pathname.startsWith("/erp/admin/ai/analytics") ||
       pathname.startsWith("/billing") ||
       pathname.startsWith("/expense") ||
       pathname.startsWith("/accounting") ||
@@ -344,6 +345,7 @@ function isRouteAllowedForRole(role: string, pathname: string, assignedPages: st
       pathname.startsWith("/erp/admin/dispatch") ||
       pathname.startsWith("/erp/admin/mobility") ||
       pathname.startsWith("/erp/admin/social/listening") ||
+      pathname.startsWith("/erp/admin/ai/calls") ||
       pathname.startsWith("/erp/ops/dispatch") ||
       pathname.startsWith("/erp/employee")
     );
@@ -527,7 +529,8 @@ export async function middleware(request: NextRequest) {
       pathname.startsWith("/api/auth/") ||
       pathname.startsWith("/api/v1/auth/") ||
       pathname.startsWith("/api/erp/social/cron/") ||
-      pathname.startsWith("/api/webhooks/social/");
+      pathname.startsWith("/api/webhooks/social/") ||
+      pathname.startsWith("/api/webhooks/voice/");
     if (!isAuthEndpoint && authHeader.toLowerCase().startsWith("bearer ")) {
       const bearerToken = authHeader.slice(7).trim();
       const bearerCheck = await validateSessionTokenEdge(bearerToken, jwtSecret);

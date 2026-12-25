@@ -45,6 +45,7 @@ export async function GET(request: NextRequest) {
         shop_sub_modules JSONB DEFAULT '{}'::jsonb,
         mobility_sub_modules JSONB DEFAULT '{}'::jsonb,
         social_sub_modules JSONB DEFAULT '{}'::jsonb,
+        voice_sub_modules JSONB DEFAULT '{}'::jsonb,
         created_at TIMESTAMPTZ DEFAULT CURRENT_TIMESTAMP,
         updated_at TIMESTAMPTZ DEFAULT CURRENT_TIMESTAMP
       );
@@ -140,11 +141,13 @@ export async function POST(request: NextRequest) {
     const shopSubModules = body.shop_sub_modules || body.shopSubModules || defaultPreset.shopSubModules;
     const mobilitySubModules = body.mobility_sub_modules || body.mobilitySubModules || defaultPreset.mobilitySubModules;
     const socialSubModules = body.social_sub_modules || body.socialSubModules || defaultPreset.socialSubModules;
+    const voiceSubModules = body.voice_sub_modules || body.voiceSubModules || defaultPreset.voiceSubModules;
 
     const sql = neon(MASTER_CONNECTION_STRING);
 
     await sql`
       ALTER TABLE platform_tenants ADD COLUMN IF NOT EXISTS social_sub_modules JSONB DEFAULT '{}'::jsonb;
+      ALTER TABLE platform_tenants ADD COLUMN IF NOT EXISTS voice_sub_modules JSONB DEFAULT '{}'::jsonb;
     `;
 
     const hasDatabaseUrl = body.database_url !== undefined || body.databaseUrl !== undefined;
@@ -156,7 +159,7 @@ export async function POST(request: NextRequest) {
       INSERT INTO platform_tenants (
         id, name, slug, domain, owner_name, owner_email, plan_tier, status,
         db_mode, database_url, cloudinary_url, is_custom_db, is_custom_storage, mrr, vertical,
-        erp_modules, shop_sub_modules, mobility_sub_modules, social_sub_modules,
+        erp_modules, shop_sub_modules, mobility_sub_modules, social_sub_modules, voice_sub_modules,
         created_at, updated_at
       ) VALUES (
         ${id}, ${name}, ${cleanSlug}, ${effectiveDomain},
@@ -167,6 +170,7 @@ export async function POST(request: NextRequest) {
         ${JSON.stringify(shopSubModules)}::jsonb,
         ${JSON.stringify(mobilitySubModules)}::jsonb,
         ${JSON.stringify(socialSubModules)}::jsonb,
+        ${JSON.stringify(voiceSubModules)}::jsonb,
         NOW(), NOW()
       )
       ON CONFLICT (slug) DO UPDATE
@@ -182,6 +186,7 @@ export async function POST(request: NextRequest) {
           shop_sub_modules = EXCLUDED.shop_sub_modules,
           mobility_sub_modules = EXCLUDED.mobility_sub_modules,
           social_sub_modules = EXCLUDED.social_sub_modules,
+          voice_sub_modules = EXCLUDED.voice_sub_modules,
           updated_at = NOW()
       RETURNING *;
     `;
@@ -193,6 +198,7 @@ export async function POST(request: NextRequest) {
         shopSubModules,
         mobilitySubModules,
         socialSubModules,
+        voiceSubModules,
       });
     } catch (alignErr: any) {
       console.warn(`[Tenant API] Automatic module alignment warning for new tenant '${cleanSlug}':`, alignErr.message);
@@ -287,9 +293,11 @@ export async function PUT(request: NextRequest) {
     const shopSubModules = body.shop_sub_modules || body.shopSubModules || null;
     const mobilitySubModules = body.mobility_sub_modules || body.mobilitySubModules || null;
     const socialSubModules = body.social_sub_modules || body.socialSubModules || null;
+    const voiceSubModules = body.voice_sub_modules || body.voiceSubModules || null;
 
     await sql`
       ALTER TABLE platform_tenants ADD COLUMN IF NOT EXISTS social_sub_modules JSONB DEFAULT '{}'::jsonb;
+      ALTER TABLE platform_tenants ADD COLUMN IF NOT EXISTS voice_sub_modules JSONB DEFAULT '{}'::jsonb;
     `;
 
     const [updated] = await sql`
@@ -313,6 +321,7 @@ export async function PUT(request: NextRequest) {
           shop_sub_modules = COALESCE(${shopSubModules ? JSON.stringify(shopSubModules) : null}::jsonb, shop_sub_modules),
           mobility_sub_modules = COALESCE(${mobilitySubModules ? JSON.stringify(mobilitySubModules) : null}::jsonb, mobility_sub_modules),
           social_sub_modules = COALESCE(${socialSubModules ? JSON.stringify(socialSubModules) : null}::jsonb, social_sub_modules),
+          voice_sub_modules = COALESCE(${voiceSubModules ? JSON.stringify(voiceSubModules) : null}::jsonb, voice_sub_modules),
           updated_at = NOW()
       WHERE id = ${rawId} OR LOWER(slug) = ${rawId.toLowerCase()}
       RETURNING *;
@@ -334,6 +343,7 @@ export async function PUT(request: NextRequest) {
         shopSubModules: updated.shop_sub_modules || undefined,
         mobilitySubModules: updated.mobility_sub_modules || undefined,
         socialSubModules: updated.social_sub_modules || undefined,
+        voiceSubModules: updated.voice_sub_modules || undefined,
       });
     } catch (alignErr: any) {
       console.warn(`[Tenant API] Automatic module alignment warning for '${targetSlug}':`, alignErr.message);

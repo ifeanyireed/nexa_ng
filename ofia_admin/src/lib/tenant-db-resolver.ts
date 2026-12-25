@@ -1513,6 +1513,158 @@ export async function bootstrapDedicatedTenantSchema(connectionString: string): 
         updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
       );
       CREATE INDEX IF NOT EXISTS idx_social_analytics_tenant_date ON social_analytics_daily(LOWER(tenant_slug), metric_date DESC, account_id);
+
+      -- Ofia Voice AI (8 tables)
+      CREATE TABLE IF NOT EXISTS voice_agents (
+        id VARCHAR(191) PRIMARY KEY,
+        tenant_slug VARCHAR(191) NOT NULL,
+        tenant_id VARCHAR(191) DEFAULT '',
+        name VARCHAR(255) NOT NULL,
+        role_type VARCHAR(64) NOT NULL DEFAULT 'receptionist',
+        vertical VARCHAR(64) NOT NULL DEFAULT 'retail',
+        template_key VARCHAR(100) DEFAULT '',
+        voice_id VARCHAR(100) NOT NULL DEFAULT 'en-NG-Standard-A',
+        language VARCHAR(32) NOT NULL DEFAULT 'en-NG',
+        model_name VARCHAR(100) NOT NULL DEFAULT 'gemini-2.0-flash',
+        system_prompt TEXT NOT NULL DEFAULT '',
+        greeting_text TEXT NOT NULL DEFAULT '',
+        disclosure_text TEXT NOT NULL DEFAULT 'Hello, I am an automated AI assistant calling on behalf of this business.',
+        operating_hours_json JSONB DEFAULT '{"timezone":"Africa/Lagos","start":"08:00","end":"18:00","days":[1,2,3,4,5,6]}'::jsonb,
+        escalation_phone VARCHAR(64) DEFAULT '',
+        escalation_role VARCHAR(64) DEFAULT 'manager',
+        permitted_tools_json JSONB DEFAULT '[]'::jsonb,
+        guardrails_json JSONB DEFAULT '{}'::jsonb,
+        provider_agent_id VARCHAR(191) DEFAULT '',
+        assigned_did_number VARCHAR(64) DEFAULT '',
+        status VARCHAR(32) NOT NULL DEFAULT 'active',
+        created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+        updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+      );
+      CREATE INDEX IF NOT EXISTS idx_voice_agents_tenant_status ON voice_agents(LOWER(tenant_slug), status, vertical);
+
+      CREATE TABLE IF NOT EXISTS voice_knowledge_sources (
+        id VARCHAR(191) PRIMARY KEY,
+        tenant_slug VARCHAR(191) NOT NULL,
+        tenant_id VARCHAR(191) DEFAULT '',
+        agent_id VARCHAR(191) DEFAULT '',
+        title VARCHAR(255) NOT NULL,
+        source_type VARCHAR(32) NOT NULL DEFAULT 'faq',
+        content_text TEXT NOT NULL DEFAULT '',
+        document_url TEXT DEFAULT '',
+        metadata_json JSONB DEFAULT '{}'::jsonb,
+        last_synced_at TIMESTAMPTZ DEFAULT NULL,
+        approved_by VARCHAR(191) DEFAULT '',
+        is_active BOOLEAN NOT NULL DEFAULT TRUE,
+        created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+        updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+      );
+      CREATE INDEX IF NOT EXISTS idx_voice_kb_tenant_agent ON voice_knowledge_sources(LOWER(tenant_slug), agent_id, is_active);
+
+      CREATE TABLE IF NOT EXISTS voice_workflows (
+        id VARCHAR(191) PRIMARY KEY,
+        tenant_slug VARCHAR(191) NOT NULL,
+        tenant_id VARCHAR(191) DEFAULT '',
+        agent_id VARCHAR(191) DEFAULT '',
+        name VARCHAR(255) NOT NULL,
+        trigger_event VARCHAR(64) NOT NULL,
+        action_type VARCHAR(64) NOT NULL,
+        config_json JSONB DEFAULT '{}'::jsonb,
+        execution_count INT NOT NULL DEFAULT 0,
+        is_active BOOLEAN NOT NULL DEFAULT TRUE,
+        created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+        updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+      );
+      CREATE INDEX IF NOT EXISTS idx_voice_wf_tenant_trigger ON voice_workflows(LOWER(tenant_slug), trigger_event, is_active);
+
+      CREATE TABLE IF NOT EXISTS voice_phone_numbers (
+        id VARCHAR(191) PRIMARY KEY,
+        tenant_slug VARCHAR(191) NOT NULL,
+        tenant_id VARCHAR(191) DEFAULT '',
+        phone_number VARCHAR(64) NOT NULL,
+        provider VARCHAR(32) NOT NULL DEFAULT 'VOICEBIP',
+        assigned_agent_id VARCHAR(191) DEFAULT '',
+        direction VARCHAR(32) NOT NULL DEFAULT 'both',
+        monthly_cost_ngn NUMERIC(12,2) NOT NULL DEFAULT 0,
+        status VARCHAR(32) NOT NULL DEFAULT 'active',
+        created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+        updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+      );
+      CREATE UNIQUE INDEX IF NOT EXISTS idx_voice_did_uniq ON voice_phone_numbers(LOWER(tenant_slug), phone_number);
+
+      CREATE TABLE IF NOT EXISTS voice_call_sessions (
+        id VARCHAR(191) PRIMARY KEY,
+        tenant_slug VARCHAR(191) NOT NULL,
+        tenant_id VARCHAR(191) DEFAULT '',
+        agent_id VARCHAR(191) DEFAULT '',
+        campaign_id VARCHAR(191) DEFAULT '',
+        crm_call_id VARCHAR(191) DEFAULT '',
+        external_call_id VARCHAR(191) DEFAULT '',
+        direction VARCHAR(16) NOT NULL DEFAULT 'outbound',
+        caller_phone VARCHAR(64) DEFAULT '',
+        callee_phone VARCHAR(64) DEFAULT '',
+        status VARCHAR(32) NOT NULL DEFAULT 'queued',
+        outcome VARCHAR(64) DEFAULT '',
+        connected_seconds INT NOT NULL DEFAULT 0,
+        billable_minutes NUMERIC(10,2) NOT NULL DEFAULT 0,
+        provider_cost_ngn NUMERIC(12,2) NOT NULL DEFAULT 0,
+        ai_cost_ngn NUMERIC(12,2) NOT NULL DEFAULT 0,
+        task_completed BOOLEAN NOT NULL DEFAULT FALSE,
+        transferred_to_human BOOLEAN NOT NULL DEFAULT FALSE,
+        consent_recorded BOOLEAN NOT NULL DEFAULT TRUE,
+        tool_calls_json JSONB DEFAULT '[]'::jsonb,
+        transcript_json JSONB DEFAULT '[]'::jsonb,
+        ai_summary TEXT DEFAULT '',
+        recording_url TEXT DEFAULT '',
+        linked_entity_type VARCHAR(64) DEFAULT '',
+        linked_entity_id VARCHAR(191) DEFAULT '',
+        started_at TIMESTAMPTZ DEFAULT NULL,
+        ended_at TIMESTAMPTZ DEFAULT NULL,
+        created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+        updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+      );
+      CREATE INDEX IF NOT EXISTS idx_voice_sessions_tenant_created ON voice_call_sessions(LOWER(tenant_slug), created_at DESC);
+      CREATE INDEX IF NOT EXISTS idx_voice_sessions_tenant_agent ON voice_call_sessions(LOWER(tenant_slug), agent_id, direction);
+
+      CREATE TABLE IF NOT EXISTS voice_usage_ledger (
+        id VARCHAR(191) PRIMARY KEY,
+        tenant_slug VARCHAR(191) NOT NULL,
+        tenant_id VARCHAR(191) DEFAULT '',
+        billing_period VARCHAR(16) NOT NULL,
+        included_minutes NUMERIC(10,2) NOT NULL DEFAULT 0,
+        topup_minutes NUMERIC(10,2) NOT NULL DEFAULT 0,
+        used_minutes NUMERIC(10,2) NOT NULL DEFAULT 0,
+        overage_minutes NUMERIC(10,2) NOT NULL DEFAULT 0,
+        estimated_cost_ngn NUMERIC(14,2) NOT NULL DEFAULT 0,
+        updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+        created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+      );
+      CREATE UNIQUE INDEX IF NOT EXISTS idx_voice_usage_period_uniq ON voice_usage_ledger(LOWER(tenant_slug), billing_period);
+
+      CREATE TABLE IF NOT EXISTS voice_dnc_optouts (
+        id VARCHAR(191) PRIMARY KEY,
+        tenant_slug VARCHAR(191) NOT NULL,
+        tenant_id VARCHAR(191) DEFAULT '',
+        phone_number VARCHAR(64) NOT NULL,
+        reason VARCHAR(255) DEFAULT 'caller_requested',
+        source VARCHAR(64) DEFAULT 'voice_call',
+        created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+      );
+      CREATE UNIQUE INDEX IF NOT EXISTS idx_voice_dnc_uniq ON voice_dnc_optouts(LOWER(tenant_slug), phone_number);
+
+      CREATE TABLE IF NOT EXISTS voice_demo_sessions (
+        id VARCHAR(191) PRIMARY KEY,
+        tenant_slug VARCHAR(191) NOT NULL,
+        tenant_id VARCHAR(191) DEFAULT '',
+        vertical VARCHAR(64) NOT NULL,
+        prospect_name VARCHAR(255) DEFAULT '',
+        prospect_company VARCHAR(255) DEFAULT '',
+        prospect_phone VARCHAR(64) DEFAULT '',
+        prospect_email VARCHAR(255) DEFAULT '',
+        transcript_json JSONB DEFAULT '[]'::jsonb,
+        crm_lead_id VARCHAR(191) DEFAULT '',
+        created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+      );
+      CREATE INDEX IF NOT EXISTS idx_voice_demo_tenant_created ON voice_demo_sessions(LOWER(tenant_slug), created_at DESC);
     `;
 
     return {

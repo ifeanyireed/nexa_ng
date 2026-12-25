@@ -38,6 +38,11 @@ export interface PlanTierDefinition {
       aiSocialCredits: number;
       automationRulesLimit: number;
     };
+    voiceQuotas?: {
+      maxVoiceAgents: number;
+      includedMinutesMonthly: number;
+      outboundEnabled: boolean;
+    };
   };
   takeRates: {
     directCheckoutPct: number;
@@ -120,6 +125,11 @@ export const PLAN_TIERS: Record<PlanTierKey, PlanTierDefinition> = {
         aiSocialCredits: 20,
         automationRulesLimit: 1,
       },
+      voiceQuotas: {
+        maxVoiceAgents: 1,
+        includedMinutesMonthly: 30,
+        outboundEnabled: false,
+      },
     },
     takeRates: {
       directCheckoutPct: 2.5,
@@ -194,6 +204,11 @@ export const PLAN_TIERS: Record<PlanTierKey, PlanTierDefinition> = {
         monthlyScheduledPosts: 50,
         aiSocialCredits: 50,
         automationRulesLimit: 2,
+      },
+      voiceQuotas: {
+        maxVoiceAgents: 1,
+        includedMinutesMonthly: 150,
+        outboundEnabled: false,
       },
     },
     takeRates: {
@@ -272,6 +287,11 @@ export const PLAN_TIERS: Record<PlanTierKey, PlanTierDefinition> = {
         aiSocialCredits: 300,
         automationRulesLimit: 10,
       },
+      voiceQuotas: {
+        maxVoiceAgents: 2,
+        includedMinutesMonthly: 400,
+        outboundEnabled: true,
+      },
     },
     takeRates: {
       directCheckoutPct: 1.5,
@@ -348,6 +368,11 @@ export const PLAN_TIERS: Record<PlanTierKey, PlanTierDefinition> = {
         aiSocialCredits: 1500,
         automationRulesLimit: 50,
       },
+      voiceQuotas: {
+        maxVoiceAgents: 5,
+        includedMinutesMonthly: 1000,
+        outboundEnabled: true,
+      },
     },
     takeRates: {
       directCheckoutPct: 1.0,
@@ -423,6 +448,11 @@ export const PLAN_TIERS: Record<PlanTierKey, PlanTierDefinition> = {
         monthlyScheduledPosts: 10000,
         aiSocialCredits: 10000,
         automationRulesLimit: 500,
+      },
+      voiceQuotas: {
+        maxVoiceAgents: 50,
+        includedMinutesMonthly: 5000,
+        outboundEnabled: true,
       },
     },
     takeRates: {
@@ -523,7 +553,7 @@ export const MODULE_ADDONS: ModuleAddonDefinition[] = [
     includedFromTier: "ENTERPRISE",
     description:
       "Autonomous AI phone caller with Nigerian PSTN/SIP (+234 Voicebip), call transcripts, and unsupervised WhatsApp auto-dialogue.",
-    overageNote: "Includes 250 AI voice mins (+₦120/min or BYOK SIP)",
+    overageNote: "Includes 250 AI voice mins (+₦120/min or BYOK Voicebip)",
   },
   {
     key: "social_media_suite",
@@ -536,6 +566,60 @@ export const MODULE_ADDONS: ModuleAddonDefinition[] = [
     description:
       "Multi-channel OAuth vault, content calendar, Shop catalog sync, DM-to-order automation, AI studio, link-in-bio, creators, and verified ROI.",
     overageNote: "Included free on Growth, Scale & Enterprise tiers",
+  },
+];
+
+export interface VoicePackageDefinition {
+  key: string;
+  name: string;
+  setupFeeNGN: number;
+  monthlyPriceNGN: number;
+  maxAgents: number;
+  includedMinutesMonthly: number;
+  outboundEnabled: boolean;
+  description: string;
+}
+
+export const VOICE_PACKAGES: VoicePackageDefinition[] = [
+  {
+    key: "voice_starter",
+    name: "Voice Starter",
+    setupFeeNGN: 50000,
+    monthlyPriceNGN: 25000,
+    maxAgents: 1,
+    includedMinutesMonthly: 150,
+    outboundEnabled: false,
+    description: "One AI Receptionist for inbound business calls, caller capture, and approved FAQs.",
+  },
+  {
+    key: "voice_business",
+    name: "Voice Business",
+    setupFeeNGN: 100000,
+    monthlyPriceNGN: 60000,
+    maxAgents: 2,
+    includedMinutesMonthly: 400,
+    outboundEnabled: true,
+    description: "Inbound and outbound AI Employees with CRM lead capture, follow-ups, and appointments.",
+  },
+  {
+    key: "voice_professional",
+    name: "Voice Professional",
+    setupFeeNGN: 200000,
+    monthlyPriceNGN: 120000,
+    maxAgents: 5,
+    includedMinutesMonthly: 1000,
+    outboundEnabled: true,
+    description: "Multi-workflow AI Employees for live Shop orders, hotel bookings, dispatch, and payment reminders.",
+  },
+  {
+    key: "voice_enterprise",
+    name: "Voice Enterprise",
+    setupFeeNGN: 0,
+    monthlyPriceNGN: 0,
+    maxAgents: 50,
+    includedMinutesMonthly: 5000,
+    outboundEnabled: true,
+    description: "Multi-department AI Employees, custom ERP integrations, BYOK Voicebip, and executive analytics.",
   },
 ];
 

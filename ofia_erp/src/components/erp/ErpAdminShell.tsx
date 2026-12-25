@@ -1248,12 +1248,46 @@ export function ErpAdminShell({
     }
 
     if (pathname.startsWith("/erp/admin/ai")) {
-      return [
-        { label: "Voice Command Center", href: "/erp/admin/ai", icon: <PhoneCall className="w-3.5 h-3.5" /> },
-        { label: "Voice Campaigns", href: "/erp/admin/ai/campaigns", icon: <Send className="w-3.5 h-3.5" /> },
-        { label: "Call Logs & Transcripts", href: "/erp/admin/ai/calls", icon: <Radio className="w-3.5 h-3.5" />, badge: "CRM" },
-        { label: "Voice & Telephony Settings", href: "/erp/admin/ai/settings", icon: <Settings className="w-3.5 h-3.5" /> },
+      const isVoiceSubAllowed = (key: string) => {
+        if (!permissionMatrix) return true;
+        const adminVal = permissionMatrix.admin?.[key];
+        const provVal = (permissionMatrix as any).tenant_provision?.[key];
+        if ((adminVal as any) === false || (provVal as any) === false) return false;
+        return true;
+      };
+
+      const voiceTabs: SubNavItem[] = [
+        { label: "Voice Command", href: "/erp/admin/ai", icon: <PhoneCall className="w-3.5 h-3.5" /> },
       ];
+      if (isVoiceSubAllowed("voice_agents")) {
+        voiceTabs.push(
+          { label: "Setup Wizard", href: "/erp/admin/ai/wizard", icon: <Sparkles className="w-3.5 h-3.5" />, badge: "Guide" },
+          { label: "AI Employees", href: "/erp/admin/ai/agents", icon: <Bot className="w-3.5 h-3.5" />, badge: "Multi-Agent" }
+        );
+      }
+      if (isVoiceSubAllowed("voice_knowledge")) {
+        voiceTabs.push({ label: "Knowledge Base", href: "/erp/admin/ai/knowledge", icon: <FileText className="w-3.5 h-3.5" />, badge: "KB" });
+      }
+      if (isVoiceSubAllowed("voice_workflows")) {
+        voiceTabs.push({ label: "Workflows & Tools", href: "/erp/admin/ai/workflows", icon: <Zap className="w-3.5 h-3.5" />, badge: "Flows" });
+      }
+      if (isVoiceSubAllowed("voice_telephony")) {
+        voiceTabs.push({ label: "Telephony & DNC", href: "/erp/admin/ai/telephony", icon: <Phone className="w-3.5 h-3.5" />, badge: "DID" });
+      }
+      if (isVoiceSubAllowed("voice_campaigns")) {
+        voiceTabs.push({ label: "Voice Campaigns", href: "/erp/admin/ai/campaigns", icon: <Send className="w-3.5 h-3.5" /> });
+      }
+      if (isVoiceSubAllowed("voice_calls")) {
+        voiceTabs.push({ label: "Call Logs & Transcripts", href: "/erp/admin/ai/calls", icon: <Radio className="w-3.5 h-3.5" />, badge: "CRM" });
+      }
+      if (isVoiceSubAllowed("voice_analytics")) {
+        voiceTabs.push({ label: "Analytics & ROI", href: "/erp/admin/ai/analytics", icon: <BarChart3 className="w-3.5 h-3.5" />, badge: "ROI" });
+      }
+      if (isVoiceSubAllowed("voice_demos")) {
+        voiceTabs.push({ label: "Live Demos", href: "/voice-demo/retail", icon: <Sparkles className="w-3.5 h-3.5" />, badge: "Demo" });
+      }
+      voiceTabs.push({ label: "Provider Vault", href: "/erp/admin/ai/settings", icon: <Settings className="w-3.5 h-3.5" /> });
+      return voiceTabs;
     }
 
     if (pathname.startsWith("/erp/admin/shop")) {

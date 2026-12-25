@@ -68,6 +68,7 @@ export interface TenantSubscriptionState {
   shopSubModules: Record<string, boolean>;
   mobilitySubModules: Record<string, boolean>;
   socialSubModules: Record<string, boolean>;
+  voiceSubModules: Record<string, boolean>;
 }
 
 interface CacheEntry {
@@ -161,7 +162,19 @@ export function getModulesForTierAndVertical(planTier: PlanTierKey, vertical: st
     social_advocacy: socialActive && isScaleOrAbove,
   };
 
-  return { erpModules, shopSubModules, mobilitySubModules, socialSubModules };
+  const voiceActive = Boolean(erpModules.ai);
+  const voiceSubModules: Record<string, boolean> = {
+    voice_agents: voiceActive,
+    voice_knowledge: voiceActive,
+    voice_workflows: voiceActive && isScaleOrAbove,
+    voice_telephony: voiceActive,
+    voice_campaigns: voiceActive && isScaleOrAbove,
+    voice_calls: voiceActive,
+    voice_analytics: voiceActive && isScaleOrAbove,
+    voice_demos: voiceActive,
+  };
+
+  return { erpModules, shopSubModules, mobilitySubModules, socialSubModules, voiceSubModules };
 }
 
 function parseNumericLimit(limit: number | "Unlimited", extra: number = 0): number {
@@ -224,6 +237,9 @@ export async function ensureBillingTables(sql: any) {
     await sql`
       ALTER TABLE platform_tenants ADD COLUMN IF NOT EXISTS social_sub_modules JSONB DEFAULT '{}'::jsonb;
     `.catch(() => null);
+    await sql`
+      ALTER TABLE platform_tenants ADD COLUMN IF NOT EXISTS voice_sub_modules JSONB DEFAULT '{}'::jsonb;
+    `.catch(() => null);
     billingTablesEnsured = true;
   } catch (err: any) {
     console.warn("[SubscriptionEnforcer] Table ensure note:", err.message);
@@ -259,6 +275,7 @@ export async function getTenantSubscriptionState(tenantSlug: string): Promise<Te
   let dbShopSubs: Record<string, boolean> | null = null;
   let dbMobilitySubs: Record<string, boolean> | null = null;
   let dbSocialSubs: Record<string, boolean> | null = null;
+  let dbVoiceSubs: Record<string, boolean> | null = null;
 
   const now = new Date();
   let currentPeriodStart = new Date(now.getTime() - 6 * 24 * 60 * 60 * 1000).toISOString();
@@ -274,7 +291,7 @@ export async function getTenantSubscriptionState(tenantSlug: string): Promise<Te
       await ensureBillingTables(masterSql);
 
       const rows = await masterSql`
-        SELECT id, slug, plan_tier, status, vertical, erp_modules, shop_sub_modules, mobility_sub_modules, social_sub_modules
+        SELECT id, slug, plan_tier, status, vertical, erp_modules, shop_sub_modules, mobility_sub_modules, social_sub_modules, voice_sub_modules
         FROM platform_tenants
         WHERE LOWER(slug) = ${cleanSlug}
            OR REPLACE(LOWER(slug), '-', '') = REPLACE(${cleanSlug}, '-', '')
@@ -298,6 +315,7 @@ export async function getTenantSubscriptionState(tenantSlug: string): Promise<Te
         if (row.shop_sub_modules && typeof row.shop_sub_modules === "object") dbShopSubs = row.shop_sub_modules;
         if (row.mobility_sub_modules && typeof row.mobility_sub_modules === "object") dbMobilitySubs = row.mobility_sub_modules;
         if (row.social_sub_modules && typeof row.social_sub_modules === "object") dbSocialSubs = row.social_sub_modules;
+        if (row.voice_sub_modules && typeof row.voice_sub_modules === "object") dbVoiceSubs = row.voice_sub_modules;
       }
 
       try {
@@ -424,6 +442,7 @@ export async function getTenantSubscriptionState(tenantSlug: string): Promise<Te
     shopSubModules: dbShopSubs || tierPreset.shopSubModules,
     mobilitySubModules: dbMobilitySubs || tierPreset.mobilitySubModules,
     socialSubModules: dbSocialSubs || tierPreset.socialSubModules,
+    voiceSubModules: dbVoiceSubs || tierPreset.voiceSubModules,
   };
 
   subStateCache.set(cleanSlug, {

@@ -96,6 +96,7 @@ export async function ensureInfrastructureRegistry(): Promise<void> {
       ALTER TABLE platform_tenants ADD COLUMN IF NOT EXISTS slug_status VARCHAR(50) DEFAULT 'CONFIRMED';
       ALTER TABLE platform_tenants ADD COLUMN IF NOT EXISTS slug_registered_at TIMESTAMPTZ DEFAULT CURRENT_TIMESTAMP;
       ALTER TABLE platform_tenants ADD COLUMN IF NOT EXISTS social_sub_modules JSONB DEFAULT '{}'::jsonb;
+      ALTER TABLE platform_tenants ADD COLUMN IF NOT EXISTS voice_sub_modules JSONB DEFAULT '{}'::jsonb;
     `;
 
     // 2. Create tenant_infrastructure_registry

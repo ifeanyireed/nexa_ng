@@ -857,17 +857,9 @@ export default function VoiceAgentDashboard() {
                 <div className="mt-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3 pt-3 border-t border-[var(--nexa-border)]/60">
                   <div className="flex items-center gap-2 min-w-0">
                     <span className="text-xs text-[var(--nexa-text-muted)] shrink-0">Telephony Gateway:</span>
-                    <select
-                      value={telephonyProvider}
-                      onChange={(e) => setTelephonyProvider(e.target.value)}
-                      className="text-xs px-2.5 py-1.5 rounded-lg border border-[var(--nexa-border)] bg-[var(--nexa-bg-surface)] text-[var(--nexa-text-primary)] focus:outline-none max-w-[260px] sm:max-w-[300px] truncate"
-                    >
-                      <option value="VOICEBIP">Voicebip Direct (PSTN +234 / SIP)</option>
-                      <option value="WEBRTC_BROWSER">In-Browser Voice Simulator</option>
-                      <option value="TERMII">Termii Voice (Nigeria PSTN)</option>
-                      <option value="TWILIO">Twilio SIP Media Streams</option>
-                      <option value="AFRICASTALKING">Africa's Talking Voice</option>
-                    </select>
+                    <span className="text-xs font-bold px-2.5 py-1.5 rounded-lg border border-blue-500/30 bg-blue-500/10 text-blue-600 dark:text-blue-400">
+                      Voicebip Direct (PSTN +234 / SIP)
+                    </span>
                   </div>
 
                   <NexaButton

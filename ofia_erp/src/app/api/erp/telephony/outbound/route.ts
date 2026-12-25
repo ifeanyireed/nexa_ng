@@ -1,6 +1,12 @@
 import { NextRequest, NextResponse } from "next/server";
+import { randomUUID } from "crypto";
 import { getTenantSql } from "@/lib/tenant-db-resolver";
 import { getValidatedTenantSlug } from "@/lib/crm-tenant";
+import {
+  ensureVoiceTables,
+  isPhoneOptedOut,
+  checkVoiceMinuteQuota,
+} from "@/lib/voice-db";
 
 export const dynamic = "force-dynamic";
 
@@ -34,7 +40,7 @@ export async function POST(request: NextRequest) {
       );
     }
 
-    const { targetPhone, targetContact, targetCompany, leadId, provider } = body;
+    const { targetPhone, targetContact, targetCompany, leadId, provider, agentId: requestedAgentId } = body;
 
     if (!targetPhone || typeof targetPhone !== "string" || !targetPhone.trim()) {
       return NextResponse.json(
@@ -54,8 +60,49 @@ export async function POST(request: NextRequest) {
       );
     }
 
-    // 1. Strict Tenant DB Resolution
+    // 1. Strict Tenant DB Resolution + Voice AI Compliance & Metering Guards
     const sql = await getTenantSql(tenantSlug);
+    await ensureVoiceTables(sql, tenantSlug);
+
+    const optedOut = await isPhoneOptedOut(sql, tenantSlug, formattedToNumber);
+    if (optedOut) {
+      return NextResponse.json(
+        {
+          success: false,
+          code: "DNC_OPT_OUT",
+          error: `Destination ${formattedToNumber} is on your Do-Not-Call (DNC) opt-out list and cannot be dialed.`,
+        },
+        { status: 403 }
+      );
+    }
+
+    const minuteQuota = await checkVoiceMinuteQuota(sql, tenantSlug);
+    if (!minuteQuota.allowed) {
+      return NextResponse.json(
+        {
+          success: false,
+          code: "VOICE_MINUTES_EXHAUSTED",
+          error: `Monthly Voice AI minute allowance exhausted (${minuteQuota.usedMinutes}/${minuteQuota.includedMinutes + minuteQuota.topupMinutes} mins). Top up or upgrade your Voice plan.`,
+        },
+        { status: 402 }
+      );
+    }
+
+    let resolvedAgentName = "";
+    let resolvedProviderAgentId = "";
+    if (requestedAgentId) {
+      const agentRows = await sql`
+        SELECT name, provider_agent_id
+        FROM voice_agents
+        WHERE id = ${String(requestedAgentId)}
+          AND LOWER(tenant_slug) = ${tenantSlug}
+        LIMIT 1;
+      `;
+      if (agentRows && agentRows.length > 0) {
+        resolvedAgentName = String(agentRows[0].name || "");
+        resolvedProviderAgentId = String(agentRows[0].provider_agent_id || "");
+      }
+    }
 
     // 2. Fetch tenant telephony credentials strictly from dedicated database
     const configRows = await sql`
@@ -88,12 +135,18 @@ export async function POST(request: NextRequest) {
     }
 
     const selectedProvider = (provider || voiceConfig.telephony_provider || "VOICEBIP").toUpperCase().trim();
+    if (selectedProvider !== "VOICEBIP") {
+      return NextResponse.json(
+        { success: false, error: "Only Voicebip telephony is supported." },
+        { status: 400 }
+      );
+    }
 
     if (selectedProvider === "VOICEBIP") {
       const apiKey = (voiceConfig.voicebip_api_key || "").trim();
       const apiSecret = (voiceConfig.voicebip_api_secret || "").trim();
       const workspaceId = (voiceConfig.voicebip_workspace_id || "").trim();
-      const agentId = (voiceConfig.voicebip_agent_id || "").trim();
+      const agentId = (resolvedProviderAgentId || voiceConfig.voicebip_agent_id || "").trim();
       const fromNumber = formatE164((voiceConfig.from_phone_number || "").trim());
 
       // Validate that all required tenant credentials exist in their database record
@@ -209,6 +262,17 @@ export async function POST(request: NextRequest) {
         );
       `;
 
+      await sql`
+        INSERT INTO voice_call_sessions (
+          id, tenant_slug, agent_id, crm_call_id, external_call_id, direction,
+          caller_phone, callee_phone, status, consent_recorded, started_at
+        ) VALUES (
+          ${`vsess_${randomUUID()}`}, ${tenantSlug}, ${String(requestedAgentId || "")},
+          ${internalCallId}, ${callId}, 'outbound', ${fromNumber}, ${formattedToNumber},
+          ${callStatus}, TRUE, NOW()
+        );
+      `;
+
       return NextResponse.json({
         success: true,
         callId,
@@ -224,7 +288,7 @@ export async function POST(request: NextRequest) {
     return NextResponse.json(
       {
         success: false,
-        error: `Provider "${selectedProvider}" direct outbound dial is not supported. Please select Voicebip or In-Browser Simulator.`,
+        error: "Only Voicebip telephony is supported.",
       },
       { status: 400 }
     );

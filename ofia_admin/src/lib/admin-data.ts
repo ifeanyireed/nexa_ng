@@ -20,6 +20,7 @@ export interface TenantOrg {
   shopSubModules?: Record<string, boolean>;
   mobilitySubModules?: Record<string, boolean>;
   socialSubModules?: Record<string, boolean>;
+  voiceSubModules?: Record<string, boolean>;
   logo?: string;
   loginImage?: string;
   heroTitle?: string;
@@ -130,6 +131,27 @@ export const SOCIAL_SUB_MODULES: SocialSubModuleItem[] = [
   { key: "social_advocacy", label: "Employee & Field-Agent Advocacy Hub", shortLabel: "Advocacy", description: "Pre-approved staff & field-agent share kits, personal tracking links & HR quest leaderboards", iconName: "Users", path: "/erp/admin/social/advocacy", badge: "Team" },
 ];
 
+export interface VoiceSubModuleItem {
+  key: string;
+  label: string;
+  shortLabel: string;
+  description: string;
+  iconName: string;
+  path: string;
+  badge?: string;
+}
+
+export const VOICE_SUB_MODULES: VoiceSubModuleItem[] = [
+  { key: "voice_agents", label: "AI Employees & Setup Wizard", shortLabel: "AI Employees", description: "Multi-agent roster, 6 enterprise vertical templates, and 4-step no-code setup wizard", iconName: "Bot", path: "/erp/admin/ai/agents", badge: "Multi-Agent" },
+  { key: "voice_knowledge", label: "Knowledge Base & Guardrails", shortLabel: "Knowledge Base", description: "Approved FAQs, documents, live Shop/service catalog sync, and vertical safety rules", iconName: "FileText", path: "/erp/admin/ai/knowledge", badge: "KB" },
+  { key: "voice_workflows", label: "Voice Workflows & Escalations", shortLabel: "Workflows", description: "Trigger-to-action automations across Shop, Bookings, CRM, Dispatch, and Accounting", iconName: "Zap", path: "/erp/admin/ai/workflows", badge: "Flows" },
+  { key: "voice_telephony", label: "Telephony, DIDs & DNC Compliance", shortLabel: "Telephony & DNC", description: "DID phone numbers, inbound routing, Voicebip telephony vault, calling hours, and opt-outs", iconName: "PhoneCall", path: "/erp/admin/ai/telephony", badge: "DID" },
+  { key: "voice_campaigns", label: "Outbound Voice Campaigns", shortLabel: "Campaigns", description: "Automated sales follow-ups, booking confirmations, and invoice/payment reminders", iconName: "Send", path: "/erp/admin/ai/campaigns", badge: "Outbound" },
+  { key: "voice_calls", label: "Inbound & Outbound Call Logs", shortLabel: "Call Logs", description: "Full transcripts, mid-call ERP tool-call traces, audio recordings, and QA reviews", iconName: "Radio", path: "/erp/admin/ai/calls", badge: "CRM" },
+  { key: "voice_analytics", label: "Executive Voice Analytics & Metering", shortLabel: "Analytics & ROI", description: "Connected minute burn, cost/min, task completion %, attach rate, and PDF exports", iconName: "BarChart3", path: "/erp/admin/ai/analytics", badge: "ROI" },
+  { key: "voice_demos", label: "Live Interactive Sales Demos", shortLabel: "Live Demos", description: "Shareable vertical voice demo simulator converting prospects directly into CRM leads", iconName: "Sparkles", path: "/voice-demo/retail", badge: "Demo" },
+];
+
 export interface VerticalArchetype {
   id: string;
   name: string;
@@ -154,7 +176,7 @@ export const TENANT_VERTICAL_ARCHETYPES: VerticalArchetype[] = [
 ];
 
 export const SUPER_ADMIN_ERP_MODULES: ErpModuleItem[] = [
-  { key: "ai", label: "Ofia Voice Agent", category: "Core", description: "15 autonomous specialist voice AI agents for telephony qualification, customer support, and outreach operations.", iconName: "Bot", color: "#0069FF", badge: "15 AI" },
+  { key: "ai", label: "Ofia Voice AI", category: "Core", description: "Multi-agent AI Employees (Receptionist, Sales, Customer Success, Operations) across 6 enterprise verticals with live ERP tools and metered telephony.", iconName: "Bot", color: "#0069FF", badge: "8 Modules" },
   { key: "crm", label: "CRM & Email Marketing", category: "Sales & Commerce", description: "B2B sales pipelines, contact lists, scheduled email blasts, and lead scoring.", iconName: "BarChart3", color: "#EC4899", badge: "CRM" },
   { key: "social", label: "Ofia Social Media Manager", category: "Sales & Commerce", description: "Multi-channel publishing, unified social inbox, DM-to-order automation, AI studio, link-in-bio, creators, and verified ROI.", iconName: "Share2", color: "#E11D48", badge: "15 Features" },
   { key: "marketplace", label: "Ofia Marketplace Manager", category: "Sales & Commerce", description: "Public storefront, listing catalog, and customer direct bookings.", iconName: "ShoppingBag", color: "#0E9F6E" },

@@ -1,0 +1,20 @@
+# Ofia Super-Admin Control Hub
+
+> Ofia Super-Admin Control Hub (`https://admin.ofia.ng`) is the internal platform governance, dedicated tenant database provisioning, AI observability, CMS, and support console for Ofia Technologies Ltd.
+
+Access is restricted to authenticated Ofia platform operators. For public product information, pricing, and merchant onboarding, refer to `https://ofia.ng/llms.txt`.
+
+## Public Routes
+
+- [Onboarding](https://admin.ofia.ng/onboarding): Merchant workspace provisioning flow.
+- [Login](https://admin.ofia.ng/login), [Forgot Password](https://admin.ofia.ng/forgot-password), [Reset Password](https://admin.ofia.ng/reset-password).
+
+## Internal Operator Consoles (Authentication Required)
+
+- **Tenant Governance (`/tenants`)**: Dedicated Neon/PostgreSQL database-per-tenant registry, domain routing (`*.ofia.ng`, `*.ofia.shop`), and provisioning health.
+- **AI Observability & Workforce (`/ai/*`)**: AI audit logs, email automation, feature flags, observability metrics, and organization controls.
+- **Platform Users, CMS & Support (`/users`, `/cms/*`, `/support/*`)**: Operator RBAC, blog publishing, and customer support queues.
+
+## Public Reference
+
+- [Ofia Platform Hub](https://ofia.ng/llms.txt)

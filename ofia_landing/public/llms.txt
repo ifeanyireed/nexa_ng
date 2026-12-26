@@ -1,0 +1,27 @@
+# Ofia
+
+> Ofia (`https://ofia.ng`) is the Multi-Tenant Business Operating System for African trade, unifying 10 industry-specific digital storefronts (`*.ofia.shop`), integrated POS & multi-branch ERP (`*.ofia.ng`), autonomous AI Go-To-Market & CRM, escrow-backed commerce, and nationwide logistics.
+
+Built by Ofia Technologies Ltd, Ofia enables African merchants, service providers, and enterprises to run online sales, in-store POS, inventory, accounting, HR, and delivery dispatch from a single database-isolated workspace.
+
+## Public Pages
+
+- [Home](https://ofia.ng/): Platform overview and multi-tenant commerce architecture.
+- [Products](https://ofia.ng/products): Storefronts, POS, ERP, AI GTM Workforce, and Logistics Dispatch modules.
+- [Pricing](https://ofia.ng/pricing): Transparent plans with a 14-day risk-free trial on `<slug>.ofia.shop` and `<slug>.ofia.ng`.
+- [Onboarding](https://ofia.ng/onboarding): Instant provisioning for merchant ERP workspaces and storefronts.
+- [Blog](https://ofia.ng/blog): African commerce, retail operations, logistics, and ERP insights.
+- [Waitlist](https://ofia.ng/waitlist): Early access and enterprise rollout registration.
+
+## Ofia Ecosystem Applications
+
+- [Ofia Storefront](https://ofia.shop/llms.txt): Multi-tenant, vertical-specific online storefronts (`https://<tenant>.ofia.shop`).
+- [Ofia ERP](https://app.ofia.ng/llms.txt): Database-isolated Enterprise Resource Planning, POS, Accounting, HR, CRM, and Dispatch (`https://<tenant>.ofia.ng`).
+- [Ofia Compass](https://compass.ofia.ng/llms.txt): Hyper-local Nigerian business and verified service discovery marketplace.
+- [Ofia Admin](https://admin.ofia.ng/llms.txt): Internal platform governance and tenant provisioning console.
+
+## Contact & Social
+
+- General: `hello@ofia.ng`
+- Enterprise: `enterprise@ofia.ng`
+- Social: `@ofiangofficial`

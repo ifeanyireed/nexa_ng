@@ -1,0 +1,29 @@
+# Ofia ERP
+
+> Ofia ERP (`https://app.ofia.ng`, `https://<tenant>.ofia.ng`, and custom enterprise domains) is a unified African Enterprise Resource Planning, POS, Inventory, Accounting, HR, CRM, AI GTM, and Dispatch Operations workspace.
+
+Every tenant runs in strict database-per-tenant isolation, connecting physical retail POS, online `.ofia.shop` storefronts, finance, workforce management, and fleet logistics in real time.
+
+## Public Routes
+
+- [Home](https://app.ofia.ng/): ERP workspace entry and capabilities overview.
+- [Business](https://app.ofia.ng/business) & [About](https://app.ofia.ng/about): Enterprise operations overview.
+- [Onboarding](https://app.ofia.ng/onboarding): Provision a dedicated `<slug>.ofia.ng` ERP and `<slug>.ofia.shop` storefront.
+- [Careers](https://app.ofia.ng/careers): Open roles, assessments, and application status.
+- [Contact](https://app.ofia.ng/contact): Sales and enterprise support.
+- [Tenant Bio](https://app.ofia.ng/bio/<tenantSlug>): Public merchant link-in-bio page.
+- [Login](https://app.ofia.ng/login), [Sign Up](https://app.ofia.ng/signup), [Privacy](https://app.ofia.ng/legal/privacy), [Terms](https://app.ofia.ng/legal/terms).
+
+## Authenticated Role Portals (Login Required)
+
+- **Admin & Operations (`/erp/admin`)**: POS, Inventory, CRM, Sales Closer, Social Media, Dispatch, Mobility, Marketplace, and Autonomous AI Workforce.
+- **Executive & Strategy (`/erp/md`, `/erp/strategy`)**: Executive KPIs, GTM roadmaps, and campaign ROI.
+- **Accounting & Finance (`/erp/accountant`)**: Invoicing, AP/AR, budgeting, and financial reporting.
+- **HR & Workforce (`/erp/hr`, `/erp/manager`, `/erp/employee`)**: Staff directory, departments, payroll, and employee self-service.
+- **Marketer & Client (`/erp/marketer`, `/erp/client`)**: CRM campaigns and client-facing workspace views.
+
+## Related Ecosystem Apps
+
+- [Ofia Platform Hub](https://ofia.ng/llms.txt)
+- [Ofia Storefront](https://ofia.shop/llms.txt)
+- [Ofia Compass](https://compass.ofia.ng/llms.txt)

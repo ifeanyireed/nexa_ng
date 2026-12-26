@@ -9,6 +9,8 @@ export async function middleware(request: NextRequest) {
     pathname.startsWith("/_next") ||
     pathname === "/favicon.ico" ||
     pathname === "/icon.png" ||
+    pathname === "/robots.txt" ||
+    pathname === "/llms.txt" ||
     /\.(svg|png|jpg|jpeg|gif|webp|woff|woff2|css|js|map)$/i.test(pathname)
   ) {
     return NextResponse.next();

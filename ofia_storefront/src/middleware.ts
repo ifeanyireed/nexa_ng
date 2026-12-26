@@ -16,11 +16,13 @@ export async function middleware(request: NextRequest) {
     pathname.startsWith("/unprovisioned") ||
     pathname === "/favicon.ico" ||
     pathname === "/icon.png" ||
+    pathname === "/robots.txt" ||
+    pathname === "/llms.txt" ||
     pathname === "/ofia-logo.png" ||
     pathname === "/ofia-admin-logo.png" ||
     pathname === "/logo.png" ||
     pathname === "/logo-icon.svg" ||
-    /\.(svg|png|jpg|jpeg|gif|webp|woff|woff2|ttf|eot|css|js|map|json)$/i.test(pathname)
+    /\.(svg|png|jpg|jpeg|gif|webp|woff|woff2|ttf|eot|css|js|map|json|txt)$/i.test(pathname)
   ) {
     return NextResponse.next();
   }
@@ -190,6 +192,6 @@ export const config = {
      * - favicon.ico (favicon file)
      * - static asset extensions (.svg, .png, .jpg, .jpeg, .gif, .webp, .woff, .woff2, .css, .js)
      */
-    "/((?!_next/static|_next/image|favicon.ico|.*\\.(?:svg|png|jpg|jpeg|gif|webp|woff|woff2|ttf|eot|css|js|map)$).*)",
+    "/((?!_next/static|_next/image|favicon.ico|.*\\.(?:svg|png|jpg|jpeg|gif|webp|woff|woff2|ttf|eot|css|js|map|txt)$).*)",
   ],
 };

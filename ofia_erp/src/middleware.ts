@@ -393,6 +393,7 @@ export async function middleware(request: NextRequest) {
     pathname === "/favicon.ico" ||
     pathname === "/icon.png" ||
     pathname === "/robots.txt" ||
+    pathname === "/llms.txt" ||
     pathname === "/sitemap.xml" ||
     /\.(svg|png|jpg|jpeg|gif|webp|woff|woff2|ttf|eot|css|js|map|json)$/i.test(pathname)
   ) {

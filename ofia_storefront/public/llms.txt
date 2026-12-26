@@ -1,0 +1,30 @@
+# Ofia Storefront
+
+> Ofia Storefront (`https://<tenant>.ofia.shop` and custom merchant domains) powers multi-tenant, industry-specific online storefronts integrated directly with Ofia POS, ERP inventory, milestone escrow checkout, and dispatch logistics.
+
+Each merchant operates on a dedicated, isolated database and receives a tailored storefront experience matched to its commercial vertical.
+
+## Supported Storefront Verticals
+
+- **Retail (`/retail`)**: General merchandise, multi-branch stock sync, and express checkout.
+- **Fashion (`/fashion`)**: Catalogs, lookbooks, and custom tailoring orders (`/fashion/custom-tailoring`).
+- **Food (`/food`)**: Menus and custom catering/meal orders (`/food/menu`, `/food/custom-order`).
+- **Beauty (`/beauty`)**: Product catalog and service appointment booking (`/beauty/book-appointment`).
+- **Automotive (`/cars`)**: Vehicle listings and inspection scheduling (`/cars/listings`, `/cars/inspection`).
+- **Gadgets (`/gadgets`)**: Device catalog, side-by-side comparison, and repair intake (`/gadgets/repairs`).
+- **Hardware (`/hardware`)**: Building materials catalog and project calculators (`/hardware/calculator`).
+- **Home & Living (`/home-living`)**, **Pharmacy (`/pharmacy`)**, and **Property (`/property`)**.
+
+## Core Shopping & Fulfillment Routes
+
+- `/search`: Storefront product and service search.
+- `/checkout`: Escrow-backed online payment and order placement.
+- `/dispatch`: Delivery scheduling and dispatch confirmation.
+- `/order-tracking`: Real-time fulfillment and delivery tracking.
+- `/account`: Customer order history and profile.
+
+## Related Ecosystem Apps
+
+- [Ofia Platform Hub](https://ofia.ng/llms.txt)
+- [Ofia ERP Workspace](https://app.ofia.ng/llms.txt)
+- [Ofia Compass Marketplace](https://compass.ofia.ng/llms.txt)

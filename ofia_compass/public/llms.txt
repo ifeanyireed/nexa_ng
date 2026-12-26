@@ -1,0 +1,26 @@
+# Ofia Compass
+
+> Ofia Compass (`https://compass.ofia.ng`) is Nigeria's hyper-local Business & Service Discovery Marketplace connecting customers with verified professionals, technicians, artisans, and local merchants.
+
+Customers discover nearby providers across home maintenance, automotive, beauty, logistics, and retail niches, check live availability, book services, or shop directly from verified merchants.
+
+## Public Discovery & Marketplace Routes
+
+- [Home](https://compass.ofia.ng/): Search local services, verified businesses, and top categories.
+- [Categories](https://compass.ofia.ng/categories): Browse all service and commerce niches.
+- **Niche Discovery (`/[niche]`)**: Explore providers via `/[niche]/near-me`, `/[niche]/available`, `/[niche]/search`, `/[niche]/shop`, and `/[niche]/articles`.
+- **City Directories (`/cities/[city]`)**: Location-based discovery across Nigerian cities.
+- [Nexa / Ofia Verified](https://compass.ofia.ng/nexa-verified): Verification standards for trusted local providers.
+- [For Businesses](https://compass.ofia.ng/business) & [Shopfront](https://compass.ofia.ng/shopfront): Connect a merchant storefront (`*.ofia.shop`) and ERP (`*.ofia.ng`).
+- [Join as a Provider](https://compass.ofia.ng/join) (`/join/register`, `/join/technician`, `/onboarding`).
+- [About](https://compass.ofia.ng/about), [Contact](https://compass.ofia.ng/contact), [Waitlist](https://compass.ofia.ng/waitlist), [Privacy](https://compass.ofia.ng/legal/privacy), [Terms](https://compass.ofia.ng/legal/terms).
+
+## Provider Dashboard (Login Required)
+
+- **Provider Console (`/dashboard`)**: Bookings, customer leads, deals, shop inventory, wallet, live messages, availability calendar, articles, and analytics.
+
+## Contact & Ecosystem
+
+- Email: `hello@ofia.ng`
+- [Ofia Platform Hub](https://ofia.ng/llms.txt)
+- [Ofia Storefront](https://ofia.shop/llms.txt)

@@ -21,6 +21,7 @@ export interface TenantOrg {
   mobilitySubModules?: Record<string, boolean>;
   socialSubModules?: Record<string, boolean>;
   voiceSubModules?: Record<string, boolean>;
+  aecSubModules?: Record<string, boolean>;
   logo?: string;
   loginImage?: string;
   heroTitle?: string;
@@ -152,6 +153,28 @@ export const VOICE_SUB_MODULES: VoiceSubModuleItem[] = [
   { key: "voice_demos", label: "Live Interactive Sales Demos", shortLabel: "Live Demos", description: "Shareable vertical voice demo simulator converting prospects directly into CRM leads", iconName: "Sparkles", path: "/voice-demo/retail", badge: "Demo" },
 ];
 
+export interface AecSubModuleItem {
+  key: string;
+  label: string;
+  shortLabel: string;
+  description: string;
+  iconName: string;
+  path: string;
+  badge?: string;
+}
+
+export const AEC_SUB_MODULES: AecSubModuleItem[] = [
+  { key: "aec_projects", label: "Portfolio & Stage Gates", shortLabel: "Projects", description: "RIBA 0-7 / engineering stage gates, multi-discipline scope, and CRM deal conversion", iconName: "Compass", path: "/erp/admin/aec/projects", badge: "RIBA" },
+  { key: "aec_drawings", label: "Drawing Register & Transmittals", shortLabel: "Drawings", description: "Revision lineage (WIP to AFC), QR verification, and numbered PDF transmittals", iconName: "Layers", path: "/erp/admin/aec/drawings", badge: "CDE" },
+  { key: "aec_fees", label: "Scale of Fees & Variations", shortLabel: "Fees & VOs", description: "ARCON/COREN/NIQS fee schedules, variation orders, and FIRS 7.5% VAT + WHT invoice sync", iconName: "DollarSign", path: "/erp/admin/aec/fees", badge: "AR/VAT" },
+  { key: "aec_site", label: "Site Supervision & RFIs", shortLabel: "Site Ops", description: "Geo-tagged site visit reports, RFIs, submittals, AI/EI instructions, and snag lists", iconName: "HardHat", path: "/erp/admin/aec/site", badge: "Field" },
+  { key: "aec_ipcs", label: "Contractor Valuations & IPCs", shortLabel: "IPCs", description: "QS verification, retention/advance recovery, and Principal-certified IPCs", iconName: "FileCheck", path: "/erp/admin/aec/ipcs", badge: "QS" },
+  { key: "aec_utilization", label: "Timesheets & Project P&L", shortLabel: "Utilization", description: "Studio capacity grid, billable hours, reimbursable expenses, and real-time project margins", iconName: "Clock", path: "/erp/admin/aec/utilization", badge: "P&L" },
+  { key: "aec_consultants", label: "Sub-Consultants & Consortiums", shortLabel: "Consultants", description: "External MEP/structural/QS contracts, deliverable gating, and Accounting AP sync", iconName: "Users", path: "/erp/admin/aec/consultants", badge: "AP" },
+  { key: "aec_compliance", label: "Permits & Practice Compliance", shortLabel: "Compliance", description: "LASPPPA/LASBCA/FCDA permits, ARCON/COREN/NSE/NIQS licenses, seal log, and PII renewals", iconName: "ShieldCheck", path: "/erp/admin/aec/compliance", badge: "Reg" },
+  { key: "aec_client_portal", label: "Client & Collaborator Portal", shortLabel: "Client Portal", description: "Client drawing/stage/VO approvals, milestone checkout, and token-scoped contractor links", iconName: "Globe", path: "/erp/client", badge: "Portal" },
+];
+
 export interface VerticalArchetype {
   id: string;
   name: string;
@@ -185,6 +208,7 @@ export const SUPER_ADMIN_ERP_MODULES: ErpModuleItem[] = [
   { key: "hr", label: "HR & Appraisals", category: "People & Finance", description: "Employee roster, KPI appraisal cycles, reviews, and team retreat quests.", iconName: "Users", color: "#9061F9" },
   { key: "workforce", label: "Worforce manager", category: "People & Finance", description: "Workforce operating system: recruitment, academy LMS, task rosters, attendance, competency matrices, client deployment, and service delivery.", iconName: "Network", color: "#0284C7", badge: "OS" },
   { key: "strategy", label: "Strategy & Operations", category: "People & Finance", description: "General Manager operational command module: annual missions, departmental deliverables, monthly checkpoints, field agents, and management intelligence.", iconName: "Target", color: "#4F46E5", badge: "GM" },
+  { key: "aec", label: "AEC Practice Manager", category: "Operations", description: "Architecture & Engineering consultancy studio manager: RIBA stage gates, drawing register, fees/VAT/WHT, site supervision, IPCs, and compliance.", iconName: "Compass", color: "#0D9488", badge: "9 Modules" },
   { key: "mobility", label: "Ofia Mobility Manager", category: "Operations", description: "Corporate commute, route scheduling, assigned drivers, and vehicle ROI.", iconName: "Car", color: "#F59E0B", badge: "Mobility" },
   { key: "dispatch", label: "Ofia Dispatch Manager", category: "Operations", description: "Operational control center for dispatch agents, waybill tracking, and rider allocation.", iconName: "Bike", color: "#3B82F6", badge: "Live" },
   { key: "users", label: "User Management", category: "People & Finance", description: "Corporate staff directory, 10-tier role governance, departmental hierarchy, and cost centers.", iconName: "Users", color: "#0069FF", badge: "Staff" },

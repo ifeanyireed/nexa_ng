@@ -124,6 +124,18 @@ export const VOICE_TOOL_CATALOG: VoiceToolDefinition[] = [
     },
   },
   {
+    name: "get_aec_project_status",
+    vertical: "professional",
+    description: "Read live AEC project stage, status, and contract progress by project code or title.",
+    sampleArgs: { query: "PRJ-" },
+  },
+  {
+    name: "get_aec_pending_rfis",
+    vertical: "professional",
+    description: "List open/overdue RFIs for an AEC project.",
+    sampleArgs: { projectCode: "" },
+  },
+  {
     name: "transfer_human",
     vertical: "all",
     description: "Initiate warm transfer to the configured human escalation contact.",
@@ -767,6 +779,44 @@ export async function executeVoiceErpTool(params: {
         entityId: leadId,
       });
       return { qualified: true, leadId, practiceArea };
+    }
+
+    case "get_aec_project_status": {
+      const q = String(args.query || "").trim();
+      const rows = await sql`
+        SELECT code, title, client_name, discipline, current_stage, status
+        FROM aec_projects
+        WHERE LOWER(tenant_slug) = ${tenantSlug}
+          AND (${q === ""} OR LOWER(code) LIKE ${`%${q.toLowerCase()}%`} OR LOWER(title) LIKE ${`%${q.toLowerCase()}%`})
+        ORDER BY updated_at DESC
+        LIMIT 5;
+      `;
+      await logToolCallToSession(sql, tenantSlug, callSessionId, {
+        toolName,
+        ok: true,
+        summary: `Looked up AEC project status (${rows?.length || 0} match(es))`,
+      });
+      return { found: (rows?.length || 0) > 0, projects: rows || [] };
+    }
+
+    case "get_aec_pending_rfis": {
+      const projectCode = String(args.projectCode || "").trim().toLowerCase();
+      const rows = await sql`
+        SELECT r.rfi_no, r.subject, r.status, r.due_date, p.code AS project_code
+        FROM aec_rfis r
+        LEFT JOIN aec_projects p ON p.id = r.project_id AND LOWER(p.tenant_slug) = LOWER(r.tenant_slug)
+        WHERE LOWER(r.tenant_slug) = ${tenantSlug}
+          AND r.status IN ('open', 'under_review', 'overdue')
+          AND (${projectCode === ""} OR LOWER(p.code) = ${projectCode})
+        ORDER BY r.due_date ASC NULLS LAST
+        LIMIT 8;
+      `;
+      await logToolCallToSession(sql, tenantSlug, callSessionId, {
+        toolName,
+        ok: true,
+        summary: `Checked pending AEC RFIs (${rows?.length || 0} open)`,
+      });
+      return { count: rows?.length || 0, rfis: rows || [] };
     }
 
     case "transfer_human": {

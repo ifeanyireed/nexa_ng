@@ -37,11 +37,13 @@ export async function GET(
       if (!socialColEnsured) {
         try {
           await masterSql`ALTER TABLE platform_tenants ADD COLUMN IF NOT EXISTS social_sub_modules JSONB DEFAULT '{}'::jsonb;`;
+          await masterSql`ALTER TABLE platform_tenants ADD COLUMN IF NOT EXISTS voice_sub_modules JSONB DEFAULT '{}'::jsonb;`;
+          await masterSql`ALTER TABLE platform_tenants ADD COLUMN IF NOT EXISTS aec_sub_modules JSONB DEFAULT '{}'::jsonb;`;
           socialColEnsured = true;
         } catch {}
       }
       const [tenant] = await masterSql`
-        SELECT id, slug, database_url, erp_modules, shop_sub_modules, mobility_sub_modules, social_sub_modules
+        SELECT id, slug, database_url, erp_modules, shop_sub_modules, mobility_sub_modules, social_sub_modules, voice_sub_modules, aec_sub_modules
         FROM platform_tenants
         WHERE LOWER(slug) = ${cleanOrg}
            OR REPLACE(LOWER(slug), '-', '') = REPLACE(${cleanOrg}, '-', '')
@@ -206,6 +208,32 @@ export async function GET(
           matrix.accountant.voice_analytics = Boolean(voiceSubModules.voice_analytics);
         } else if (erpModules.ai === false && voiceSubModules && typeof voiceSubModules === "object") {
           for (const subKey of Object.keys(voiceSubModules as Record<string, boolean>)) {
+            for (const rKey of Object.keys(matrix)) {
+              matrix[rKey][subKey] = false;
+            }
+          }
+        }
+
+        // Apply aec_sub_modules ground truth when aec module is enabled
+        const aecSubModules = tenant.aec_sub_modules;
+        if (erpModules.aec === true && aecSubModules && typeof aecSubModules === "object") {
+          for (const [subKey, subVal] of Object.entries(aecSubModules as Record<string, boolean>)) {
+            const subEnabled = Boolean(subVal);
+            for (const roleKey of ["admin", "tenant_provision", "md", "general_manager", "manager"]) {
+              if (!matrix[roleKey]) matrix[roleKey] = {};
+              matrix[roleKey][subKey] = subEnabled;
+            }
+          }
+          if (!matrix.employee) matrix.employee = {};
+          matrix.employee.aec_utilization = Boolean(aecSubModules.aec_utilization);
+          if (!matrix.accountant) matrix.accountant = {};
+          matrix.accountant.aec_fees = Boolean(aecSubModules.aec_fees);
+          matrix.accountant.aec_utilization = Boolean(aecSubModules.aec_utilization);
+          matrix.accountant.aec_consultants = Boolean(aecSubModules.aec_consultants);
+          if (!matrix.marketer) matrix.marketer = {};
+          matrix.marketer.aec_projects = Boolean(aecSubModules.aec_projects);
+        } else if (erpModules.aec === false && aecSubModules && typeof aecSubModules === "object") {
+          for (const subKey of Object.keys(aecSubModules as Record<string, boolean>)) {
             for (const rKey of Object.keys(matrix)) {
               matrix[rKey][subKey] = false;
             }

@@ -43,6 +43,9 @@ import {
   Calendar,
   Activity,
   Plus,
+  Compass,
+  HardHat,
+  FileCheck,
   MessageSquare,
   BarChart3,
   Sliders,
@@ -130,7 +133,7 @@ export interface ErpAdminShellProps {
   title?: string;
   subtitle?: string;
   action?: React.ReactNode;
-  activeModule?: "mission" | "ai" | "crm" | "social" | "marketplace" | "shop" | "inventory" | "pos" | "referrals" | "quests" | "finance" | "hr" | "md" | "employee" | "users" | "departments" | "mobility" | "dispatch" | "workforce" | "strategy";
+  activeModule?: "mission" | "ai" | "crm" | "social" | "marketplace" | "shop" | "inventory" | "pos" | "referrals" | "quests" | "finance" | "hr" | "md" | "employee" | "users" | "departments" | "mobility" | "dispatch" | "workforce" | "strategy" | "aec";
   subTabs?: SubNavItem[];
   isLoading?: boolean;
 }
@@ -769,6 +772,7 @@ export function ErpAdminShell({
               (allowedPage === "sales_closer" && (pathname.startsWith("/erp/ops/crm") || pathname.startsWith("/erp/ops/calls") || pathname.startsWith("/ops/calls") || pathname.startsWith("/ops/crm"))) ||
               (allowedPage === "crm" && (pathname.startsWith("/erp/admin/crm") || pathname.startsWith("/erp/marketer"))) ||
               (allowedPage === "social" && pathname.startsWith("/erp/admin/social")) ||
+              (allowedPage === "aec" && pathname.startsWith("/erp/admin/aec")) ||
               (allowedPage === "shop" && pathname.startsWith("/erp/admin/shop")) ||
               (allowedPage === "mobility" && pathname.startsWith("/erp/admin/mobility")) ||
               (allowedPage === "dispatch" && pathname.startsWith("/erp/admin/dispatch")) ||
@@ -968,6 +972,7 @@ export function ErpAdminShell({
         else if (pathname.includes("/admin/mobility")) pageHeading = "Ofia Mobility Manager";
         else if (pathname.includes("/admin/dispatch") || pathname.includes("/ops/dispatch")) pageHeading = "Ofia Dispatch Manager";
         else if (pathname.includes("/admin/social")) pageHeading = "Social Media Manager";
+        else if (pathname.includes("/admin/aec")) pageHeading = "AEC Practice Manager";
         else if (pathname.includes("/admin/users")) pageHeading = "Staff Directory & Roles";
         else if (pathname.startsWith("/erp/ops/calls") || pathname.startsWith("/ops/calls")) pageHeading = "Sales Closer Call Logger";
         else if (pathname.startsWith("/erp/ops/crm") || pathname.startsWith("/ops/crm")) pageHeading = "Sales Closer Portal";
@@ -1033,6 +1038,7 @@ export function ErpAdminShell({
     { label: "HR & Appraisals", icon: <Users className="w-6 h-6" />, href: "/erp/hr", key: "hr", section: "Ofia Enterprise Suite" },
     { label: "Workforce Manager", icon: <Network className="w-6 h-6" />, href: "/erp/admin/workforce", badge: "OS", key: "workforce", section: "Ofia Enterprise Suite" },
     { label: "Strategy & Operations", icon: <Target className="w-6 h-6" />, href: "/erp/strategy", badge: "GM", key: "strategy", section: "Ofia Enterprise Suite" },
+    { label: "AEC Practice Manager", icon: <Compass className="w-6 h-6" />, href: "/erp/admin/aec", badge: "AEC", key: "aec", section: "Ofia Enterprise Suite" },
     { label: "User Management", icon: <UserCheck className="w-6 h-6" />, href: "/erp/admin/users", badge: "Staff", key: "users", section: "Ofia Enterprise Suite" },
 
     // 3. PORTALS & WORKSPACES
@@ -1245,6 +1251,45 @@ export function ErpAdminShell({
         { label: "Deals Pipeline", href: "/erp/admin/crm/pipeline", icon: <TrendingUp className="w-3.5 h-3.5" /> },
         { label: "Contacts & Accounts", href: "/erp/admin/crm/contacts", icon: <Building2 className="w-3.5 h-3.5" /> },
       ];
+    }
+
+    if (pathname.startsWith("/erp/admin/aec")) {
+      const isAecSubAllowed = (key: string) => {
+        if (!permissionMatrix) return true;
+        const adminVal = permissionMatrix.admin?.[key];
+        const provVal = (permissionMatrix as any).tenant_provision?.[key];
+        if ((adminVal as any) === false || (provVal as any) === false) return false;
+        return true;
+      };
+
+      const aecTabs: SubNavItem[] = [
+        { label: "Studio Overview", href: "/erp/admin/aec", icon: <LayoutDashboard className="w-3.5 h-3.5" />, group: "Practice" },
+      ];
+      if (isAecSubAllowed("aec_projects")) {
+        aecTabs.push({ label: "Projects & Stages", href: "/erp/admin/aec/projects", icon: <Compass className="w-3.5 h-3.5" />, badge: "RIBA", group: "Practice" });
+      }
+      if (isAecSubAllowed("aec_drawings")) {
+        aecTabs.push({ label: "Drawing Register", href: "/erp/admin/aec/drawings", icon: <Layers className="w-3.5 h-3.5" />, badge: "CDE", group: "Documents" });
+      }
+      if (isAecSubAllowed("aec_fees")) {
+        aecTabs.push({ label: "Fees & Variations", href: "/erp/admin/aec/fees", icon: <TrendingUp className="w-3.5 h-3.5" />, badge: "VAT/WHT", group: "Commercial" });
+      }
+      if (isAecSubAllowed("aec_utilization")) {
+        aecTabs.push({ label: "Timesheets & P&L", href: "/erp/admin/aec/utilization", icon: <Clock className="w-3.5 h-3.5" />, group: "Commercial" });
+      }
+      if (isAecSubAllowed("aec_site")) {
+        aecTabs.push({ label: "Site Supervision", href: "/erp/admin/aec/site", icon: <HardHat className="w-3.5 h-3.5" />, badge: "RFIs", group: "Field" });
+      }
+      if (isAecSubAllowed("aec_ipcs")) {
+        aecTabs.push({ label: "Contractor IPCs", href: "/erp/admin/aec/ipcs", icon: <FileCheck className="w-3.5 h-3.5" />, badge: "QS", group: "Field" });
+      }
+      if (isAecSubAllowed("aec_consultants")) {
+        aecTabs.push({ label: "Sub-Consultants", href: "/erp/admin/aec/consultants", icon: <Users className="w-3.5 h-3.5" />, group: "Governance" });
+      }
+      if (isAecSubAllowed("aec_compliance")) {
+        aecTabs.push({ label: "Permits & Seals", href: "/erp/admin/aec/compliance", icon: <ShieldCheck className="w-3.5 h-3.5" />, group: "Governance" });
+      }
+      return aecTabs;
     }
 
     if (pathname.startsWith("/erp/admin/ai")) {
@@ -1489,6 +1534,20 @@ export function ErpAdminShell({
         );
       }
 
+      const isAecActive = Boolean(
+        permissionMatrix &&
+          permissionMatrix.admin?.aec !== false &&
+          (permissionMatrix as any)?.tenant_provision?.aec !== false &&
+          (permissionMatrix.admin?.aec === true ||
+            (permissionMatrix as any)?.tenant_provision?.aec === true)
+      );
+
+      if (isAecActive) {
+        tabs.push(
+          { label: "Project Timesheets", href: "/erp/employee/aec", icon: <Compass className="w-3.5 h-3.5" />, badge: "AEC" },
+        );
+      }
+
       if (currentRole === "manager") {
         tabs.unshift({ label: "← Back to Manager Portal", href: "/erp/manager", icon: <Sliders className="w-3.5 h-3.5" /> });
       } else if (currentRole === "md") {
@@ -1579,6 +1638,7 @@ export function ErpAdminShell({
     ) activeModKey = "sales_closer";
     else if (pathname.startsWith("/erp/admin/crm") || pathname.startsWith("/erp/marketer")) activeModKey = "crm";
     else if (pathname.startsWith("/erp/admin/ai")) activeModKey = "ai";
+    else if (pathname.startsWith("/erp/admin/aec")) activeModKey = "aec";
     else if (pathname.startsWith("/erp/admin/shop")) activeModKey = "shop";
     else if (pathname.startsWith("/erp/admin/marketplace")) activeModKey = "marketplace";
     else if (pathname.startsWith("/erp/accountant")) activeModKey = "accounting";

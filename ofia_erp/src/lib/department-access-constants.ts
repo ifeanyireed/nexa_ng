@@ -343,6 +343,26 @@ export const ERP_PAGE_CATALOG: ErpPageDef[] = [
       { id: "employee", label: "Self-Service View", path: "/erp/employee" },
     ],
   },
+  {
+    key: "aec",
+    label: "AEC Practice Manager",
+    category: "Enterprise Suite",
+    description: "Architecture & Engineering consultancy studio manager: RIBA stage gates, drawing register, scale-of-fees, site supervision, IPCs, and compliance.",
+    href: "/erp/admin/aec",
+    iconName: "Compass",
+    badge: "AEC",
+    tabs: [
+      { id: "aec_projects", label: "Projects & Stage Gates", path: "/erp/admin/aec/projects" },
+      { id: "aec_drawings", label: "Drawing Register", path: "/erp/admin/aec/drawings" },
+      { id: "aec_fees", label: "Fees & Variations", path: "/erp/admin/aec/fees" },
+      { id: "aec_site", label: "Site Supervision", path: "/erp/admin/aec/site" },
+      { id: "aec_ipcs", label: "Contractor IPCs", path: "/erp/admin/aec/ipcs" },
+      { id: "aec_utilization", label: "Timesheets & P&L", path: "/erp/admin/aec/utilization" },
+      { id: "aec_consultants", label: "Sub-Consultants", path: "/erp/admin/aec/consultants" },
+      { id: "aec_compliance", label: "Permits & Compliance", path: "/erp/admin/aec/compliance" },
+      { id: "aec_client_portal", label: "Client Portal", path: "/erp/client" },
+    ],
+  },
 ];
 
 export const DEFAULT_DEPARTMENT_ACCESS: DepartmentAccessItem[] = [
@@ -373,7 +393,7 @@ export const DEFAULT_DEPARTMENT_ACCESS: DepartmentAccessItem[] = [
     departmentName: "Systems & IT / ERP",
     accessiblePages: [
       "overview", "ai", "marketplace", "shop", "mobility",
-      "dispatch", "crm", "social", "accounting", "hr", "workforce", "strategy", "users",
+      "dispatch", "crm", "social", "accounting", "hr", "workforce", "strategy", "aec", "users",
       "employee", "manager", "md"
     ],
     accessibleTabs: {},
@@ -421,6 +441,47 @@ export const DEFAULT_DEPARTMENT_ACCESS: DepartmentAccessItem[] = [
       social: ["overview", "roi", "listening"],
       shop: ["overview"],
       manager: ["overview", "reviews"],
+      employee: ["overview", "reviews", "quests", "profile"],
+    },
+    isEnabled: true,
+  },
+  {
+    departmentCode: "DEPT-ARC",
+    departmentName: "Architecture Studio",
+    accessiblePages: ["aec", "manager", "employee"],
+    accessibleTabs: {
+      aec: ["aec_projects", "aec_drawings", "aec_site", "aec_utilization", "aec_compliance"],
+      employee: ["overview", "reviews", "quests", "profile"],
+    },
+    isEnabled: true,
+  },
+  {
+    departmentCode: "DEPT-ENG",
+    departmentName: "Civil / Structural / MEP Engineering",
+    accessiblePages: ["aec", "manager", "employee"],
+    accessibleTabs: {
+      aec: ["aec_projects", "aec_drawings", "aec_site", "aec_utilization", "aec_consultants", "aec_compliance"],
+      employee: ["overview", "reviews", "quests", "profile"],
+    },
+    isEnabled: true,
+  },
+  {
+    departmentCode: "DEPT-QS",
+    departmentName: "Quantity Surveying & Costing",
+    accessiblePages: ["aec", "accounting", "employee"],
+    accessibleTabs: {
+      aec: ["aec_projects", "aec_fees", "aec_ipcs", "aec_utilization", "aec_consultants"],
+      accounting: ["overview", "invoices", "aged-receivables", "aged-payables"],
+      employee: ["overview", "reviews", "quests", "profile"],
+    },
+    isEnabled: true,
+  },
+  {
+    departmentCode: "DEPT-PM",
+    departmentName: "Project Management & Site Supervision",
+    accessiblePages: ["aec", "strategy", "manager", "employee"],
+    accessibleTabs: {
+      aec: ["aec_projects", "aec_drawings", "aec_fees", "aec_site", "aec_ipcs", "aec_utilization", "aec_consultants", "aec_compliance", "aec_client_portal"],
       employee: ["overview", "reviews", "quests", "profile"],
     },
     isEnabled: true,

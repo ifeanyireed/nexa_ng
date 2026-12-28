@@ -19,6 +19,7 @@ async function ensureSocialSubModulesColumn(sql: any) {
   try {
     await sql`ALTER TABLE platform_tenants ADD COLUMN IF NOT EXISTS social_sub_modules JSONB DEFAULT '{}'::jsonb;`;
     await sql`ALTER TABLE platform_tenants ADD COLUMN IF NOT EXISTS voice_sub_modules JSONB DEFAULT '{}'::jsonb;`;
+    await sql`ALTER TABLE platform_tenants ADD COLUMN IF NOT EXISTS aec_sub_modules JSONB DEFAULT '{}'::jsonb;`;
     socialSubModulesColEnsured = true;
   } catch {}
 }
@@ -114,6 +115,7 @@ export async function PUT(
     const mobilitySubModules = body.mobility_sub_modules || body.mobilitySubModules || null;
     const socialSubModules = body.social_sub_modules || body.socialSubModules || null;
     const voiceSubModules = body.voice_sub_modules || body.voiceSubModules || null;
+    const aecSubModules = body.aec_sub_modules || body.aecSubModules || null;
 
     const [updated] = await sql`
       UPDATE platform_tenants
@@ -137,6 +139,7 @@ export async function PUT(
           mobility_sub_modules = COALESCE(${mobilitySubModules ? JSON.stringify(mobilitySubModules) : null}::jsonb, mobility_sub_modules),
           social_sub_modules = COALESCE(${socialSubModules ? JSON.stringify(socialSubModules) : null}::jsonb, social_sub_modules),
           voice_sub_modules = COALESCE(${voiceSubModules ? JSON.stringify(voiceSubModules) : null}::jsonb, voice_sub_modules),
+          aec_sub_modules = COALESCE(${aecSubModules ? JSON.stringify(aecSubModules) : null}::jsonb, aec_sub_modules),
           updated_at = NOW()
       WHERE id = ${rawId} OR LOWER(slug) = ${rawId.toLowerCase()}
       RETURNING *;
@@ -159,6 +162,7 @@ export async function PUT(
         mobilitySubModules: updated.mobility_sub_modules || undefined,
         socialSubModules: updated.social_sub_modules || undefined,
         voiceSubModules: updated.voice_sub_modules || undefined,
+        aecSubModules: updated.aec_sub_modules || undefined,
       });
     } catch (alignErr: any) {
       console.warn(`[Tenant API] Automatic module alignment warning for '${targetSlug}':`, alignErr.message);

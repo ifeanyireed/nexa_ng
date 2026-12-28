@@ -69,6 +69,7 @@ export interface TenantSubscriptionState {
   mobilitySubModules: Record<string, boolean>;
   socialSubModules: Record<string, boolean>;
   voiceSubModules: Record<string, boolean>;
+  aecSubModules: Record<string, boolean>;
 }
 
 interface CacheEntry {
@@ -99,17 +100,23 @@ export function getModulesForTierAndVertical(planTier: PlanTierKey, vertical: st
 
   const isGrowthOrAbove = planTier === "GROWTH" || planTier === "SCALE" || planTier === "ENTERPRISE";
   const isScaleOrAbove = planTier === "SCALE" || planTier === "ENTERPRISE";
+  const isAecVertical =
+    normVert === "architecture" ||
+    normVert === "engineering" ||
+    normVert === "construction" ||
+    normVert === "professional_services";
 
   const erpModules: Record<string, boolean> = {
-    shop: !isMobility || isScaleOrAbove,
+    shop: (!isMobility && !isAecVertical) || isScaleOrAbove,
     crm: true,
     social: isGrowthOrAbove,
-    marketplace: true,
+    marketplace: !isAecVertical || isScaleOrAbove,
     users: true,
     accounting: isGrowthOrAbove,
     hr: isGrowthOrAbove,
     ai: isGrowthOrAbove,
     workforce: isScaleOrAbove,
+    aec: (isAecVertical && isGrowthOrAbove) || isScaleOrAbove,
     mobility: isMobility || isScaleOrAbove,
     dispatch: isMobility || isScaleOrAbove,
   };
@@ -174,7 +181,20 @@ export function getModulesForTierAndVertical(planTier: PlanTierKey, vertical: st
     voice_demos: voiceActive,
   };
 
-  return { erpModules, shopSubModules, mobilitySubModules, socialSubModules, voiceSubModules };
+  const aecActive = Boolean(erpModules.aec);
+  const aecSubModules: Record<string, boolean> = {
+    aec_projects: aecActive,
+    aec_drawings: aecActive && isScaleOrAbove,
+    aec_fees: aecActive,
+    aec_site: aecActive,
+    aec_ipcs: aecActive && isScaleOrAbove,
+    aec_utilization: aecActive,
+    aec_consultants: aecActive && isScaleOrAbove,
+    aec_compliance: aecActive && isScaleOrAbove,
+    aec_client_portal: aecActive && isScaleOrAbove,
+  };
+
+  return { erpModules, shopSubModules, mobilitySubModules, socialSubModules, voiceSubModules, aecSubModules };
 }
 
 function parseNumericLimit(limit: number | "Unlimited", extra: number = 0): number {
@@ -240,6 +260,9 @@ export async function ensureBillingTables(sql: any) {
     await sql`
       ALTER TABLE platform_tenants ADD COLUMN IF NOT EXISTS voice_sub_modules JSONB DEFAULT '{}'::jsonb;
     `.catch(() => null);
+    await sql`
+      ALTER TABLE platform_tenants ADD COLUMN IF NOT EXISTS aec_sub_modules JSONB DEFAULT '{}'::jsonb;
+    `.catch(() => null);
     billingTablesEnsured = true;
   } catch (err: any) {
     console.warn("[SubscriptionEnforcer] Table ensure note:", err.message);
@@ -276,6 +299,7 @@ export async function getTenantSubscriptionState(tenantSlug: string): Promise<Te
   let dbMobilitySubs: Record<string, boolean> | null = null;
   let dbSocialSubs: Record<string, boolean> | null = null;
   let dbVoiceSubs: Record<string, boolean> | null = null;
+  let dbAecSubs: Record<string, boolean> | null = null;
 
   const now = new Date();
   let currentPeriodStart = new Date(now.getTime() - 6 * 24 * 60 * 60 * 1000).toISOString();
@@ -291,7 +315,7 @@ export async function getTenantSubscriptionState(tenantSlug: string): Promise<Te
       await ensureBillingTables(masterSql);
 
       const rows = await masterSql`
-        SELECT id, slug, plan_tier, status, vertical, erp_modules, shop_sub_modules, mobility_sub_modules, social_sub_modules, voice_sub_modules
+        SELECT id, slug, plan_tier, status, vertical, erp_modules, shop_sub_modules, mobility_sub_modules, social_sub_modules, voice_sub_modules, aec_sub_modules
         FROM platform_tenants
         WHERE LOWER(slug) = ${cleanSlug}
            OR REPLACE(LOWER(slug), '-', '') = REPLACE(${cleanSlug}, '-', '')
@@ -316,6 +340,7 @@ export async function getTenantSubscriptionState(tenantSlug: string): Promise<Te
         if (row.mobility_sub_modules && typeof row.mobility_sub_modules === "object") dbMobilitySubs = row.mobility_sub_modules;
         if (row.social_sub_modules && typeof row.social_sub_modules === "object") dbSocialSubs = row.social_sub_modules;
         if (row.voice_sub_modules && typeof row.voice_sub_modules === "object") dbVoiceSubs = row.voice_sub_modules;
+        if (row.aec_sub_modules && typeof row.aec_sub_modules === "object") dbAecSubs = row.aec_sub_modules;
       }
 
       try {
@@ -443,6 +468,7 @@ export async function getTenantSubscriptionState(tenantSlug: string): Promise<Te
     mobilitySubModules: dbMobilitySubs || tierPreset.mobilitySubModules,
     socialSubModules: dbSocialSubs || tierPreset.socialSubModules,
     voiceSubModules: dbVoiceSubs || tierPreset.voiceSubModules,
+    aecSubModules: dbAecSubs || tierPreset.aecSubModules,
   };
 
   subStateCache.set(cleanSlug, {

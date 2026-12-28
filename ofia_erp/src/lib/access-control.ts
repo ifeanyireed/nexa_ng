@@ -261,6 +261,14 @@ export const ERP_MODULES: ErpModuleDef[] = [
     badge: "GM",
   },
   {
+    key: "aec",
+    label: "AEC Practice Manager",
+    category: "Ofia Enterprise Suite",
+    description: "Architecture & Engineering studio manager: RIBA stage gates, drawing register, scale-of-fees + VAT/WHT, site supervision, IPCs, and compliance.",
+    href: "/erp/admin/aec",
+    badge: "AEC",
+  },
+  {
     key: "users",
     label: "User Management",
     category: "Ofia Enterprise Suite",
@@ -379,6 +387,14 @@ export const ASSIGNABLE_PAGES: AssignablePage[] = [
     route: "/erp/strategy",
     category: "Ofia Enterprise Suite",
     badge: "GM",
+  },
+  {
+    key: "aec",
+    label: "AEC Practice Manager",
+    description: "Architecture & Engineering studio manager: RIBA stage gates, drawing register, scale-of-fees, site supervision, IPCs, and compliance.",
+    route: "/erp/admin/aec",
+    category: "Ofia Enterprise Suite",
+    badge: "AEC",
   },
   {
     key: "users",

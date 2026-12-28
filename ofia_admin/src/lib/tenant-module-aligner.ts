@@ -13,6 +13,7 @@ export interface TenantModulePreset {
   mobilitySubModules: Record<string, boolean>;
   socialSubModules: Record<string, boolean>;
   voiceSubModules: Record<string, boolean>;
+  aecSubModules: Record<string, boolean>;
 }
 
 export const SUPER_ADMIN_MODULE_KEYS = [
@@ -25,6 +26,7 @@ export const SUPER_ADMIN_MODULE_KEYS = [
   "hr",
   "workforce",
   "strategy",
+  "aec",
   "mobility",
   "dispatch",
   "users",
@@ -85,6 +87,39 @@ export const VOICE_SUB_MODULE_KEYS = [
   "voice_analytics",
   "voice_demos",
 ] as const;
+
+export const AEC_SUB_MODULE_KEYS = [
+  "aec_projects",
+  "aec_drawings",
+  "aec_fees",
+  "aec_site",
+  "aec_ipcs",
+  "aec_utilization",
+  "aec_consultants",
+  "aec_compliance",
+  "aec_client_portal",
+] as const;
+
+export function buildAecSubModuleDefaults(mode: boolean | "growth"): Record<string, boolean> {
+  if (mode === "growth") {
+    return {
+      aec_projects: true,
+      aec_drawings: false,
+      aec_fees: true,
+      aec_site: true,
+      aec_ipcs: false,
+      aec_utilization: true,
+      aec_consultants: false,
+      aec_compliance: false,
+      aec_client_portal: false,
+    };
+  }
+  const result: Record<string, boolean> = {};
+  for (const key of AEC_SUB_MODULE_KEYS) {
+    result[key] = Boolean(mode);
+  }
+  return result;
+}
 
 export function buildVoiceSubModuleDefaults(mode: boolean | "growth"): Record<string, boolean> {
   if (mode === "growth") {
@@ -154,6 +189,12 @@ export function getDefaultModulesForVertical(vertical: string = "retail", planTi
   const norm = (vertical || "retail").toLowerCase().trim();
   const normTier = (planTier || "").toUpperCase().trim();
 
+  const isAecVertical =
+    norm === "architecture" ||
+    norm === "engineering" ||
+    norm === "construction" ||
+    norm === "professional_services";
+
   // When a planTier is explicitly provided, gate advanced modules by tier
   if (normTier === "FREE_TRIAL" || normTier === "STARTER") {
     const isMobility = norm === "cars" || norm === "logistics" || norm === "transport" || norm === "fleet";
@@ -163,11 +204,12 @@ export function getDefaultModulesForVertical(vertical: string = "retail", planTi
         crm: true,
         social: false,
         marketplace: true,
-        shop: !isMobility,
+        shop: !isMobility && !isAecVertical,
         accounting: false,
         hr: false,
         workforce: false,
         strategy: false,
+        aec: false,
         users: true,
         mobility: isMobility,
         dispatch: isMobility,
@@ -199,6 +241,7 @@ export function getDefaultModulesForVertical(vertical: string = "retail", planTi
       },
       socialSubModules: buildSocialSubModuleDefaults(false),
       voiceSubModules: buildVoiceSubModuleDefaults(false),
+      aecSubModules: buildAecSubModuleDefaults(false),
     };
   }
 
@@ -210,11 +253,12 @@ export function getDefaultModulesForVertical(vertical: string = "retail", planTi
         crm: true,
         social: true,
         marketplace: true,
-        shop: !isMobility,
+        shop: !isMobility && !isAecVertical,
         accounting: true,
         hr: true,
         workforce: false,
         strategy: true,
+        aec: isAecVertical,
         users: true,
         mobility: isMobility,
         dispatch: isMobility,
@@ -246,6 +290,7 @@ export function getDefaultModulesForVertical(vertical: string = "retail", planTi
       },
       socialSubModules: buildSocialSubModuleDefaults("growth"),
       voiceSubModules: buildVoiceSubModuleDefaults("growth"),
+      aecSubModules: buildAecSubModuleDefaults(isAecVertical ? "growth" : false),
     };
   }
 
@@ -257,11 +302,12 @@ export function getDefaultModulesForVertical(vertical: string = "retail", planTi
         crm: true,
         social: true,
         marketplace: true,
-        shop: true,
+        shop: !isAecVertical,
         accounting: true,
         hr: true,
         workforce: true,
         strategy: true,
+        aec: true,
         users: true,
         mobility: isMobility || normTier === "ENTERPRISE",
         dispatch: true,
@@ -293,6 +339,7 @@ export function getDefaultModulesForVertical(vertical: string = "retail", planTi
       },
       socialSubModules: buildSocialSubModuleDefaults(true),
       voiceSubModules: buildVoiceSubModuleDefaults(true),
+      aecSubModules: buildAecSubModuleDefaults(true),
     };
   }
 
@@ -318,6 +365,7 @@ export function getDefaultModulesForVertical(vertical: string = "retail", planTi
         hr: true,
         workforce: true,
         strategy: true,
+        aec: false,
         users: true,
         mobility: false,
         dispatch: false,
@@ -349,6 +397,7 @@ export function getDefaultModulesForVertical(vertical: string = "retail", planTi
       },
       socialSubModules: buildSocialSubModuleDefaults(true),
       voiceSubModules: buildVoiceSubModuleDefaults(true),
+      aecSubModules: buildAecSubModuleDefaults(false),
     };
   }
 
@@ -365,6 +414,7 @@ export function getDefaultModulesForVertical(vertical: string = "retail", planTi
         hr: true,
         workforce: true,
         strategy: true,
+        aec: false,
         users: true,
         mobility: true,
         dispatch: true,
@@ -396,6 +446,56 @@ export function getDefaultModulesForVertical(vertical: string = "retail", planTi
       },
       socialSubModules: buildSocialSubModuleDefaults(true),
       voiceSubModules: buildVoiceSubModuleDefaults(true),
+      aecSubModules: buildAecSubModuleDefaults(false),
+    };
+  }
+
+  // Architecture, Engineering, Construction & Professional Services workspaces
+  if (isAecVertical) {
+    return {
+      erpModules: {
+        ai: true,
+        crm: true,
+        social: true,
+        marketplace: false,
+        shop: false,
+        accounting: true,
+        hr: true,
+        workforce: true,
+        strategy: true,
+        aec: true,
+        users: true,
+        mobility: false,
+        dispatch: false,
+      },
+      shopSubModules: {
+        pos: false,
+        inventory: false,
+        catalog: false,
+        services: false,
+        orders: false,
+        store: false,
+        referrals: false,
+      },
+      mobilitySubModules: {
+        ops: false,
+        vehicles: false,
+        drivers: false,
+        maintenance: false,
+        routes: false,
+        finance: false,
+        shuttle: false,
+        interstate: false,
+        on_demand: false,
+        rental: false,
+        school: false,
+        staff: false,
+        mobility_ops: false,
+        dispatch_ops: false,
+      },
+      socialSubModules: buildSocialSubModuleDefaults(true),
+      voiceSubModules: buildVoiceSubModuleDefaults(true),
+      aecSubModules: buildAecSubModuleDefaults(true),
     };
   }
 
@@ -410,6 +510,7 @@ export function getDefaultModulesForVertical(vertical: string = "retail", planTi
       accounting: true,
       hr: true,
       workforce: true,
+      aec: false,
       users: true,
       mobility: false,
       dispatch: false,
@@ -441,6 +542,7 @@ export function getDefaultModulesForVertical(vertical: string = "retail", planTi
     },
     socialSubModules: buildSocialSubModuleDefaults(true),
     voiceSubModules: buildVoiceSubModuleDefaults(true),
+    aecSubModules: buildAecSubModuleDefaults(false),
   };
 }
 
@@ -476,7 +578,8 @@ function buildRoleMatrix(
   shopSubs: Record<string, boolean>,
   mobilitySubs: Record<string, boolean>,
   socialSubs: Record<string, boolean>,
-  voiceSubs: Record<string, boolean> = buildVoiceSubModuleDefaults(true)
+  voiceSubs: Record<string, boolean> = buildVoiceSubModuleDefaults(true),
+  aecSubs: Record<string, boolean> = buildAecSubModuleDefaults(false)
 ): Array<{ id: string; tenantId: string; role: string; moduleKey: string; isEnabled: boolean }> {
   const records: Array<{ id: string; tenantId: string; role: string; moduleKey: string; isEnabled: boolean }> = [];
 
@@ -489,6 +592,7 @@ function buildRoleMatrix(
   const isHrActive = Boolean(erpModules.hr);
   const isWorkforceActive = Boolean(erpModules.workforce);
   const isStrategyActive = Boolean(erpModules.strategy);
+  const isAecActive = Boolean(erpModules.aec);
   const isAiActive = Boolean(erpModules.ai);
   const isMarketplaceActive = Boolean(erpModules.marketplace);
   const isUsersActive = Boolean(erpModules.users);
@@ -500,6 +604,7 @@ function buildRoleMatrix(
     ...MOBILITY_SUB_MODULE_KEYS,
     ...SOCIAL_SUB_MODULE_KEYS,
     ...VOICE_SUB_MODULE_KEYS,
+    ...AEC_SUB_MODULE_KEYS,
     "sales_closer",
     "employee",
     "manager",
@@ -534,6 +639,10 @@ function buildRoleMatrix(
           isEnabled = isWorkforceActive;
         } else if (key === "strategy") {
           isEnabled = isStrategyActive;
+        } else if (key === "aec") {
+          isEnabled = isAecActive;
+        } else if (AEC_SUB_MODULE_KEYS.includes(key as any)) {
+          isEnabled = isAecActive && Boolean(aecSubs[key]);
         } else if (key === "ai") {
           isEnabled = isAiActive;
         } else if (VOICE_SUB_MODULE_KEYS.includes(key as any)) {
@@ -573,6 +682,10 @@ function buildRoleMatrix(
           isEnabled = isWorkforceActive;
         } else if (key === "strategy") {
           isEnabled = isStrategyActive;
+        } else if (key === "aec") {
+          isEnabled = isAecActive;
+        } else if (AEC_SUB_MODULE_KEYS.includes(key as any)) {
+          isEnabled = isAecActive && Boolean(aecSubs[key]);
         } else if (key === "crm") {
           isEnabled = isCrmActive;
         } else if (key === "social") {
@@ -592,6 +705,10 @@ function buildRoleMatrix(
           isEnabled = true;
         } else if (key === "strategy") {
           isEnabled = isStrategyActive;
+        } else if (key === "aec") {
+          isEnabled = isAecActive;
+        } else if (AEC_SUB_MODULE_KEYS.includes(key as any)) {
+          isEnabled = isAecActive && Boolean(aecSubs[key]);
         } else if (key === "employee" || key === "manager") {
           isEnabled = isUsersActive;
         } else if (key === "accounting") {
@@ -613,6 +730,10 @@ function buildRoleMatrix(
           isEnabled = true;
         } else if (key === "strategy") {
           isEnabled = isStrategyActive;
+        } else if (key === "aec") {
+          isEnabled = isAecActive;
+        } else if (AEC_SUB_MODULE_KEYS.includes(key as any)) {
+          isEnabled = isAecActive && Boolean(aecSubs[key]);
         } else if (key === "manager" || key === "employee") {
           isEnabled = isUsersActive;
         } else if (key === "hr") {
@@ -632,6 +753,10 @@ function buildRoleMatrix(
           isEnabled = true;
         } else if (key === "strategy") {
           isEnabled = isStrategyActive;
+        } else if (key === "aec") {
+          isEnabled = isAecActive;
+        } else if (AEC_SUB_MODULE_KEYS.includes(key as any)) {
+          isEnabled = isAecActive && Boolean(aecSubs[key]);
         } else if (key === "employee") {
           isEnabled = isUsersActive;
         } else if (key === "accounting") {
@@ -649,6 +774,10 @@ function buildRoleMatrix(
           isEnabled = true;
         } else if (key === "strategy") {
           isEnabled = isStrategyActive;
+        } else if (key === "aec") {
+          isEnabled = isAecActive;
+        } else if (AEC_SUB_MODULE_KEYS.includes(key as any)) {
+          isEnabled = isAecActive && Boolean(aecSubs[key]);
         } else if (key === "workforce") {
           isEnabled = isWorkforceActive;
         } else if (key === "users" || key === "employee") {
@@ -709,6 +838,10 @@ function buildRoleMatrix(
           isEnabled = true;
         } else if (key === "strategy") {
           isEnabled = isStrategyActive;
+        } else if (key === "aec") {
+          isEnabled = isAecActive;
+        } else if (AEC_SUB_MODULE_KEYS.includes(key as any)) {
+          isEnabled = isAecActive && Boolean(aecSubs[key]);
         } else if (key === "employee") {
           isEnabled = isUsersActive;
         } else if (key === "social_advocacy") {
@@ -779,6 +912,7 @@ export async function alignTenantModules(
     mobilitySubModules?: Record<string, boolean>;
     socialSubModules?: Record<string, boolean>;
     voiceSubModules?: Record<string, boolean>;
+    aecSubModules?: Record<string, boolean>;
   },
   planTierOverride?: string
 ): Promise<{
@@ -789,6 +923,7 @@ export async function alignTenantModules(
   mobilitySubModules: Record<string, boolean>;
   socialSubModules: Record<string, boolean>;
   voiceSubModules: Record<string, boolean>;
+  aecSubModules: Record<string, boolean>;
   recordsSynced: number;
 }> {
   const cleanSlug = (tenantSlug || "").toLowerCase().trim();
@@ -802,13 +937,14 @@ export async function alignTenantModules(
     try {
       await masterSql`ALTER TABLE platform_tenants ADD COLUMN IF NOT EXISTS social_sub_modules JSONB DEFAULT '{}'::jsonb;`;
       await masterSql`ALTER TABLE platform_tenants ADD COLUMN IF NOT EXISTS voice_sub_modules JSONB DEFAULT '{}'::jsonb;`;
+      await masterSql`ALTER TABLE platform_tenants ADD COLUMN IF NOT EXISTS aec_sub_modules JSONB DEFAULT '{}'::jsonb;`;
       socialColumnEnsured = true;
     } catch {}
   }
 
   // 1. Fetch current tenant record from platform_tenants
   const rows = await masterSql`
-    SELECT id, name, slug, vertical, plan_tier, database_url, erp_modules, shop_sub_modules, mobility_sub_modules, social_sub_modules, voice_sub_modules
+    SELECT id, name, slug, vertical, plan_tier, database_url, erp_modules, shop_sub_modules, mobility_sub_modules, social_sub_modules, voice_sub_modules, aec_sub_modules
     FROM platform_tenants
     WHERE LOWER(slug) = ${cleanSlug} OR id = ${tenantSlug}
     LIMIT 1;
@@ -845,6 +981,10 @@ export async function alignTenantModules(
     ? { ...defaultPreset.voiceSubModules, ...(customModules?.voiceSubModules || {}) }
     : { ...defaultPreset.voiceSubModules, ...(tenant.voice_sub_modules || {}), ...(customModules?.voiceSubModules || {}) };
 
+  let aecSubModules: Record<string, boolean> = effectiveTier
+    ? { ...defaultPreset.aecSubModules, ...(customModules?.aecSubModules || {}) }
+    : { ...defaultPreset.aecSubModules, ...(tenant.aec_sub_modules || {}), ...(customModules?.aecSubModules || {}) };
+
   // Guardrail: Enforce vertical boundaries if not explicitly customized
   const normVertical = vertical.toLowerCase().trim();
   if (
@@ -876,6 +1016,7 @@ export async function alignTenantModules(
         mobility_sub_modules = ${JSON.stringify(mobilitySubModules)}::jsonb,
         social_sub_modules = ${JSON.stringify(socialSubModules)}::jsonb,
         voice_sub_modules = ${JSON.stringify(voiceSubModules)}::jsonb,
+        aec_sub_modules = ${JSON.stringify(aecSubModules)}::jsonb,
         plan_tier = COALESCE(${effectiveTier || null}, plan_tier),
         mrr = COALESCE(${nextMrr ?? null}, mrr),
         updated_at = NOW()
@@ -883,7 +1024,7 @@ export async function alignTenantModules(
   `;
 
   // 4. Build granular permission matrix
-  const permissionRecords = buildRoleMatrix(canonicalSlug, erpModules, shopSubModules, mobilitySubModules, socialSubModules, voiceSubModules);
+  const permissionRecords = buildRoleMatrix(canonicalSlug, erpModules, shopSubModules, mobilitySubModules, socialSubModules, voiceSubModules, aecSubModules);
 
   // 5. Sync to dedicated tenant database
   const dedicatedConfig = await getTenantDatabaseConfig(canonicalSlug);
@@ -915,6 +1056,7 @@ export async function alignTenantModules(
     mobilitySubModules,
     socialSubModules,
     voiceSubModules,
+    aecSubModules,
     recordsSynced: permissionRecords.length,
   };
 }

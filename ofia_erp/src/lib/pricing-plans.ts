@@ -43,6 +43,10 @@ export interface PlanTierDefinition {
       includedMinutesMonthly: number;
       outboundEnabled: boolean;
     };
+    aecQuotas?: {
+      maxActiveProjects: number;
+      maxCollaboratorLinks: number;
+    };
   };
   takeRates: {
     directCheckoutPct: number;
@@ -76,6 +80,7 @@ export interface PlanTierDefinition {
     client: boolean;
     mobility: boolean;
     marketplace: boolean;
+    aec?: boolean;
   };
   highlights: string[];
   ctaLabel: string;
@@ -163,6 +168,7 @@ export const PLAN_TIERS: Record<PlanTierKey, PlanTierDefinition> = {
       client: false,
       mobility: false,
       marketplace: false,
+      aec: false,
     },
     highlights: [
       "1 Vertical Storefront (up to 25 SKUs)",
@@ -243,6 +249,7 @@ export const PLAN_TIERS: Record<PlanTierKey, PlanTierDefinition> = {
       client: false,
       mobility: false,
       marketplace: false,
+      aec: false,
     },
     highlights: [
       "Branded Vertical Storefront (up to 100 SKUs)",
@@ -325,6 +332,7 @@ export const PLAN_TIERS: Record<PlanTierKey, PlanTierDefinition> = {
       client: false,
       mobility: false,
       marketplace: false,
+      aec: true,
     },
     highlights: [
       "Everything in Starter + Unlimited SKUs & Custom Domain",
@@ -406,6 +414,7 @@ export const PLAN_TIERS: Record<PlanTierKey, PlanTierDefinition> = {
       client: false,
       mobility: false,
       marketplace: false,
+      aec: true,
     },
     highlights: [
       "Everything in Growth + Up to 5 Warehouse Depots & 10 POS Terminals",
@@ -454,6 +463,10 @@ export const PLAN_TIERS: Record<PlanTierKey, PlanTierDefinition> = {
         includedMinutesMonthly: 5000,
         outboundEnabled: true,
       },
+      aecQuotas: {
+        maxActiveProjects: 999,
+        maxCollaboratorLinks: 500,
+      },
     },
     takeRates: {
       directCheckoutPct: 0.5,
@@ -487,6 +500,7 @@ export const PLAN_TIERS: Record<PlanTierKey, PlanTierDefinition> = {
       client: true,
       mobility: true,
       marketplace: true,
+      aec: true,
     },
     highlights: [
       "All 14 ERP Modules + Unlimited POS, Warehouses & Staff Seats",
@@ -566,6 +580,18 @@ export const MODULE_ADDONS: ModuleAddonDefinition[] = [
     description:
       "Multi-channel OAuth vault, content calendar, Shop catalog sync, DM-to-order automation, AI studio, link-in-bio, creators, and verified ROI.",
     overageNote: "Included free on Growth, Scale & Enterprise tiers",
+  },
+  {
+    key: "aec_practice_suite",
+    name: "Ofia AEC Practice Manager",
+    moduleKeys: ["aec"],
+    monthlyPriceNGN: 45000,
+    formattedPrice: "+₦45,000 / mo",
+    badge: "AEC",
+    includedFromTier: "SCALE",
+    description:
+      "RIBA/engineering stage gates, drawing register & QR verification, ARCON/COREN scale-of-fees + VAT/WHT sync, site supervision, IPCs, and compliance.",
+    overageNote: "Included free on Scale & Enterprise tiers",
   },
 ];
 

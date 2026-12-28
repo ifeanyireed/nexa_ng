@@ -19,11 +19,13 @@ import {
   MOBILITY_SUB_MODULES,
   SOCIAL_SUB_MODULES,
   VOICE_SUB_MODULES,
+  AEC_SUB_MODULES,
   TENANT_VERTICAL_ARCHETYPES,
   ShopSubModuleItem,
   MobilitySubModuleItem,
   SocialSubModuleItem,
   VoiceSubModuleItem,
+  AecSubModuleItem,
   VerticalArchetype,
 } from "@/lib/admin-data";
 import { USER_API, GTM_API } from "@/lib/api-client";
@@ -63,6 +65,7 @@ import {
   Check,
   X,
   Layers,
+  Compass,
   DollarSign,
   TrendingUp,
   Activity,
@@ -382,6 +385,10 @@ function TenantManagementContent() {
             if (typeof rawVoiceSubs === "string") {
               try { rawVoiceSubs = JSON.parse(rawVoiceSubs); } catch { rawVoiceSubs = {}; }
             }
+            let rawAecSubs = org.aec_sub_modules || org.aecSubModules;
+            if (typeof rawAecSubs === "string") {
+              try { rawAecSubs = JSON.parse(rawAecSubs); } catch { rawAecSubs = {}; }
+            }
 
             const initialErpDefaults = INITIAL_TENANTS[0]?.erpModules || {};
             const resolvedErpModules: Record<string, boolean> = {
@@ -454,6 +461,9 @@ function TenantManagementContent() {
               voiceSubModules: (rawVoiceSubs && typeof rawVoiceSubs === "object" && Object.keys(rawVoiceSubs).length > 0)
                 ? rawVoiceSubs
                 : Object.fromEntries(VOICE_SUB_MODULES.map((s) => [s.key, true])),
+              aecSubModules: (rawAecSubs && typeof rawAecSubs === "object" && Object.keys(rawAecSubs).length > 0)
+                ? rawAecSubs
+                : Object.fromEntries(AEC_SUB_MODULES.map((s) => [s.key, Boolean(org.erp_modules?.aec || org.erpModules?.aec)])),
               databaseUrl: org.database_url || org.databaseUrl || "",
               cloudinaryUrl: org.cloudinary_url || org.cloudinaryUrl || "",
               isCustomDb: Boolean(org.is_custom_db || org.isCustomDb || org.database_url || org.databaseUrl),
@@ -1473,6 +1483,126 @@ function TenantManagementContent() {
     }
   };
 
+  // Toggle individual AEC Practice Manager Sub-Module
+  const handleToggleAecSubModule = async (tenantId: string, subKey: string) => {
+    const tenant = tenants.find((t) => t.id === tenantId || t.slug === tenantId);
+    if (!tenant) return;
+
+    const defaultAecSubs = Object.fromEntries(AEC_SUB_MODULES.map((s) => [s.key, true]));
+    const currentSubs = tenant.aecSubModules && Object.keys(tenant.aecSubModules).length > 0
+      ? tenant.aecSubModules
+      : defaultAecSubs;
+    const newStatus = !(currentSubs[subKey] ?? true);
+    const updatedSubs = { ...currentSubs, [subKey]: newStatus };
+    const updatedModules = { ...(tenant.erpModules || {}), [subKey]: newStatus };
+
+    setTenants((prev) =>
+      prev.map((t) =>
+        t.id === tenant.id || t.slug === tenant.slug
+          ? { ...t, aecSubModules: updatedSubs, erpModules: updatedModules }
+          : t
+      )
+    );
+
+    setSavingModuleKeys((prev) => ({ ...prev, [`aec_${subKey}`]: true }));
+    setIsSavingDb(true);
+    try {
+      const targetSlug = tenant.slug || tenant.id;
+      const res = await fetch(`/api/admin/tenants/${encodeURIComponent(targetSlug)}`, {
+        method: "PUT",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          id: tenant.id,
+          slug: tenant.slug,
+          erp_modules: tenant.erpModules,
+          shop_sub_modules: tenant.shopSubModules,
+          mobility_sub_modules: tenant.mobilitySubModules,
+          social_sub_modules: tenant.socialSubModules,
+          voice_sub_modules: tenant.voiceSubModules,
+          aec_sub_modules: updatedSubs,
+        }),
+      });
+
+      if (!res.ok) {
+        const errJson = await res.json().catch(() => ({}));
+        throw new Error(errJson.error || `HTTP ${res.status}`);
+      }
+
+      const subItem = AEC_SUB_MODULES.find((s) => s.key === subKey);
+      showToast(`⚡ ${tenant.name}: '${subItem?.shortLabel || subKey}' AEC sub-module ${newStatus ? "enabled" : "disabled"}`);
+    } catch (err: any) {
+      console.warn("Failed to persist AEC sub-module toggle:", err);
+      showToast(`⚠️ Failed to persist AEC sub-module: ${err.message || "Error"}`);
+      setTenants((prev) =>
+        prev.map((t) =>
+          t.id === tenant.id || t.slug === tenant.slug
+            ? { ...t, aecSubModules: currentSubs, erpModules: tenant.erpModules }
+            : t
+        )
+      );
+    } finally {
+      setIsSavingDb(false);
+      setSavingModuleKeys((prev) => ({ ...prev, [`aec_${subKey}`]: false }));
+    }
+  };
+
+  // Bulk toggle AEC Practice Manager Sub-Modules
+  const handleBulkToggleAecSubModules = async (tenantId: string, enableAll: boolean) => {
+    const tenant = tenants.find((t) => t.id === tenantId || t.slug === tenantId);
+    if (!tenant) return;
+
+    const previousSubs = tenant.aecSubModules || {};
+    const updatedSubs: Record<string, boolean> = {};
+    AEC_SUB_MODULES.forEach((s) => {
+      updatedSubs[s.key] = enableAll;
+    });
+    const updatedModules = { ...(tenant.erpModules || {}), ...updatedSubs };
+
+    setTenants((prev) =>
+      prev.map((t) =>
+        t.id === tenant.id || t.slug === tenant.slug
+          ? { ...t, aecSubModules: updatedSubs, erpModules: updatedModules }
+          : t
+      )
+    );
+
+    setIsSavingDb(true);
+    try {
+      const targetSlug = tenant.slug || tenant.id;
+      const res = await fetch(`/api/admin/tenants/${encodeURIComponent(targetSlug)}`, {
+        method: "PUT",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          id: tenant.id,
+          slug: tenant.slug,
+          erp_modules: tenant.erpModules,
+          shop_sub_modules: tenant.shopSubModules,
+          mobility_sub_modules: tenant.mobilitySubModules,
+          social_sub_modules: tenant.socialSubModules,
+          voice_sub_modules: tenant.voiceSubModules,
+          aec_sub_modules: updatedSubs,
+        }),
+      });
+      if (!res.ok) {
+        const errJson = await res.json().catch(() => ({}));
+        throw new Error(errJson.error || `HTTP ${res.status}`);
+      }
+      showToast(`⚡ ${tenant.name}: All AEC sub-modules ${enableAll ? "enabled" : "disabled"}`);
+    } catch (err: any) {
+      console.warn("Failed to persist bulk AEC toggle:", err);
+      showToast(`⚠️ Failed to persist: ${err.message || "Error"}`);
+      setTenants((prev) =>
+        prev.map((t) =>
+          t.id === tenant.id || t.slug === tenant.slug
+            ? { ...t, aecSubModules: previousSubs, erpModules: tenant.erpModules }
+            : t
+        )
+      );
+    } finally {
+      setIsSavingDb(false);
+    }
+  };
+
   // Assign Industry Vertical Archetype for Tenant
   const handleAssignVertical = async (tenantId: string, verticalKey: string) => {
     const tenant = tenants.find((t) => t.id === tenantId || t.slug === tenantId);
@@ -2056,6 +2186,7 @@ function TenantManagementContent() {
       mobilitySubModules: defaultMobilitySubs,
       socialSubModules: defaultSocialSubs,
       voiceSubModules: Object.fromEntries(VOICE_SUB_MODULES.map((s) => [s.key, newPlanTier !== "FREE_TRIAL" && newPlanTier !== "STARTER"])),
+      aecSubModules: Object.fromEntries(AEC_SUB_MODULES.map((s) => [s.key, newPlanTier === "SCALE" || newPlanTier === "ENTERPRISE"])),
       databaseUrl: newDatabaseUrl.trim(),
       cloudinaryUrl: newCloudinaryUrl.trim(),
       isCustomDb: Boolean(newDatabaseUrl.trim()),
@@ -2089,6 +2220,7 @@ function TenantManagementContent() {
           mobility_sub_modules: defaultMobilitySubs,
           social_sub_modules: defaultSocialSubs,
           voice_sub_modules: newTenant.voiceSubModules,
+          aec_sub_modules: newTenant.aecSubModules,
         }),
       });
 
@@ -3974,6 +4106,199 @@ function TenantManagementContent() {
                                             >
                                               {isSubSaving && (
                                                 <Loader2 className="w-2.5 h-2.5 text-[#0069FF] animate-spin" />
+                                              )}
+                                            </div>
+                                          </div>
+                                        </div>
+                                      );
+                                    })}
+                                  </div>
+                                )}
+                              </div>
+                            </div>
+                          );
+                        }
+
+                        if (mod.key === "aec") {
+                          const aecSubs =
+                            focusedTenant.aecSubModules && Object.keys(focusedTenant.aecSubModules).length > 0
+                              ? focusedTenant.aecSubModules
+                              : Object.fromEntries(AEC_SUB_MODULES.map((s) => [s.key, isEnabled]));
+
+                          return (
+                            <div
+                              key={mod.key}
+                              className={cn(
+                                "col-span-1 sm:col-span-2 lg:col-span-3 p-5 sm:p-6 rounded-3xl border transition-all space-y-5",
+                                isEnabled
+                                  ? "bg-[var(--nexa-bg-base)] border-[#0D9488]/40 shadow-sm ring-1 ring-[#0D9488]/15"
+                                  : "bg-[var(--nexa-bg-base)]/30 border-[var(--nexa-border)]/50 opacity-75"
+                              )}
+                            >
+                              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-4 border-b border-[var(--nexa-border)]">
+                                <div className="flex items-center gap-3.5">
+                                  <div
+                                    className={cn(
+                                      "w-12 h-12 rounded-2xl flex items-center justify-center text-white text-lg shrink-0 shadow-sm transition-transform",
+                                      isEnabled ? "bg-[#0D9488]" : "bg-slate-400 dark:bg-slate-700 opacity-50"
+                                    )}
+                                  >
+                                    <Compass className="w-6 h-6" />
+                                  </div>
+                                  <div>
+                                    <div className="flex items-center gap-2 flex-wrap">
+                                      <h4 className="text-base font-black text-[var(--nexa-text-primary)]">
+                                        Ofia AEC Practice Manager
+                                      </h4>
+                                      <span className="text-[10px] font-extrabold px-2 py-0.5 rounded-full bg-[#0D9488]/15 text-[#0D9488] border border-[#0D9488]/30 uppercase">
+                                        Architects &amp; Engineering Consultants
+                                      </span>
+                                      <span
+                                        className={cn(
+                                          "text-[10px] font-extrabold px-2 py-0.5 rounded-full uppercase",
+                                          isEnabled
+                                            ? "bg-emerald-500/10 text-emerald-600 border border-emerald-500/20"
+                                            : "bg-rose-500/10 text-rose-600 border border-rose-500/20"
+                                        )}
+                                      >
+                                        {isEnabled ? "Module Active" : "Module Disabled"}
+                                      </span>
+                                    </div>
+                                    <p className="text-xs text-[var(--nexa-text-muted)] mt-0.5">
+                                      RIBA/engineering stage gates, drawing register &amp; QR verification, ARCON/COREN scale-of-fees + VAT/WHT, site supervision, IPCs, and compliance.
+                                    </p>
+                                  </div>
+                                </div>
+
+                                <div className="flex items-center gap-3 self-end sm:self-center">
+                                  <span className="text-xs font-bold text-[var(--nexa-text-secondary)]">
+                                    {isEnabled ? "Enabled" : "Disabled"}
+                                  </span>
+                                  <button
+                                    type="button"
+                                    onClick={(e) => {
+                                      e.stopPropagation();
+                                      if (!isSaving) handleToggleModule(focusedTenant.id, "aec");
+                                    }}
+                                    disabled={isSaving}
+                                    className={cn(
+                                      "w-12 h-6 rounded-full p-0.5 transition-colors shrink-0 relative cursor-pointer",
+                                      isEnabled ? "bg-[#0D9488]" : "bg-slate-300 dark:bg-slate-700"
+                                    )}
+                                  >
+                                    <div
+                                      className={cn(
+                                        "w-5 h-5 rounded-full bg-white shadow-sm transform transition-transform flex items-center justify-center",
+                                        isEnabled ? "translate-x-6" : "translate-x-0"
+                                      )}
+                                    >
+                                      {isSaving && (
+                                        <Loader2 className="w-3 h-3 text-[#0D9488] animate-spin" />
+                                      )}
+                                    </div>
+                                  </button>
+                                </div>
+                              </div>
+
+                              <div className="space-y-3">
+                                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+                                  <div className="flex items-center gap-2">
+                                    <Boxes className="w-4 h-4 text-[#0D9488]" />
+                                    <h5 className="text-xs font-black uppercase tracking-wider text-[var(--nexa-text-primary)]">
+                                      AEC Practice Sub-Modules ({AEC_SUB_MODULES.filter((s) => aecSubs[s.key] ?? true).length}/{AEC_SUB_MODULES.length} Active)
+                                    </h5>
+                                  </div>
+
+                                  {isEnabled && (
+                                    <div className="flex items-center gap-2">
+                                      <button
+                                        type="button"
+                                        onClick={() => handleBulkToggleAecSubModules(focusedTenant.id, true)}
+                                        className="text-[11px] font-bold px-2.5 py-1 rounded-lg bg-[#0D9488]/10 text-[#0D9488] hover:bg-[#0D9488]/20 transition-colors cursor-pointer"
+                                      >
+                                        Enable All Sub-Modules
+                                      </button>
+                                      <button
+                                        type="button"
+                                        onClick={() => handleBulkToggleAecSubModules(focusedTenant.id, false)}
+                                        className="text-[11px] font-bold px-2.5 py-1 rounded-lg bg-rose-500/10 text-rose-600 hover:bg-rose-500/20 transition-colors cursor-pointer"
+                                      >
+                                        Disable All
+                                      </button>
+                                    </div>
+                                  )}
+                                </div>
+
+                                {!isEnabled ? (
+                                  <div className="p-4 rounded-2xl bg-amber-500/10 border border-amber-500/20 text-amber-700 dark:text-amber-400 text-xs flex items-center gap-2.5">
+                                    <AlertTriangle className="w-4 h-4 shrink-0" />
+                                    <span>
+                                      Ofia AEC Practice Manager is currently toggled OFF. Turn on the main module switch above to configure individual AEC sub-modules.
+                                    </span>
+                                  </div>
+                                ) : (
+                                  <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-3">
+                                    {AEC_SUB_MODULES.map((sub) => {
+                                      const isSubEnabled = aecSubs[sub.key] ?? true;
+                                      const isSubSaving = savingModuleKeys[`aec_${sub.key}`];
+
+                                      return (
+                                        <div
+                                          key={sub.key}
+                                          onClick={(e) => {
+                                            e.stopPropagation();
+                                            if (!isSubSaving) handleToggleAecSubModule(focusedTenant.id, sub.key);
+                                          }}
+                                          className={cn(
+                                            "p-3.5 rounded-2xl border transition-all flex items-center justify-between gap-3 cursor-pointer select-none group",
+                                            isSubEnabled
+                                              ? "bg-[var(--nexa-bg-surface)] border-[var(--nexa-border)] hover:border-[#0D9488]/50 shadow-xs"
+                                              : "bg-[var(--nexa-bg-surface)]/40 border-[var(--nexa-border)]/50 opacity-60 hover:opacity-100",
+                                            isSubSaving && "opacity-75 cursor-wait"
+                                          )}
+                                        >
+                                          <div className="flex items-center gap-2.5 min-w-0">
+                                            <div
+                                              className={cn(
+                                                "w-8 h-8 rounded-xl flex items-center justify-center text-white text-xs shrink-0 transition-transform group-hover:scale-105",
+                                                isSubEnabled
+                                                  ? "bg-[#0D9488] shadow-xs"
+                                                  : "bg-slate-400 dark:bg-slate-700 opacity-50"
+                                              )}
+                                            >
+                                              {getModuleIcon(sub.iconName)}
+                                            </div>
+                                            <div className="min-w-0">
+                                              <div className="flex items-center gap-1.5">
+                                                <span className="text-xs font-bold text-[var(--nexa-text-primary)] truncate">
+                                                  {sub.shortLabel}
+                                                </span>
+                                                {sub.badge && isSubEnabled && (
+                                                  <span className="text-[8px] font-extrabold px-1.5 py-0.2 rounded-full bg-[#0D9488]/15 text-[#0D9488]">
+                                                    {sub.badge}
+                                                  </span>
+                                                )}
+                                              </div>
+                                              <p className="text-[10px] text-[var(--nexa-text-muted)] truncate max-w-[150px]">
+                                                {sub.description}
+                                              </p>
+                                            </div>
+                                          </div>
+
+                                          <div
+                                            className={cn(
+                                              "w-9 h-5 rounded-full p-0.5 transition-colors shrink-0 relative",
+                                              isSubEnabled ? "bg-[#0D9488]" : "bg-slate-300 dark:bg-slate-700"
+                                            )}
+                                          >
+                                            <div
+                                              className={cn(
+                                                "w-4 h-4 rounded-full bg-white shadow-sm transform transition-transform flex items-center justify-center",
+                                                isSubEnabled ? "translate-x-4" : "translate-x-0"
+                                              )}
+                                            >
+                                              {isSubSaving && (
+                                                <Loader2 className="w-2.5 h-2.5 text-[#0D9488] animate-spin" />
                                               )}
                                             </div>
                                           </div>

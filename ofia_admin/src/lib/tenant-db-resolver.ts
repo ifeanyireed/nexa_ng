@@ -75,6 +75,8 @@ async function ensurePlatformTenantsTable() {
       );
     `;
     await sql`ALTER TABLE platform_tenants ADD COLUMN IF NOT EXISTS social_sub_modules JSONB DEFAULT '{}'::jsonb;`.catch(() => {});
+    await sql`ALTER TABLE platform_tenants ADD COLUMN IF NOT EXISTS voice_sub_modules JSONB DEFAULT '{}'::jsonb;`.catch(() => {});
+    await sql`ALTER TABLE platform_tenants ADD COLUMN IF NOT EXISTS aec_sub_modules JSONB DEFAULT '{}'::jsonb;`.catch(() => {});
     await sql`CREATE INDEX IF NOT EXISTS idx_platform_tenants_slug ON platform_tenants(LOWER(slug));`;
     await sql`CREATE INDEX IF NOT EXISTS idx_platform_tenants_domain ON platform_tenants(LOWER(domain));`;
     isSchemaInitialized = true;
@@ -1665,6 +1667,438 @@ export async function bootstrapDedicatedTenantSchema(connectionString: string): 
         created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
       );
       CREATE INDEX IF NOT EXISTS idx_voice_demo_tenant_created ON voice_demo_sessions(LOWER(tenant_slug), created_at DESC);
+
+      -- Ofia AEC Practice Manager (20 tables)
+      CREATE TABLE IF NOT EXISTS aec_projects (
+        id VARCHAR(191) PRIMARY KEY,
+        tenant_slug VARCHAR(191) NOT NULL,
+        tenant_id VARCHAR(191) DEFAULT '',
+        code VARCHAR(64) NOT NULL,
+        title VARCHAR(255) NOT NULL,
+        client_id VARCHAR(191) DEFAULT '',
+        client_name VARCHAR(255) NOT NULL DEFAULT '',
+        discipline VARCHAR(64) NOT NULL DEFAULT 'architecture',
+        contract_type VARCHAR(64) NOT NULL DEFAULT 'percentage',
+        contract_value NUMERIC(15,2) NOT NULL DEFAULT 0,
+        construction_budget NUMERIC(15,2) NOT NULL DEFAULT 0,
+        fee_pct NUMERIC(6,3) NOT NULL DEFAULT 0,
+        retention_pct NUMERIC(5,2) NOT NULL DEFAULT 5.00,
+        current_stage VARCHAR(64) NOT NULL DEFAULT 'RIBA_0',
+        status VARCHAR(32) NOT NULL DEFAULT 'active',
+        site_location TEXT DEFAULT '',
+        site_lat NUMERIC(10,7) DEFAULT NULL,
+        site_lng NUMERIC(10,7) DEFAULT NULL,
+        crm_deal_id VARCHAR(191) DEFAULT '',
+        accounting_company_id VARCHAR(191) DEFAULT '',
+        project_lead_id VARCHAR(191) DEFAULT '',
+        start_date DATE DEFAULT NULL,
+        target_end_date DATE DEFAULT NULL,
+        created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+        updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+      );
+      CREATE UNIQUE INDEX IF NOT EXISTS idx_aec_projects_tenant_code ON aec_projects(LOWER(tenant_slug), code);
+      CREATE INDEX IF NOT EXISTS idx_aec_projects_tenant_status ON aec_projects(LOWER(tenant_slug), status, created_at DESC);
+
+      CREATE TABLE IF NOT EXISTS aec_project_stages (
+        id VARCHAR(191) PRIMARY KEY,
+        tenant_slug VARCHAR(191) NOT NULL,
+        tenant_id VARCHAR(191) DEFAULT '',
+        project_id VARCHAR(191) NOT NULL,
+        template_code VARCHAR(64) NOT NULL DEFAULT 'RIBA_0',
+        sort_order INT NOT NULL DEFAULT 0,
+        name VARCHAR(255) NOT NULL,
+        weight_pct NUMERIC(5,2) NOT NULL DEFAULT 0,
+        fee_amount NUMERIC(15,2) NOT NULL DEFAULT 0,
+        budgeted_hours NUMERIC(10,2) NOT NULL DEFAULT 0,
+        due_date DATE DEFAULT NULL,
+        signoff_status VARCHAR(32) NOT NULL DEFAULT 'pending',
+        signed_by VARCHAR(191) DEFAULT '',
+        signed_at TIMESTAMPTZ DEFAULT NULL,
+        notes TEXT DEFAULT '',
+        created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+        updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+      );
+      CREATE INDEX IF NOT EXISTS idx_aec_stages_tenant_proj ON aec_project_stages(LOWER(tenant_slug), project_id, sort_order);
+
+      CREATE TABLE IF NOT EXISTS aec_fee_milestones (
+        id VARCHAR(191) PRIMARY KEY,
+        tenant_slug VARCHAR(191) NOT NULL,
+        tenant_id VARCHAR(191) DEFAULT '',
+        project_id VARCHAR(191) NOT NULL,
+        stage_id VARCHAR(191) DEFAULT '',
+        label VARCHAR(255) NOT NULL,
+        calculation_basis VARCHAR(64) NOT NULL DEFAULT 'stage_pct',
+        amount NUMERIC(15,2) NOT NULL DEFAULT 0,
+        vat_rate NUMERIC(5,2) NOT NULL DEFAULT 7.50,
+        vat_amount NUMERIC(15,2) NOT NULL DEFAULT 0,
+        wht_rate NUMERIC(5,2) NOT NULL DEFAULT 5.00,
+        wht_amount NUMERIC(15,2) NOT NULL DEFAULT 0,
+        retention_amount NUMERIC(15,2) NOT NULL DEFAULT 0,
+        net_receivable NUMERIC(15,2) NOT NULL DEFAULT 0,
+        status VARCHAR(32) NOT NULL DEFAULT 'planned',
+        accounting_invoice_id VARCHAR(191) DEFAULT '',
+        invoiced_at TIMESTAMPTZ DEFAULT NULL,
+        created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+        updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+      );
+      CREATE INDEX IF NOT EXISTS idx_aec_fees_tenant_proj ON aec_fee_milestones(LOWER(tenant_slug), project_id, status);
+
+      CREATE TABLE IF NOT EXISTS aec_variations (
+        id VARCHAR(191) PRIMARY KEY,
+        tenant_slug VARCHAR(191) NOT NULL,
+        tenant_id VARCHAR(191) DEFAULT '',
+        project_id VARCHAR(191) NOT NULL,
+        vo_number VARCHAR(64) NOT NULL,
+        title VARCHAR(255) NOT NULL,
+        description TEXT NOT NULL DEFAULT '',
+        fee_delta NUMERIC(15,2) NOT NULL DEFAULT 0,
+        days_delta INT NOT NULL DEFAULT 0,
+        status VARCHAR(32) NOT NULL DEFAULT 'draft',
+        requested_by VARCHAR(191) DEFAULT '',
+        approved_by VARCHAR(191) DEFAULT '',
+        approved_at TIMESTAMPTZ DEFAULT NULL,
+        pdf_url TEXT DEFAULT '',
+        created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+        updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+      );
+      CREATE UNIQUE INDEX IF NOT EXISTS idx_aec_vo_tenant_num ON aec_variations(LOWER(tenant_slug), project_id, vo_number);
+
+      CREATE TABLE IF NOT EXISTS aec_timesheets (
+        id VARCHAR(191) PRIMARY KEY,
+        tenant_slug VARCHAR(191) NOT NULL,
+        tenant_id VARCHAR(191) DEFAULT '',
+        project_id VARCHAR(191) NOT NULL,
+        stage_id VARCHAR(191) DEFAULT '',
+        employee_id VARCHAR(191) NOT NULL,
+        employee_name VARCHAR(255) NOT NULL DEFAULT '',
+        discipline VARCHAR(64) NOT NULL DEFAULT 'architecture',
+        work_date DATE NOT NULL,
+        hours NUMERIC(6,2) NOT NULL DEFAULT 0,
+        billable BOOLEAN NOT NULL DEFAULT TRUE,
+        cost_rate NUMERIC(12,2) NOT NULL DEFAULT 0,
+        billing_rate NUMERIC(12,2) NOT NULL DEFAULT 0,
+        description TEXT DEFAULT '',
+        status VARCHAR(32) NOT NULL DEFAULT 'submitted',
+        approved_by VARCHAR(191) DEFAULT '',
+        approved_at TIMESTAMPTZ DEFAULT NULL,
+        created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+        updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+      );
+      CREATE INDEX IF NOT EXISTS idx_aec_ts_tenant_proj ON aec_timesheets(LOWER(tenant_slug), project_id, work_date DESC);
+      CREATE INDEX IF NOT EXISTS idx_aec_ts_tenant_emp ON aec_timesheets(LOWER(tenant_slug), employee_id, work_date DESC);
+
+      CREATE TABLE IF NOT EXISTS aec_project_expenses (
+        id VARCHAR(191) PRIMARY KEY,
+        tenant_slug VARCHAR(191) NOT NULL,
+        tenant_id VARCHAR(191) DEFAULT '',
+        project_id VARCHAR(191) NOT NULL,
+        stage_id VARCHAR(191) DEFAULT '',
+        category VARCHAR(64) NOT NULL DEFAULT 'site_travel',
+        description TEXT NOT NULL DEFAULT '',
+        amount NUMERIC(15,2) NOT NULL DEFAULT 0,
+        reimbursable BOOLEAN NOT NULL DEFAULT TRUE,
+        receipt_url TEXT DEFAULT '',
+        accounting_expense_id VARCHAR(191) DEFAULT '',
+        status VARCHAR(32) NOT NULL DEFAULT 'submitted',
+        submitted_by VARCHAR(191) DEFAULT '',
+        approved_by VARCHAR(191) DEFAULT '',
+        created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+        updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+      );
+      CREATE INDEX IF NOT EXISTS idx_aec_exp_tenant_proj ON aec_project_expenses(LOWER(tenant_slug), project_id, status);
+
+      CREATE TABLE IF NOT EXISTS aec_drawings (
+        id VARCHAR(191) PRIMARY KEY,
+        tenant_slug VARCHAR(191) NOT NULL,
+        tenant_id VARCHAR(191) DEFAULT '',
+        project_id VARCHAR(191) NOT NULL,
+        stage_id VARCHAR(191) DEFAULT '',
+        drawing_no VARCHAR(100) NOT NULL,
+        title VARCHAR(255) NOT NULL,
+        discipline VARCHAR(64) NOT NULL DEFAULT 'architecture',
+        scale VARCHAR(32) DEFAULT '1:100',
+        paper_size VARCHAR(16) DEFAULT 'A1',
+        current_revision VARCHAR(32) NOT NULL DEFAULT 'P01',
+        status VARCHAR(32) NOT NULL DEFAULT 'wip',
+        created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+        updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+      );
+      CREATE UNIQUE INDEX IF NOT EXISTS idx_aec_dwg_tenant_no ON aec_drawings(LOWER(tenant_slug), project_id, drawing_no);
+      CREATE INDEX IF NOT EXISTS idx_aec_dwg_tenant_status ON aec_drawings(LOWER(tenant_slug), status, discipline);
+
+      CREATE TABLE IF NOT EXISTS aec_drawing_revisions (
+        id VARCHAR(191) PRIMARY KEY,
+        tenant_slug VARCHAR(191) NOT NULL,
+        tenant_id VARCHAR(191) DEFAULT '',
+        drawing_id VARCHAR(191) NOT NULL,
+        project_id VARCHAR(191) NOT NULL,
+        rev_code VARCHAR(32) NOT NULL,
+        file_url TEXT NOT NULL,
+        file_type VARCHAR(32) NOT NULL DEFAULT 'pdf',
+        file_size_bytes BIGINT NOT NULL DEFAULT 0,
+        checksum VARCHAR(128) DEFAULT '',
+        uploaded_by VARCHAR(191) DEFAULT '',
+        approved_by VARCHAR(191) DEFAULT '',
+        approved_at TIMESTAMPTZ DEFAULT NULL,
+        qr_token VARCHAR(128) NOT NULL,
+        is_latest BOOLEAN NOT NULL DEFAULT TRUE,
+        notes TEXT DEFAULT '',
+        created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+      );
+      CREATE UNIQUE INDEX IF NOT EXISTS idx_aec_rev_qr ON aec_drawing_revisions(qr_token);
+      CREATE INDEX IF NOT EXISTS idx_aec_rev_tenant_dwg ON aec_drawing_revisions(LOWER(tenant_slug), drawing_id, created_at DESC);
+
+      CREATE TABLE IF NOT EXISTS aec_transmittals (
+        id VARCHAR(191) PRIMARY KEY,
+        tenant_slug VARCHAR(191) NOT NULL,
+        tenant_id VARCHAR(191) DEFAULT '',
+        project_id VARCHAR(191) NOT NULL,
+        transmittal_no VARCHAR(64) NOT NULL,
+        recipient_name VARCHAR(255) NOT NULL,
+        recipient_email VARCHAR(255) NOT NULL,
+        recipient_role VARCHAR(64) DEFAULT 'client',
+        purpose VARCHAR(64) NOT NULL DEFAULT 'for_approval',
+        drawing_revision_ids JSONB NOT NULL DEFAULT '[]'::jsonb,
+        pdf_url TEXT DEFAULT '',
+        sent_by VARCHAR(191) DEFAULT '',
+        sent_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+        acknowledged_at TIMESTAMPTZ DEFAULT NULL,
+        acknowledged_by VARCHAR(255) DEFAULT '',
+        created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+      );
+      CREATE UNIQUE INDEX IF NOT EXISTS idx_aec_tr_tenant_no ON aec_transmittals(LOWER(tenant_slug), project_id, transmittal_no);
+
+      CREATE TABLE IF NOT EXISTS aec_site_reports (
+        id VARCHAR(191) PRIMARY KEY,
+        tenant_slug VARCHAR(191) NOT NULL,
+        tenant_id VARCHAR(191) DEFAULT '',
+        project_id VARCHAR(191) NOT NULL,
+        report_no VARCHAR(64) NOT NULL,
+        visit_date DATE NOT NULL,
+        weather VARCHAR(64) DEFAULT '',
+        workforce_count INT NOT NULL DEFAULT 0,
+        summary TEXT NOT NULL DEFAULT '',
+        observations TEXT DEFAULT '',
+        photo_urls JSONB NOT NULL DEFAULT '[]'::jsonb,
+        ncn_flags JSONB NOT NULL DEFAULT '[]'::jsonb,
+        site_lat NUMERIC(10,7) DEFAULT NULL,
+        site_lng NUMERIC(10,7) DEFAULT NULL,
+        pdf_url TEXT DEFAULT '',
+        prepared_by VARCHAR(191) DEFAULT '',
+        sent_to_client_at TIMESTAMPTZ DEFAULT NULL,
+        created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+        updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+      );
+      CREATE INDEX IF NOT EXISTS idx_aec_site_tenant_proj ON aec_site_reports(LOWER(tenant_slug), project_id, visit_date DESC);
+
+      CREATE TABLE IF NOT EXISTS aec_rfis (
+        id VARCHAR(191) PRIMARY KEY,
+        tenant_slug VARCHAR(191) NOT NULL,
+        tenant_id VARCHAR(191) DEFAULT '',
+        project_id VARCHAR(191) NOT NULL,
+        rfi_no VARCHAR(64) NOT NULL,
+        discipline VARCHAR(64) NOT NULL DEFAULT 'architecture',
+        subject VARCHAR(255) NOT NULL,
+        question TEXT NOT NULL,
+        raised_by_name VARCHAR(255) DEFAULT '',
+        raised_by_type VARCHAR(32) NOT NULL DEFAULT 'contractor',
+        assigned_to VARCHAR(191) DEFAULT '',
+        due_date DATE DEFAULT NULL,
+        response TEXT DEFAULT '',
+        attachment_urls JSONB NOT NULL DEFAULT '[]'::jsonb,
+        status VARCHAR(32) NOT NULL DEFAULT 'open',
+        closed_at TIMESTAMPTZ DEFAULT NULL,
+        created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+        updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+      );
+      CREATE UNIQUE INDEX IF NOT EXISTS idx_aec_rfi_tenant_no ON aec_rfis(LOWER(tenant_slug), project_id, rfi_no);
+      CREATE INDEX IF NOT EXISTS idx_aec_rfi_tenant_status ON aec_rfis(LOWER(tenant_slug), status, due_date);
+
+      CREATE TABLE IF NOT EXISTS aec_submittals (
+        id VARCHAR(191) PRIMARY KEY,
+        tenant_slug VARCHAR(191) NOT NULL,
+        tenant_id VARCHAR(191) DEFAULT '',
+        project_id VARCHAR(191) NOT NULL,
+        submittal_no VARCHAR(64) NOT NULL,
+        discipline VARCHAR(64) NOT NULL DEFAULT 'architecture',
+        category VARCHAR(64) NOT NULL DEFAULT 'shop_drawing',
+        title VARCHAR(255) NOT NULL,
+        contractor_name VARCHAR(255) DEFAULT '',
+        spec_ref VARCHAR(128) DEFAULT '',
+        attachment_urls JSONB NOT NULL DEFAULT '[]'::jsonb,
+        review_action VARCHAR(32) NOT NULL DEFAULT 'pending',
+        reviewer_notes TEXT DEFAULT '',
+        reviewed_by VARCHAR(191) DEFAULT '',
+        reviewed_at TIMESTAMPTZ DEFAULT NULL,
+        created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+        updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+      );
+      CREATE INDEX IF NOT EXISTS idx_aec_sub_tenant_proj ON aec_submittals(LOWER(tenant_slug), project_id, review_action);
+
+      CREATE TABLE IF NOT EXISTS aec_instructions (
+        id VARCHAR(191) PRIMARY KEY,
+        tenant_slug VARCHAR(191) NOT NULL,
+        tenant_id VARCHAR(191) DEFAULT '',
+        project_id VARCHAR(191) NOT NULL,
+        instruction_no VARCHAR(64) NOT NULL,
+        instruction_type VARCHAR(16) NOT NULL DEFAULT 'AI',
+        subject VARCHAR(255) NOT NULL,
+        description TEXT NOT NULL DEFAULT '',
+        cost_impact NUMERIC(15,2) NOT NULL DEFAULT 0,
+        time_impact_days INT NOT NULL DEFAULT 0,
+        issued_by VARCHAR(191) DEFAULT '',
+        issued_at TIMESTAMPTZ DEFAULT NULL,
+        pdf_url TEXT DEFAULT '',
+        status VARCHAR(32) NOT NULL DEFAULT 'draft',
+        created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+        updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+      );
+      CREATE INDEX IF NOT EXISTS idx_aec_inst_tenant_proj ON aec_instructions(LOWER(tenant_slug), project_id, status);
+
+      CREATE TABLE IF NOT EXISTS aec_snags (
+        id VARCHAR(191) PRIMARY KEY,
+        tenant_slug VARCHAR(191) NOT NULL,
+        tenant_id VARCHAR(191) DEFAULT '',
+        project_id VARCHAR(191) NOT NULL,
+        snag_no VARCHAR(64) NOT NULL,
+        location VARCHAR(255) NOT NULL,
+        discipline VARCHAR(64) NOT NULL DEFAULT 'architecture',
+        severity VARCHAR(32) NOT NULL DEFAULT 'minor',
+        description TEXT NOT NULL DEFAULT '',
+        photo_before_url TEXT DEFAULT '',
+        photo_after_url TEXT DEFAULT '',
+        contractor_name VARCHAR(255) DEFAULT '',
+        due_date DATE DEFAULT NULL,
+        status VARCHAR(32) NOT NULL DEFAULT 'open',
+        verified_by VARCHAR(191) DEFAULT '',
+        verified_at TIMESTAMPTZ DEFAULT NULL,
+        created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+        updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+      );
+      CREATE INDEX IF NOT EXISTS idx_aec_snags_tenant_proj ON aec_snags(LOWER(tenant_slug), project_id, status);
+
+      CREATE TABLE IF NOT EXISTS aec_ipcs (
+        id VARCHAR(191) PRIMARY KEY,
+        tenant_slug VARCHAR(191) NOT NULL,
+        tenant_id VARCHAR(191) DEFAULT '',
+        project_id VARCHAR(191) NOT NULL,
+        ipc_number VARCHAR(64) NOT NULL,
+        contractor_name VARCHAR(255) NOT NULL,
+        valuation_period_start DATE DEFAULT NULL,
+        valuation_period_end DATE DEFAULT NULL,
+        gross_valuation NUMERIC(15,2) NOT NULL DEFAULT 0,
+        previous_certified NUMERIC(15,2) NOT NULL DEFAULT 0,
+        retention_pct NUMERIC(5,2) NOT NULL DEFAULT 5.00,
+        retention_deducted NUMERIC(15,2) NOT NULL DEFAULT 0,
+        advance_recovery NUMERIC(15,2) NOT NULL DEFAULT 0,
+        vat_amount NUMERIC(15,2) NOT NULL DEFAULT 0,
+        wht_amount NUMERIC(15,2) NOT NULL DEFAULT 0,
+        net_payable NUMERIC(15,2) NOT NULL DEFAULT 0,
+        qs_verified_by VARCHAR(191) DEFAULT '',
+        qs_verified_at TIMESTAMPTZ DEFAULT NULL,
+        principal_certified_by VARCHAR(191) DEFAULT '',
+        principal_certified_at TIMESTAMPTZ DEFAULT NULL,
+        pdf_url TEXT DEFAULT '',
+        status VARCHAR(32) NOT NULL DEFAULT 'draft',
+        created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+        updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+      );
+      CREATE UNIQUE INDEX IF NOT EXISTS idx_aec_ipc_tenant_num ON aec_ipcs(LOWER(tenant_slug), project_id, ipc_number);
+      CREATE INDEX IF NOT EXISTS idx_aec_ipc_tenant_status ON aec_ipcs(LOWER(tenant_slug), status, created_at DESC);
+
+      CREATE TABLE IF NOT EXISTS aec_subconsultants (
+        id VARCHAR(191) PRIMARY KEY,
+        tenant_slug VARCHAR(191) NOT NULL,
+        tenant_id VARCHAR(191) DEFAULT '',
+        project_id VARCHAR(191) NOT NULL,
+        vendor_id VARCHAR(191) DEFAULT '',
+        firm_name VARCHAR(255) NOT NULL,
+        discipline VARCHAR(64) NOT NULL DEFAULT 'structural',
+        contact_name VARCHAR(255) DEFAULT '',
+        contact_email VARCHAR(255) DEFAULT '',
+        fee_basis VARCHAR(32) NOT NULL DEFAULT 'lump_sum',
+        agreed_fee NUMERIC(15,2) NOT NULL DEFAULT 0,
+        back_to_back BOOLEAN NOT NULL DEFAULT TRUE,
+        status VARCHAR(32) NOT NULL DEFAULT 'active',
+        created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+        updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+      );
+      CREATE INDEX IF NOT EXISTS idx_aec_subcon_tenant_proj ON aec_subconsultants(LOWER(tenant_slug), project_id, status);
+
+      CREATE TABLE IF NOT EXISTS aec_subconsultant_bills (
+        id VARCHAR(191) PRIMARY KEY,
+        tenant_slug VARCHAR(191) NOT NULL,
+        tenant_id VARCHAR(191) DEFAULT '',
+        project_id VARCHAR(191) NOT NULL,
+        subconsultant_id VARCHAR(191) NOT NULL,
+        stage_id VARCHAR(191) DEFAULT '',
+        milestone_label VARCHAR(255) NOT NULL,
+        amount NUMERIC(15,2) NOT NULL DEFAULT 0,
+        invoice_ref VARCHAR(128) DEFAULT '',
+        file_url TEXT DEFAULT '',
+        deliverable_verified BOOLEAN NOT NULL DEFAULT FALSE,
+        accounting_bill_id VARCHAR(191) DEFAULT '',
+        status VARCHAR(32) NOT NULL DEFAULT 'pending',
+        created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+        updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+      );
+      CREATE INDEX IF NOT EXISTS idx_aec_subbill_tenant_proj ON aec_subconsultant_bills(LOWER(tenant_slug), project_id, status);
+
+      CREATE TABLE IF NOT EXISTS aec_permits (
+        id VARCHAR(191) PRIMARY KEY,
+        tenant_slug VARCHAR(191) NOT NULL,
+        tenant_id VARCHAR(191) DEFAULT '',
+        project_id VARCHAR(191) NOT NULL,
+        authority_name VARCHAR(255) NOT NULL,
+        permit_type VARCHAR(128) NOT NULL,
+        ref_no VARCHAR(128) DEFAULT '',
+        submitted_at DATE DEFAULT NULL,
+        query_notes TEXT DEFAULT '',
+        approved_at DATE DEFAULT NULL,
+        expiry_date DATE DEFAULT NULL,
+        document_url TEXT DEFAULT '',
+        status VARCHAR(32) NOT NULL DEFAULT 'preparing',
+        created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+        updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+      );
+      CREATE INDEX IF NOT EXISTS idx_aec_permits_tenant_proj ON aec_permits(LOWER(tenant_slug), project_id, status);
+
+      CREATE TABLE IF NOT EXISTS aec_practice_licenses (
+        id VARCHAR(191) PRIMARY KEY,
+        tenant_slug VARCHAR(191) NOT NULL,
+        tenant_id VARCHAR(191) DEFAULT '',
+        holder_type VARCHAR(32) NOT NULL DEFAULT 'firm',
+        employee_id VARCHAR(191) DEFAULT '',
+        body_name VARCHAR(64) NOT NULL,
+        license_or_policy_no VARCHAR(128) NOT NULL,
+        seal_code VARCHAR(128) DEFAULT '',
+        issued_at DATE DEFAULT NULL,
+        expiry_date DATE DEFAULT NULL,
+        document_url TEXT DEFAULT '',
+        status VARCHAR(32) NOT NULL DEFAULT 'active',
+        created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+        updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+      );
+      CREATE INDEX IF NOT EXISTS idx_aec_lic_tenant_body ON aec_practice_licenses(LOWER(tenant_slug), body_name, expiry_date);
+
+      CREATE TABLE IF NOT EXISTS aec_external_links (
+        id VARCHAR(191) PRIMARY KEY,
+        tenant_slug VARCHAR(191) NOT NULL,
+        tenant_id VARCHAR(191) DEFAULT '',
+        project_id VARCHAR(191) NOT NULL,
+        collaborator_type VARCHAR(32) NOT NULL,
+        collaborator_name VARCHAR(255) NOT NULL,
+        collaborator_email VARCHAR(255) NOT NULL,
+        token_hash VARCHAR(255) NOT NULL,
+        scope_json JSONB NOT NULL DEFAULT '["rfi_submit","submittal_upload"]'::jsonb,
+        expires_at TIMESTAMPTZ NOT NULL,
+        revoked_at TIMESTAMPTZ DEFAULT NULL,
+        last_accessed_at TIMESTAMPTZ DEFAULT NULL,
+        created_by VARCHAR(191) DEFAULT '',
+        created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+      );
+      CREATE UNIQUE INDEX IF NOT EXISTS idx_aec_ext_token ON aec_external_links(token_hash);
+      CREATE INDEX IF NOT EXISTS idx_aec_ext_tenant_proj ON aec_external_links(LOWER(tenant_slug), project_id, expires_at);
     `;
 
     return {

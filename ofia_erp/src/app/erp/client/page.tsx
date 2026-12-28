@@ -30,6 +30,7 @@ import {
   MessageSquare,
 } from "lucide-react";
 import { useWorkforceManager } from "@/lib/workforce-store";
+import { aecFetch, formatNgn } from "@/lib/aec-client";
 import { NexaButton } from "@/components/nexa/NexaButton";
 import { NexaBadge } from "@/components/nexa/NexaBadge";
 import { ServiceTicket } from "@/lib/workforce-types";
@@ -91,7 +92,54 @@ export default function RestrictedClientPortalPage() {
   }, [clients]);
 
   // Active portal tab
-  const [activeTab, setActiveTab] = useState<"overview" | "tickets" | "timesheets" | "deliverables" | "csat">("overview");
+  const [activeTab, setActiveTab] = useState<"overview" | "tickets" | "timesheets" | "deliverables" | "csat" | "aec">("overview");
+  const [aecProjects, setAecProjects] = useState<any[]>([]);
+  const [aecDrawings, setAecDrawings] = useState<any[]>([]);
+  const [aecVariations, setAecVariations] = useState<any[]>([]);
+  const [aecIpcs, setAecIpcs] = useState<any[]>([]);
+  const [aecFees, setAecFees] = useState<any[]>([]);
+  const [aecLoading, setAecLoading] = useState(false);
+
+  const loadAecPortal = React.useCallback(async () => {
+    setAecLoading(true);
+    try {
+      const [pRes, dRes, vRes, iRes, fRes] = await Promise.all([
+        aecFetch("/api/erp/aec/projects"),
+        aecFetch("/api/erp/aec/drawings"),
+        aecFetch("/api/erp/aec/variations"),
+        aecFetch("/api/erp/aec/ipcs"),
+        aecFetch("/api/erp/aec/fees"),
+      ]);
+      const [p, d, v, i, f] = await Promise.all([
+        pRes.json().catch(() => ({})),
+        dRes.json().catch(() => ({})),
+        vRes.json().catch(() => ({})),
+        iRes.json().catch(() => ({})),
+        fRes.json().catch(() => ({})),
+      ]);
+      if (p.success) setAecProjects(p.projects || []);
+      if (d.success) setAecDrawings((d.drawings || []).filter((x: any) => ["shared", "afc", "as_built"].includes(x.status)));
+      if (v.success) setAecVariations(v.variations || []);
+      if (i.success) setAecIpcs((i.ipcs || []).filter((x: any) => ["certified", "paid"].includes(x.status)));
+      if (f.success) setAecFees((f.milestones || []).filter((x: any) => ["invoiced", "paid"].includes(x.status)));
+    } finally {
+      setAecLoading(false);
+    }
+  }, []);
+
+  React.useEffect(() => {
+    if (activeTab === "aec") {
+      loadAecPortal();
+    }
+  }, [activeTab, loadAecPortal]);
+
+  const handleApproveAecVo = async (id: string) => {
+    await aecFetch("/api/erp/aec/variations", {
+      method: "PATCH",
+      body: JSON.stringify({ id, status: "approved" }),
+    });
+    await loadAecPortal();
+  };
 
   // Stakeholder representative details
   const [stakeholderName, setStakeholderName] = useState<string>("Babajide Coker (Operations Director)");
@@ -407,6 +455,17 @@ export default function RestrictedClientPortalPage() {
           >
             <Star className="w-3.5 h-3.5" />
             Quality CSAT ({clientCsats.length})
+          </button>
+          <button
+            onClick={() => setActiveTab("aec")}
+            className={`px-4 py-2 rounded-lg font-medium text-xs whitespace-nowrap transition flex items-center gap-2 ${
+              activeTab === "aec"
+                ? "bg-teal-500/10 text-teal-600 dark:text-teal-400 border border-teal-500/30 font-semibold"
+                : "text-[var(--nexa-text-secondary)] hover:text-[var(--nexa-text-primary)] hover:bg-[var(--nexa-bg-surface)]"
+            }`}
+          >
+            <Layers className="w-3.5 h-3.5" />
+            AEC Projects & Approvals
           </button>
         </div>
 
@@ -811,6 +870,107 @@ export default function RestrictedClientPortalPage() {
                 ))}
               </div>
             )}
+          </div>
+        )}
+
+        {/* Tab 6: AEC Projects, Drawings, VOs & IPCs */}
+        {activeTab === "aec" && (
+          <div className="space-y-6">
+            <div className="flex items-center justify-between">
+              <div>
+                <h3 className="text-base font-semibold text-[var(--nexa-text-primary)]">AEC Projects, Drawings &amp; Approvals</h3>
+                <p className="text-xs text-[var(--nexa-text-secondary)]">
+                  Review issued drawings, approve variation orders, inspect certified contractor IPCs, and track milestone invoices.
+                </p>
+              </div>
+              <button
+                onClick={loadAecPortal}
+                className="px-3 py-1.5 rounded-lg border border-[var(--nexa-border)] text-xs font-medium hover:bg-[var(--nexa-bg-surface)]"
+              >
+                {aecLoading ? "Refreshing..." : "Refresh"}
+              </button>
+            </div>
+
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+              <div className="p-5 rounded-2xl border border-[var(--nexa-border)] bg-[var(--nexa-bg-surface)] space-y-3">
+                <h4 className="text-sm font-bold">Active Consultancy Projects ({aecProjects.length})</h4>
+                {aecProjects.length === 0 ? (
+                  <p className="text-xs text-[var(--nexa-text-secondary)]">No AEC projects found for this workspace.</p>
+                ) : (
+                  aecProjects.map((p) => (
+                    <div key={p.id} className="p-3 rounded-xl border border-[var(--nexa-border)] text-xs flex justify-between">
+                      <div>
+                        <span className="font-mono font-bold text-teal-500 mr-2">{p.code}</span>
+                        <span className="font-semibold">{p.title}</span>
+                      </div>
+                      <span className="font-mono">{p.currentStage}</span>
+                    </div>
+                  ))
+                )}
+              </div>
+
+              <div className="p-5 rounded-2xl border border-[var(--nexa-border)] bg-[var(--nexa-bg-surface)] space-y-3">
+                <h4 className="text-sm font-bold">Shared &amp; AFC Drawings ({aecDrawings.length})</h4>
+                {aecDrawings.length === 0 ? (
+                  <p className="text-xs text-[var(--nexa-text-secondary)]">No drawings shared for client review yet.</p>
+                ) : (
+                  aecDrawings.map((d) => (
+                    <div key={d.id} className="p-3 rounded-xl border border-[var(--nexa-border)] text-xs flex justify-between items-center">
+                      <div>
+                        <span className="font-mono font-bold mr-2">{d.drawing_no}</span>
+                        <span>{d.title}</span> ({d.current_revision})
+                      </div>
+                      <span className="uppercase font-bold text-teal-500">{d.status}</span>
+                    </div>
+                  ))
+                )}
+              </div>
+
+              <div className="p-5 rounded-2xl border border-[var(--nexa-border)] bg-[var(--nexa-bg-surface)] space-y-3">
+                <h4 className="text-sm font-bold">Variation Orders ({aecVariations.length})</h4>
+                {aecVariations.length === 0 ? (
+                  <p className="text-xs text-[var(--nexa-text-secondary)]">No variation orders awaiting review.</p>
+                ) : (
+                  aecVariations.map((v) => (
+                    <div key={v.id} className="p-3 rounded-xl border border-[var(--nexa-border)] text-xs flex justify-between items-center gap-2">
+                      <div>
+                        <span className="font-mono font-bold mr-2">{v.vo_number}</span>
+                        <span className="font-semibold">{v.title}</span> · {formatNgn(Number(v.fee_delta || 0))}
+                      </div>
+                      {v.status !== "approved" ? (
+                        <button
+                          onClick={() => handleApproveAecVo(v.id)}
+                          className="px-2.5 py-1 rounded-md bg-teal-600 text-white font-semibold"
+                        >
+                          Approve
+                        </button>
+                      ) : (
+                        <span className="text-emerald-500 font-bold">Approved</span>
+                      )}
+                    </div>
+                  ))
+                )}
+              </div>
+
+              <div className="p-5 rounded-2xl border border-[var(--nexa-border)] bg-[var(--nexa-bg-surface)] space-y-3">
+                <h4 className="text-sm font-bold">Certified IPCs &amp; Fee Invoices</h4>
+                {aecIpcs.map((i) => (
+                  <div key={i.id} className="p-3 rounded-xl border border-[var(--nexa-border)] text-xs flex justify-between">
+                    <span>IPC {i.ipcNumber} ({i.contractorName})</span>
+                    <span className="font-bold text-teal-500">{formatNgn(i.netPayable)}</span>
+                  </div>
+                ))}
+                {aecFees.map((f) => (
+                  <div key={f.id} className="p-3 rounded-xl border border-[var(--nexa-border)] text-xs flex justify-between">
+                    <span>Fee: {f.label}</span>
+                    <span className="font-bold">{formatNgn(f.netReceivable)} ({f.status})</span>
+                  </div>
+                ))}
+                {aecIpcs.length === 0 && aecFees.length === 0 && (
+                  <p className="text-xs text-[var(--nexa-text-secondary)]">No certified IPCs or invoiced milestones yet.</p>
+                )}
+              </div>
+            </div>
           </div>
         )}
       </main>

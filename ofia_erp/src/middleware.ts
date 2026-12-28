@@ -77,6 +77,7 @@ function getRoleHomeRoute(role?: string, assignedPages: string[] = []): string {
   if (assignedPages && assignedPages.length > 0 && !assignedPages.includes("employee")) {
     if (assignedPages.includes("sales_closer")) return "/erp/admin/crm/sales_closer";
     if (assignedPages.includes("strategy")) return "/erp/strategy";
+    if (assignedPages.includes("aec")) return "/erp/admin/aec";
     if (assignedPages.includes("social")) return "/erp/admin/social";
     if (assignedPages.includes("crm")) return "/erp/admin/crm";
     if (assignedPages.includes("shop")) return "/erp/admin/shop";
@@ -173,6 +174,9 @@ function isRouteAllowedByAssignedPages(assignedPages: string[], pathname: string
     // AI Swarm
     if (p === "ai" && pathname.startsWith("/erp/admin/ai")) return true;
 
+    // AEC Practice Manager
+    if (p === "aec" && pathname.startsWith("/erp/admin/aec")) return true;
+
     // Accounting & Ledgers
     if ((p === "accounting" || p === "finance") && (
       pathname.startsWith("/erp/accountant") ||
@@ -249,6 +253,7 @@ function isRouteAllowedForRole(role: string, pathname: string, assignedPages: st
       pathname.startsWith("/erp/manager") ||
       pathname.startsWith("/erp/employee") ||
       pathname.startsWith("/erp/admin/social") ||
+      pathname.startsWith("/erp/admin/aec") ||
       pathname.startsWith("/erp/strategy/roadmap/wizard")
     );
   }
@@ -263,6 +268,7 @@ function isRouteAllowedForRole(role: string, pathname: string, assignedPages: st
       pathname.startsWith("/erp/hr") ||
       pathname.startsWith("/erp/admin/crm") ||
       pathname.startsWith("/erp/admin/social") ||
+      pathname.startsWith("/erp/admin/aec") ||
       pathname.startsWith("/erp/admin/shop")
     );
   }
@@ -276,7 +282,8 @@ function isRouteAllowedForRole(role: string, pathname: string, assignedPages: st
       pathname.startsWith("/erp/hr") ||
       pathname.startsWith("/erp/accountant") ||
       pathname.startsWith("/erp/admin/crm") ||
-      pathname.startsWith("/erp/admin/social")
+      pathname.startsWith("/erp/admin/social") ||
+      pathname.startsWith("/erp/admin/aec")
     );
   }
 
@@ -296,6 +303,10 @@ function isRouteAllowedForRole(role: string, pathname: string, assignedPages: st
       pathname.startsWith("/erp/strategy/campaigns") ||
       pathname.startsWith("/erp/admin/social/roi") ||
       pathname.startsWith("/erp/admin/ai/analytics") ||
+      pathname.startsWith("/erp/admin/aec/fees") ||
+      pathname.startsWith("/erp/admin/aec/ipcs") ||
+      pathname.startsWith("/erp/admin/aec/consultants") ||
+      pathname.startsWith("/erp/admin/aec/utilization") ||
       pathname.startsWith("/billing") ||
       pathname.startsWith("/expense") ||
       pathname.startsWith("/accounting") ||
@@ -531,7 +542,9 @@ export async function middleware(request: NextRequest) {
       pathname.startsWith("/api/v1/auth/") ||
       pathname.startsWith("/api/erp/social/cron/") ||
       pathname.startsWith("/api/webhooks/social/") ||
-      pathname.startsWith("/api/webhooks/voice/");
+      pathname.startsWith("/api/webhooks/voice/") ||
+      pathname.startsWith("/api/erp/aec/verify/") ||
+      pathname.startsWith("/api/erp/aec/external/");
     if (!isAuthEndpoint && authHeader.toLowerCase().startsWith("bearer ")) {
       const bearerToken = authHeader.slice(7).trim();
       const bearerCheck = await validateSessionTokenEdge(bearerToken, jwtSecret);

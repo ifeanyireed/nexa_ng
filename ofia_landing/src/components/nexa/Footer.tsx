@@ -162,6 +162,11 @@ export const Footer = () => {
                 </Link>
               </li>
               <li>
+                <Link href="/book" className="hover:text-nexa-brand transition-colors font-medium">
+                  Book a Live Demo
+                </Link>
+              </li>
+              <li>
                 <Link href="/waitlist" className="hover:text-nexa-brand transition-colors font-medium">
                   Join VIP Waitlist
                 </Link>

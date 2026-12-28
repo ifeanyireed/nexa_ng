@@ -181,6 +181,14 @@ func main() {
 			r.Delete("/{id}", adminSupportHandler.DeleteWaitlistLead)
 		})
 
+		// Demo Call Bookings
+		r.Route("/demo-bookings", func(r chi.Router) {
+			r.Get("/", adminSupportHandler.ListDemoBookings)
+			r.Post("/", adminSupportHandler.CreateDemoBooking)
+			r.Get("/{id}", adminSupportHandler.GetDemoBooking)
+			r.Patch("/{id}", adminSupportHandler.UpdateDemoBooking)
+		})
+
 		// Support Tickets, KB & Chat
 		r.Route("/support", func(r chi.Router) {
 			r.Get("/tickets", adminSupportHandler.ListSupportTickets)

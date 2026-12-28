@@ -35,6 +35,7 @@ export const LandingNavbar = () => {
     { label: "Products", href: "/products" },
     { label: "Pricing", href: "/pricing" },
     { label: "Blog", href: "/blog" },
+    { label: "Book Demo", href: "/book" },
   ];
 
   return (

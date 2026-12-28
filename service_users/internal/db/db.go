@@ -72,6 +72,7 @@ func InitDB() *gorm.DB {
 		&models.SupportChatMessage{},
 		&models.SupportStaffStatus{},
 		&models.TenantInfrastructure{},
+		&models.DemoBooking{},
 	)
 
 	seedSuperAdmins(DB)

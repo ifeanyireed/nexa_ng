@@ -193,3 +193,34 @@ type SupportStaffStatus struct {
 func (SupportStaffStatus) TableName() string {
 	return "support_staff_status"
 }
+
+type DemoBooking struct {
+	ID               string    `gorm:"primaryKey;size:64" json:"id"`
+	BookingRef       string    `gorm:"size:64;uniqueIndex" json:"booking_ref"`
+	SessionType      string    `gorm:"size:64;default:'full-demo'" json:"session_type"`
+	SessionTitle     string    `gorm:"size:191" json:"session_title"`
+	DurationMinutes  int       `gorm:"default:30" json:"duration_minutes"`
+	StartUTC         time.Time `gorm:"column:start_utc;index" json:"start_utc"`
+	EndUTC           time.Time `gorm:"column:end_utc;index" json:"end_utc"`
+	Timezone         string    `gorm:"size:100;default:'Africa/Lagos'" json:"timezone"`
+	FullName         string    `gorm:"size:191" json:"full_name"`
+	Email            string    `gorm:"size:191;index" json:"email"`
+	Phone            string    `gorm:"size:50" json:"phone"`
+	CompanyName      string    `gorm:"size:191" json:"company_name"`
+	Industry         string    `gorm:"size:120" json:"industry"`
+	TeamSize         string    `gorm:"size:50" json:"team_size"`
+	MeetingChannel   string    `gorm:"size:64;default:'Google Meet'" json:"meeting_channel"`
+	MeetingLink      string    `gorm:"size:255" json:"meeting_link"`
+	ProductsInterest string    `gorm:"type:text" json:"products_interest"`
+	GuestEmails      string    `gorm:"type:text" json:"guest_emails"`
+	Notes            string    `gorm:"type:text" json:"notes"`
+	Status           string    `gorm:"size:30;default:'CONFIRMED';index" json:"status"`
+	SalesNotified    bool      `gorm:"default:false" json:"sales_notified"`
+	LeadNotified     bool      `gorm:"default:false" json:"lead_notified"`
+	CreatedAt        time.Time `json:"created_at"`
+	UpdatedAt        time.Time `json:"updated_at"`
+}
+
+func (DemoBooking) TableName() string {
+	return "demo_bookings"
+}

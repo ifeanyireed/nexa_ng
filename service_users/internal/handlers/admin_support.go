@@ -1064,3 +1064,227 @@ func (h *AdminSupportHandler) UpdateStaffStatus(w http.ResponseWriter, r *http.R
 
 	json.NewEncoder(w).Encode(map[string]any{"success": true})
 }
+
+// ==========================================
+// 5. DEMO BOOKINGS
+// ==========================================
+
+func (h *AdminSupportHandler) ListDemoBookings(w http.ResponseWriter, r *http.Request) {
+	w.Header().Set("Content-Type", "application/json")
+	if h.db == nil {
+		http.Error(w, `{"error": "Database service unavailable"}`, http.StatusServiceUnavailable)
+		return
+	}
+
+	var bookings []models.DemoBooking
+	query := h.db.Model(&models.DemoBooking{}).Order("start_utc ASC")
+
+	status := strings.TrimSpace(r.URL.Query().Get("status"))
+	if status != "" && status != "ALL" {
+		query = query.Where("status = ?", status)
+	}
+
+	fromStr := strings.TrimSpace(r.URL.Query().Get("from"))
+	if fromStr != "" {
+		if fromTime, err := time.Parse(time.RFC3339, fromStr); err == nil {
+			query = query.Where("end_utc >= ?", fromTime)
+		}
+	}
+
+	toStr := strings.TrimSpace(r.URL.Query().Get("to"))
+	if toStr != "" {
+		if toTime, err := time.Parse(time.RFC3339, toStr); err == nil {
+			query = query.Where("start_utc <= ?", toTime)
+		}
+	}
+
+	if err := query.Find(&bookings).Error; err != nil {
+		http.Error(w, fmt.Sprintf(`{"error": "Failed to fetch demo bookings: %s"}`, err.Error()), http.StatusInternalServerError)
+		return
+	}
+
+	json.NewEncoder(w).Encode(bookings)
+}
+
+func (h *AdminSupportHandler) GetDemoBooking(w http.ResponseWriter, r *http.Request) {
+	w.Header().Set("Content-Type", "application/json")
+	if h.db == nil {
+		http.Error(w, `{"error": "Database service unavailable"}`, http.StatusServiceUnavailable)
+		return
+	}
+
+	id := chi.URLParam(r, "id")
+	var booking models.DemoBooking
+	if err := h.db.First(&booking, "id = ? OR booking_ref = ?", id, id).Error; err != nil {
+		http.Error(w, `{"error": "Demo booking not found"}`, http.StatusNotFound)
+		return
+	}
+
+	json.NewEncoder(w).Encode(booking)
+}
+
+func (h *AdminSupportHandler) CreateDemoBooking(w http.ResponseWriter, r *http.Request) {
+	w.Header().Set("Content-Type", "application/json")
+	if h.db == nil {
+		http.Error(w, `{"error": "Database service unavailable"}`, http.StatusServiceUnavailable)
+		return
+	}
+
+	var body struct {
+		SessionType      string `json:"session_type"`
+		SessionTitle     string `json:"session_title"`
+		DurationMinutes  int    `json:"duration_minutes"`
+		StartUTC         string `json:"start_utc"`
+		EndUTC           string `json:"end_utc"`
+		Timezone         string `json:"timezone"`
+		FullName         string `json:"full_name"`
+		Email            string `json:"email"`
+		Phone            string `json:"phone"`
+		CompanyName      string `json:"company_name"`
+		Industry         string `json:"industry"`
+		TeamSize         string `json:"team_size"`
+		MeetingChannel   string `json:"meeting_channel"`
+		MeetingLink      string `json:"meeting_link"`
+		ProductsInterest string `json:"products_interest"`
+		GuestEmails      string `json:"guest_emails"`
+		Notes            string `json:"notes"`
+	}
+
+	if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
+		http.Error(w, `{"error": "Invalid request body"}`, http.StatusBadRequest)
+		return
+	}
+
+	fullName := strings.TrimSpace(body.FullName)
+	email := strings.ToLower(strings.TrimSpace(body.Email))
+	company := strings.TrimSpace(body.CompanyName)
+	if fullName == "" || email == "" || company == "" {
+		http.Error(w, `{"error": "full_name, email, and company_name are required"}`, http.StatusBadRequest)
+		return
+	}
+
+	startTime, err := time.Parse(time.RFC3339, strings.TrimSpace(body.StartUTC))
+	if err != nil {
+		http.Error(w, `{"error": "Invalid start_utc timestamp (RFC3339 required)"}`, http.StatusBadRequest)
+		return
+	}
+
+	duration := body.DurationMinutes
+	if duration <= 0 {
+		duration = 30
+	}
+
+	var endTime time.Time
+	if strings.TrimSpace(body.EndUTC) != "" {
+		endTime, err = time.Parse(time.RFC3339, strings.TrimSpace(body.EndUTC))
+		if err != nil {
+			http.Error(w, `{"error": "Invalid end_utc timestamp (RFC3339 required)"}`, http.StatusBadRequest)
+			return
+		}
+	} else {
+		endTime = startTime.Add(time.Duration(duration) * time.Minute)
+	}
+
+	if !endTime.After(startTime) {
+		http.Error(w, `{"error": "end_utc must be after start_utc"}`, http.StatusBadRequest)
+		return
+	}
+
+	var conflictCount int64
+	if err := h.db.Model(&models.DemoBooking{}).
+		Where("status != ? AND start_utc < ? AND end_utc > ?", "CANCELLED", endTime.UTC(), startTime.UTC()).
+		Count(&conflictCount).Error; err != nil {
+		http.Error(w, fmt.Sprintf(`{"error": "Failed to verify slot availability: %s"}`, err.Error()), http.StatusInternalServerError)
+		return
+	}
+	if conflictCount > 0 {
+		http.Error(w, `{"error": "Selected time slot is no longer available"}`, http.StatusConflict)
+		return
+	}
+
+	sessionType := strings.TrimSpace(body.SessionType)
+	if sessionType == "" {
+		sessionType = "full-demo"
+	}
+	sessionTitle := strings.TrimSpace(body.SessionTitle)
+	if sessionTitle == "" {
+		sessionTitle = "Full Platform Demo"
+	}
+	tz := strings.TrimSpace(body.Timezone)
+	if tz == "" {
+		tz = "Africa/Lagos"
+	}
+	channel := strings.TrimSpace(body.MeetingChannel)
+	if channel == "" {
+		channel = "Google Meet"
+	}
+
+	bookingRef := fmt.Sprintf("OFIA-DEMO-%s", strings.ToUpper(uuid.New().String()[:4]))
+	id := fmt.Sprintf("demo_%d_%s", time.Now().UnixMilli(), uuid.New().String()[:6])
+
+	booking := models.DemoBooking{
+		ID:               id,
+		BookingRef:       bookingRef,
+		SessionType:      sessionType,
+		SessionTitle:     sessionTitle,
+		DurationMinutes:  duration,
+		StartUTC:         startTime.UTC(),
+		EndUTC:           endTime.UTC(),
+		Timezone:         tz,
+		FullName:         fullName,
+		Email:            email,
+		Phone:            strings.TrimSpace(body.Phone),
+		CompanyName:      company,
+		Industry:         strings.TrimSpace(body.Industry),
+		TeamSize:         strings.TrimSpace(body.TeamSize),
+		MeetingChannel:   channel,
+		MeetingLink:      strings.TrimSpace(body.MeetingLink),
+		ProductsInterest: strings.TrimSpace(body.ProductsInterest),
+		GuestEmails:      strings.TrimSpace(body.GuestEmails),
+		Notes:            strings.TrimSpace(body.Notes),
+		Status:           "CONFIRMED",
+		CreatedAt:        time.Now().UTC(),
+		UpdatedAt:        time.Now().UTC(),
+	}
+
+	if err := h.db.Create(&booking).Error; err != nil {
+		http.Error(w, fmt.Sprintf(`{"error": "Failed to create demo booking: %s"}`, err.Error()), http.StatusInternalServerError)
+		return
+	}
+
+	w.WriteHeader(http.StatusCreated)
+	json.NewEncoder(w).Encode(map[string]any{
+		"success": true,
+		"booking": booking,
+	})
+}
+
+func (h *AdminSupportHandler) UpdateDemoBooking(w http.ResponseWriter, r *http.Request) {
+	w.Header().Set("Content-Type", "application/json")
+	if h.db == nil {
+		http.Error(w, `{"error": "Database service unavailable"}`, http.StatusServiceUnavailable)
+		return
+	}
+
+	id := chi.URLParam(r, "id")
+	if id == "" {
+		http.Error(w, `{"error": "Booking ID required"}`, http.StatusBadRequest)
+		return
+	}
+
+	var updates map[string]any
+	if err := json.NewDecoder(r.Body).Decode(&updates); err != nil {
+		http.Error(w, `{"error": "Invalid request body"}`, http.StatusBadRequest)
+		return
+	}
+
+	updates["updated_at"] = time.Now().UTC()
+	if err := h.db.Model(&models.DemoBooking{}).Where("id = ? OR booking_ref = ?", id, id).Updates(updates).Error; err != nil {
+		http.Error(w, fmt.Sprintf(`{"error": "Failed to update demo booking: %s"}`, err.Error()), http.StatusInternalServerError)
+		return
+	}
+
+	var updated models.DemoBooking
+	h.db.First(&updated, "id = ? OR booking_ref = ?", id, id)
+	json.NewEncoder(w).Encode(map[string]any{"success": true, "booking": updated})
+}

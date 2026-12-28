@@ -1,7 +1,7 @@
 # Ofia Platform — Module & Task Progress Tracker
 
-**Last Updated:** 2026-12-26  
-**Scope:** All 15 Ofia surfaces (5 Next.js web apps, 5 Go microservices, 5 Flutter mobile apps), 15 ERP `RoleKey` roles, 42 sub-module toggles, and 11 storefront verticals.  
+**Last Updated:** 2026-12-28  
+**Scope:** All 15 Ofia surfaces (5 Next.js web apps, 5 Go microservices, 5 Flutter mobile apps), 15 ERP `RoleKey` roles, 51 sub-module toggles, and 11 storefront verticals.  
 **Status Legend:** `PASSED` | `FAILED` | `BLOCKED` | `PENDING`
 
 ---
@@ -11,7 +11,7 @@
 | Task ID | Module / Area | Routes | Performable Tasks to Verify | Status |
 | :--- | :--- | :--- | :--- | :--- |
 | `OA-01` | Auth, `platform_tenants` & Dedicated DB Bootstrap | `/`, `/tenants`, `/onboarding`, `/api/admin/tenants/test-db`, `/api/admin/tenants/provision-db` | Sign in as Super Admin (`verifySuperAdminJWT`); test Neon DB connection; bootstrap dedicated tenant schema with `LOWER(tenant_slug)` indexes | `PENDING` |
-| `OA-02` | Sub-Module Toggles & Custom Domain Routing | `/tenants`, `/api/organizations/[orgId]/rbac` | Toggle `erp_modules` [12], `shop_sub_modules` [7], `mobility_sub_modules` [12], `social_sub_modules` [15], `voice_sub_modules` [8]; configure custom domain & `invalidateTenantDbCache` | `PENDING` |
+| `OA-02` | Sub-Module Toggles & Custom Domain Routing | `/tenants`, `/api/organizations/[orgId]/rbac` | Toggle `erp_modules` [13], `shop_sub_modules` [7], `mobility_sub_modules` [12], `social_sub_modules` [15], `voice_sub_modules` [8], `aec_sub_modules` [9]; configure custom domain & `invalidateTenantDbCache` | `PENDING` |
 | `OA-03` | Fleet & Support Consoles | `/fleet`, `/support` | Provision transport fleet tenant in `/fleet`; review platform support tickets & tenant diagnostics | `PENDING` |
 
 ---
@@ -27,7 +27,7 @@
 | `OE-05` | CRM, Sales Closer, Marketer & Email Blasts | `/erp/admin/crm/*`, `/erp/marketer/*`, `/erp/admin/crm/sales_closer` | Manage leads, pipeline stages, `sales_closer` scoped workspace (blocked from `lists`/`marketing`), `marketer` portal, and scheduled email blasts (`service_erp` worker) | `PENDING` |
 | `OE-06` | Strategy & Operations (6 Groups + 11-Stage Wizard) | `/erp/strategy/*`, `/erp/md/strategy`, `/erp/manager/strategy`, `/erp/employee/strategy` | Complete 11-stage mission wizard as GM; verify inbox, roadmap, calendar, campaigns, departments, deliverables, checkpoints, field-ops, intelligence & 4-value separation | `PENDING` |
 | `OE-07` | Social Media Manager (15 Sub-Modules + Multi-Brand) | `/erp/admin/social/*`, `/erp/employee/advocacy`, `/bio/[tenantSlug]`, `/api/advocacy/[tenantSlug]/[code]` | Complete 4-step wizard & `maxBrands` limits (1/1/2/5/25); test all 15 `social_sub_modules` (OAuth vault, Redis NX calendar, catalog sync stock-zero auto-pause, inbox → CRM, DM-to-order, AI studio, media, approvals, strategy sync, AP/ROAS ROI, listening, analytics PDF, creators, bio open-redirect check, advocacy) | `PENDING` |
-| `OE-08` | Ofia Voice AI (8 Sub-Modules, Voicebip-Only, 6 Verticals) | `/erp/admin/ai/{agents,wizard,knowledge,workflows,telephony,campaigns,calls,analytics,settings}`, `/voice-demo/[vertical]`, `/api/webhooks/voice/voicebip` | Complete 4-step wizard across 6 enterprise verticals (strictly zero school/education); test all 8 `voice_sub_modules`, KB sync, 13 live ERP tools, Voicebip-only DIDs, DNC (`403`), minute cap (`402`), clinical/hospitality guardrails & PDF export | `PENDING` |
+| `OE-08` | Ofia Voice AI (8 Sub-Modules, Voicebip-Only, 6 Verticals) | `/erp/admin/ai/{agents,wizard,knowledge,workflows,telephony,campaigns,calls,analytics,settings}`, `/voice-demo/[vertical]`, `/api/webhooks/voice/voicebip` | Complete 4-step wizard across 6 enterprise verticals (strictly zero school/education); test all 8 `voice_sub_modules`, KB sync, 15 live ERP tools (incl. AEC), Voicebip-only DIDs, DNC (`403`), minute cap (`402`), clinical/hospitality guardrails & PDF export | `PENDING` |
 | `OE-09` | Mobility Core & Independent Dispatch | `/erp/admin/mobility`, `/erp/admin/dispatch`, `/erp/ops/dispatch` | Verify Fleet Command (`ops`), vehicles, drivers, routes, pricing engine (`finance`) & independent dispatch waybill assignment to `mobile_rider` | `PENDING` |
 | `OE-10` | Executive Command & User/Staff Governance | `/erp/admin`, `/erp/admin/components`, `/erp/admin/users`, `/erp/admin/users/departments`, `/erp/admin/users/mass-messaging` | Verify Admin Command Center KPIs, 15-role staff invites, `assignedPages` assignment, departmental hierarchy & mass messaging | `PENDING` |
 | `OE-11` | Ofia Marketplace Manager | `/erp/admin/marketplace/{,shop,bookings,leads,deals,articles,articles/new,availability,messages,analytics,profile,wallet,settings}` | Publish deals/articles, manage booking availability, reply in `/messages`, inspect `/wallet` & sync with `ofia_compass` & `service_marketplace` | `PENDING` |
@@ -35,6 +35,8 @@
 | `OE-13` | Public ERP & Candidate Portals | `/careers/*`, `/awards/[tenantSlug]/[year]`, `/quests/[slug]`, `/quests/[slug]/scoreboard`, `/crm/unsubscribe` | Verify job application, token interview/offer/onboarding, cert hash verification, public awards voting, quest scoreboard & email unsubscribe suppression | `PENDING` |
 | `OE-14` | Shop 7 Sub-Modules & Verticalized Route Sync | `/erp/admin/shop/{catalog,services,orders,store,pos,inventory,referrals}` & `/erp/admin/shop/[vertical]/*` | Verify all 7 `shop_sub_modules`, `nexa_tenant_vertical` `307` middleware redirect, `cashier` vs `inventory_officer` isolation & `ofia_storefront` sync | `PENDING` |
 | `OE-15` | Mobility 6 Service Sub-Modules & Compliance Hub | `/erp/admin/mobility/maintenance`, `/erp/admin/mobility/services/{shuttle,interstate,on-demand,rental,school,staff}` | Verify inspection/statutory papers compliance warnings in `maintenance` and all 6 transport service configurations synced with `mobile_go` & `mobile_driver` | `PENDING` |
+| `OE-16` | Ofia AEC Practice Manager — Core Studio, RIBA Stage Gates, Fees/VAT/WHT & Project P&L | `/erp/admin/aec`, `/erp/admin/aec/{projects,projects/[id],fees,utilization}`, `/erp/employee/aec` | Verify CRM deal-to-project conversion, RIBA 0–7 stage gates, ARCON/COREN/NIQS scale of fees, Variation Orders, Redis-locked idempotent AR invoice sync (`409` on duplicate) with FIRS 7.5% VAT + WHT, staff timesheets, reimbursable expenses & Project P&L | `PENDING` |
+| `OE-17` | Ofia AEC Practice Manager — Drawings/QR, Site Ops, IPCs, Sub-Consultants, Compliance & External Portals | `/erp/admin/aec/{drawings,site,ipcs,consultants,compliance}`, `/erp/client`, `/aec/verify/[qrToken]`, `/aec/collaborate/[token]` | Verify drawing revision supersede & QR `AFC`/`SUPERSEDED` check, numbered PDF transmittals, site reports/RFIs/submittals/AI-EI/snags, sequential IPC certification (`qs_verified` gate), deliverable-gated sub-consultant AP bills, LASPPPA/ARCON/COREN/PII compliance, `/erp/client` approvals & hashed collaborator token expiry/revocation | `PENDING` |
 
 ---
 
@@ -56,7 +58,8 @@
 | `OS-12` | Vertical: General Retail & Specialty (`retail`) | `/retail`, `/retail/catalog`, `/retail/product/[id]`, `/retail/customization` | Verify multi-department catalog, custom bundle/engraving configuration, referral redemption & sync to `ofia_erp` `/erp/admin/shop/retail/*` | `PENDING` |
 | `OS-13` | Vertical: Courier & Fleet Dispatch (`dispatch`) | `/dispatch`, `/dispatch/confirmed` | Verify pickup/dropoff rate quote, waybill generation (`/dispatch/confirmed`) & live sync to `ofia_erp` Dispatch, `service_logistics` & `mobile_rider` | `PENDING` |
 | `OC-01` | Ofia Compass Discovery Portal | `/` | Browse hyper-local businesses & verified services; filter and search marketplace listings | `PENDING` |
-| `OL-01` | Ofia Landing & Onboarding | `/` | Verify marketing pages, zero Unsplash assets, and tenant/vertical onboarding entrypoints | `PENDING` |
+| `OL-01` | Ofia Landing & Onboarding | `/`, `/products`, `/pricing`, `/onboarding`, `/waitlist`, `/blog` | Verify marketing pages, zero Unsplash assets, and tenant/vertical onboarding entrypoints | `PENDING` |
+| `OL-02` | Ofia Landing — Agency Services & Demo Scheduler | `/agency`, `/book`, `/api/book`, `/api/book/availability`, `/api/book/ics` | Verify `/agency` packages deep-link into `/book?session=agency-consultation`; test all 4 session types, WAT cross-timezone slot picker, `409` overlap conflict guard, `sales@ofia.ng` + lead SMTP/`.ics` invite delivery & Google/Outlook/Microsoft 365/Apple/Yahoo calendar links | `PENDING` |
 
 ---
 
@@ -64,7 +67,7 @@
 
 | Task ID | Module / Area | Routes | Performable Tasks to Verify | Status |
 | :--- | :--- | :--- | :--- | :--- |
-| `GS-01` | `service_users` (`:8081`) | `/health`, `/api/v1/auth/*`, `/api/v1/organizations/*` | Verify `go test ./...`, JWT issuance/parity, `Organization`/`WorkspaceMember`, and `SubscriptionHelper` tier quotas | `PENDING` |
+| `GS-01` | `service_users` (`:8081`) | `/health`, `/api/v1/auth/*`, `/api/v1/organizations/*`, `/api/v1/demo-bookings` | Verify `go test ./...`, JWT issuance/parity, `Organization`/`WorkspaceMember`, `SubscriptionHelper` tier quotas, and `DemoBooking` CRUD + overlap guard | `PENDING` |
 | `GS-02` | `service_ai` (`:8082`) | `/health`, `/api/v1/ai/*` | Verify `go build ./...`, autonomous AI GTM agents, model gateway, lead intelligence & voice integration | `PENDING` |
 | `GS-03` | `service_marketplace` (`:8083`) | `/health`, `/api/v1/marketplace/*` | Verify `go build ./...`, service discovery, bookings, and live messaging endpoints | `PENDING` |
 | `GS-04` | `service_erp` (`:8084`) | `/healthz`, `/api/v1/erp/*` | Verify `go build ./...`, `"User"`/`"Department"`, appraisals, quests, `StartScheduledBlastWorker`, accounting tables | `PENDING` |

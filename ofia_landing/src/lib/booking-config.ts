@@ -1,5 +1,9 @@
 export interface DemoSessionType {
-  id: "full-demo" | "enterprise-deep-dive" | "quick-discovery";
+  id:
+    | "full-demo"
+    | "agency-consultation"
+    | "enterprise-deep-dive"
+    | "quick-discovery";
   title: string;
   durationMinutes: number;
   badge?: string;
@@ -14,6 +18,14 @@ export const DEMO_SESSION_TYPES: DemoSessionType[] = [
     badge: "Most Popular",
     summary:
       "Live walkthrough of Storefronts, Enterprise ERP, offline-edge POS, and Logistics dispatch.",
+  },
+  {
+    id: "agency-consultation",
+    title: "Agency & Managed Services Consultation",
+    durationMinutes: 45,
+    badge: "Done-For-You",
+    summary:
+      "Done-for-you storefront launch, social commerce & DM-to-Order growth, ERP/POS migration, and Voice AI deployment.",
   },
   {
     id: "enterprise-deep-dive",
@@ -100,6 +112,7 @@ export const PRODUCT_INTEREST_OPTIONS = [
   "Ofia AI Voice Agent",
   "HR & Payroll",
   "CRM & Marketing",
+  "Agency & Managed Services (Done-For-You)",
 ];
 
 export interface BusyInterval {

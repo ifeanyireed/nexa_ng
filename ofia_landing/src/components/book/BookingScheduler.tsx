@@ -159,7 +159,7 @@ export function BookingScheduler() {
     useState<ConfirmedBookingResponse | null>(null);
   const [copiedSummary, setCopiedSummary] = useState(false);
 
-  // Detect browser timezone on mount
+  // Detect browser timezone & optional ?session= / ?package= pre-selection on mount
   useEffect(() => {
     try {
       const detected = Intl.DateTimeFormat().resolvedOptions().timeZone;
@@ -169,6 +169,34 @@ export function BookingScheduler() {
       }
     } catch {
       // keep Africa/Lagos default
+    }
+
+    try {
+      const params = new URLSearchParams(window.location.search);
+      const sessionParam = params.get("session")?.trim();
+      if (sessionParam) {
+        const matched = DEMO_SESSION_TYPES.find((s) => s.id === sessionParam);
+        if (matched) {
+          setSelectedSession(matched);
+          if (matched.id === "agency-consultation") {
+            setProductsInterest((prev) =>
+              prev.includes("Agency & Managed Services (Done-For-You)")
+                ? prev
+                : [...prev, "Agency & Managed Services (Done-For-You)"]
+            );
+          }
+        }
+      }
+
+      const pkgParam = params.get("package")?.trim();
+      if (pkgParam) {
+        const pkgLabel = pkgParam.replace(/[-_]+/g, " ").trim();
+        setNotes((prev) =>
+          prev ? prev : `Interested in Agency Package: ${pkgLabel}`
+        );
+      }
+    } catch {
+      // ignore query parsing errors
     }
   }, []);
 

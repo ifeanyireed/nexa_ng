@@ -22,7 +22,7 @@ import {
 } from "lucide-react";
 
 export default function FoodStorefrontView() {
-  const { store: dynamicStore, isFeatureEnabled, tenantSlug, handshake } = useStorefrontTenant();
+  const { store: dynamicStore, isFeatureEnabled, tenantSlug, handshake, isDispatchEnabled } = useStorefrontTenant();
   const store = dynamicStore || MOCK_STORES.food;
   const config = handshake?.storefrontConfig;
   const { products: foodProducts, isLiveMerchantCatalog } = useStorefrontProducts("food");
@@ -121,7 +121,7 @@ export default function FoodStorefrontView() {
               description={store.description || "Gourmet slow-roasted meats, fragrant jollof dishes, and artisanal pastries prepared fresh to order."}
               ctaLabel={canBookServices ? "Reserve Chef Table / Catering" : "Explore Dining Menu"}
               ctaHref={canBookServices ? `/food/custom-order${tenantQuery}` : `/food/menu${tenantQuery}`}
-              footnote="Cooked Fresh To Order · Thermal Dispatch Guarantee"
+              footnote={isDispatchEnabled ? "Cooked Fresh To Order · Thermal Dispatch Guarantee" : "Cooked Fresh To Order · Express Delivery"}
               image={store.coverImage || "https://images.unsplash.com/photo-1504674900247-0877df9cc836?auto=format&fit=crop&w=1200&q=80"}
               imageAlt={`${store.name} Culinary Offerings`}
               badge={tenantSlug ? undefined : "Signature Kitchen"}

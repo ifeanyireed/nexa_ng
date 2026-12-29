@@ -17,7 +17,7 @@ import { useStorefrontProducts } from "@/hooks/useStorefrontProducts";
 import { ArrowRight, Shirt, Scissors, Shield, Ruler, Truck, RefreshCw, WifiOff } from "lucide-react";
 
 export default function FashionStorefrontView() {
-  const { store: dynamicStore, isFeatureEnabled, tenantSlug, handshake } = useStorefrontTenant();
+  const { store: dynamicStore, isFeatureEnabled, tenantSlug, handshake, isDispatchEnabled } = useStorefrontTenant();
   const store = dynamicStore || MOCK_STORES.fashion;
   const config = handshake?.storefrontConfig;
   const { products: fashionProducts, isLiveMerchantCatalog, error: productsError, refetch: refetchProducts } = useStorefrontProducts("fashion");
@@ -190,11 +190,13 @@ export default function FashionStorefrontView() {
               description: "Sustainable raw textiles",
               icon: <Scissors className="w-7 h-7 text-amber-600 shrink-0" />,
             },
-            {
-              title: "Ofia Dispatch",
-              description: "Express doorstep delivery",
-              icon: <Truck className="w-7 h-7 text-amber-600 shrink-0" />,
-            },
+            ...(isDispatchEnabled
+              ? [{
+                  title: "Ofia Dispatch",
+                  description: "Express doorstep delivery",
+                  icon: <Truck className="w-7 h-7 text-amber-600 shrink-0" />,
+                }]
+              : []),
             {
               title: "Free Exchanges",
               description: "7-day fit guarantee",

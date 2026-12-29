@@ -17,7 +17,7 @@ import {
 } from "lucide-react";
 
 export default function RetailCustomizationPage() {
-  const { store: dynamicStore, tenantSlug, isFeatureEnabled } = useStorefrontTenant();
+  const { store: dynamicStore, tenantSlug, isFeatureEnabled, isDispatchEnabled } = useStorefrontTenant();
   const store = dynamicStore || MOCK_STORES.retail;
 
   const services = MOCK_SERVICES.filter((s) => s.vertical === "retail");
@@ -107,7 +107,9 @@ export default function RetailCustomizationPage() {
               <p className="text-xs sm:text-sm text-stone-600 max-w-md mx-auto leading-relaxed">
                 {activeTab === "registry"
                   ? `Your ${registryType} registry "${registryTitle || "Celebration Registry"}" is now active. Share your unique link with guests for automated doorstep fulfillment and wax-sealed wrapping.`
-                  : "Our master engraver has reviewed your dedication text. We will craft the laser plate and confirm packaging proof via WhatsApp before dispatch."}
+                  : (isDispatchEnabled
+                      ? "Our master engraver has reviewed your dedication text. We will craft the laser plate and confirm packaging proof via WhatsApp before dispatch."
+                      : "Our master engraver has reviewed your dedication text. We will craft the laser plate and confirm packaging proof via WhatsApp before delivery.")}
               </p>
             </div>
 

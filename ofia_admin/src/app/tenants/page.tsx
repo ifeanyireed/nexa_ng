@@ -438,6 +438,8 @@ function TenantManagementContent() {
                     orders: true,
                     store: true,
                     referrals: true,
+                    storefront_dispatch: true,
+                    storefront_escrow: true,
                   },
               mobilitySubModules: (rawMobilitySubs && typeof rawMobilitySubs === "object" && Object.keys(rawMobilitySubs).length > 0)
                 ? rawMobilitySubs
@@ -827,6 +829,8 @@ function TenantManagementContent() {
       orders: true,
       store: true,
       referrals: true,
+      storefront_dispatch: true,
+      storefront_escrow: true,
     };
     const newStatus = !currentSubs[subKey];
     const updatedSubs = { ...currentSubs, [subKey]: newStatus };

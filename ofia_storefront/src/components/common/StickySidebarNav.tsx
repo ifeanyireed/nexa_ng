@@ -62,7 +62,7 @@ type ValidVertical = (typeof VALID_VERTICALS)[number];
 export default function StickySidebarNav() {
   const pathname = usePathname();
   const { totalCount, setIsCartOpen, isCartOpen, activeVertical, setActiveVertical } = useCart();
-  const { vertical: tenantVertical, store: dynamicStore, tenantSlug } = useStorefrontTenant();
+  const { vertical: tenantVertical, store: dynamicStore, tenantSlug, isDispatchEnabled, isEscrowEnabled } = useStorefrontTenant();
   const { buyer, isAuthenticated, requireAuthModal } = useBuyerAuth();
 
   // Slide-over drawers state
@@ -429,7 +429,9 @@ export default function StickySidebarNav() {
       if (lower.includes("sizing") || lower.includes("size") || lower.includes("fit")) {
         replyText = `Our pieces follow bespoke contemporary tailoring. You can see exact garment measurements on each catalog item, or schedule a fitting with our master tailor via the Calendar icon.`;
       } else if (lower.includes("delivery") || lower.includes("dispatch") || lower.includes("shipping") || lower.includes("lagos")) {
-        replyText = `We dispatch directly from our Lekki showroom with live GPS courier tracking across Nigeria. Lagos deliveries arrive within 24-48 hours, with same-day express dispatch available!`;
+        replyText = isDispatchEnabled
+          ? `We dispatch directly from our Lekki showroom with live GPS courier tracking across Nigeria. Lagos deliveries arrive within 24-48 hours, with same-day express dispatch available!`
+          : `We deliver from our store across Nigeria. Lagos deliveries typically arrive within 24-48 hours!`;
       } else if (lower.includes("return") || lower.includes("exchange") || lower.includes("refund")) {
         replyText = `All purchases are backed by Ofia Buyer Protection. If you need a size exchange or refund, you can request it anytime via the Store Wallet icon in the left menu!`;
       } else if (lower.includes("custom") || lower.includes("tailor") || lower.includes("book") || lower.includes("appointment")) {
@@ -487,7 +489,7 @@ export default function StickySidebarNav() {
 
   const quickPrompts = [
     "What is your sizing guide?",
-    "How fast is dispatch in Lagos?",
+    isDispatchEnabled ? "How fast is dispatch in Lagos?" : "What are your delivery times?",
     "Can I book a custom fitting?",
     "What is your return policy?",
   ];
@@ -1171,7 +1173,7 @@ export default function StickySidebarNav() {
               <Link href="/account" className="text-zinc-900 font-semibold hover:underline">
                 View Complete Account History
               </Link>
-              <span>Instant Escrow Return</span>
+              <span>{isEscrowEnabled ? "Instant Escrow Return" : "Store Credit & Returns"}</span>
             </div>
           </aside>
         </div>

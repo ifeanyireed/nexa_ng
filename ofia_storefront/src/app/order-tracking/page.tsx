@@ -35,7 +35,7 @@ import { StorefrontOrderPayload } from "@/types/storefront";
 function TrackingContent() {
   const searchParams = useSearchParams();
   const router = useRouter();
-  const { tenantSlug: contextSlug, store, handshake } = useStorefrontTenant();
+  const { tenantSlug: contextSlug, store, handshake, isDispatchEnabled, isEscrowEnabled } = useStorefrontTenant();
 
   const urlRef = searchParams.get("ref") || searchParams.get("orderNumber") || searchParams.get("id");
   const tenantParam = searchParams.get("tenant") || contextSlug || "";
@@ -102,22 +102,24 @@ function TrackingContent() {
           setLastChecked(new Date());
           setSecondsAgo(0);
 
-          // Concurrently fetch dynamic GPS dispatch telemetry for active tenant
+          // Concurrently fetch dynamic GPS dispatch telemetry for active tenant (only when Dispatch is enabled)
           const effTenant = data.order.tenantSlug || activeTenantSlug;
           if (effTenant) {
-            try {
-              const dispatchRes = await fetch(
-                `/api/storefront/dispatch?ref=${encodeURIComponent(refToFetch.trim())}&tenant=${encodeURIComponent(effTenant)}`,
-                { cache: "no-store" }
-              );
-              if (dispatchRes.ok) {
-                const dispatchData = await dispatchRes.json();
-                if (dispatchData.success && dispatchData.logistics) {
-                  setDispatchInfo(dispatchData.logistics);
+            if (isDispatchEnabled) {
+              try {
+                const dispatchRes = await fetch(
+                  `/api/storefront/dispatch?ref=${encodeURIComponent(refToFetch.trim())}&tenant=${encodeURIComponent(effTenant)}`,
+                  { cache: "no-store" }
+                );
+                if (dispatchRes.ok) {
+                  const dispatchData = await dispatchRes.json();
+                  if (dispatchData.success && dispatchData.logistics) {
+                    setDispatchInfo(dispatchData.logistics);
+                  }
                 }
+              } catch (dErr) {
+                console.warn("[Telemetry] Non-fatal dispatch fetch notice:", dErr);
               }
-            } catch (dErr) {
-              console.warn("[Telemetry] Non-fatal dispatch fetch notice:", dErr);
             }
 
             try {
@@ -154,7 +156,7 @@ function TrackingContent() {
               }
             } catch {}
           }
-        } else {
+        } else if (isDispatchEnabled) {
           // Direct dispatch shipment lookup fallback
           try {
             const dispatchRes = await fetch(
@@ -289,7 +291,7 @@ function TrackingContent() {
   // Build dynamic milestone steps according to real-time order.status
   const currentStatus = order?.status || "IN_PREPARATION";
 
-  const isEscrowOrder = Boolean((order as any)?.isEscrow ?? (order as any)?.is_escrow ?? false);
+  const isEscrowOrder = isEscrowEnabled && Boolean((order as any)?.isEscrow ?? (order as any)?.is_escrow ?? false);
   const isStep1Done = true; // Payment confirmed upon order entry
   const isStep2Done = currentStatus === "READY_DISPATCH" || currentStatus === "DELIVERED";
   const isStep2Active = currentStatus === "IN_PREPARATION" || currentStatus === "PENDING" || currentStatus === "CONFIRMED";
@@ -303,7 +305,7 @@ function TrackingContent() {
       time: order?.createdAt || "Verified",
       desc: isEscrowOrder
         ? "Merchant received order. Payment held securely in Ofia Escrow Vault."
-        : "Merchant received order. Direct payment split confirmed into merchant ledger.",
+        : "Merchant received order. Direct payment confirmed.",
       completed: isStep1Done,
       current: false,
     },
@@ -311,7 +313,9 @@ function TrackingContent() {
       title: "Merchant Atelier Preparation",
       time: isStep2Done ? "Completed" : isStep2Active ? "In Progress" : "Queued",
       desc: isStep2Done
-        ? "Items verified, quality inspected & packaged for dispatch handover."
+        ? (isDispatchEnabled
+            ? "Items verified, quality inspected & packaged for dispatch handover."
+            : "Items verified, quality inspected & packaged for delivery.")
         : isStep2Active
         ? "Merchant atelier is gathering merchandise and sealing delivery box."
         : "Order awaiting merchant atelier processing slot.",
@@ -319,13 +323,17 @@ function TrackingContent() {
       current: isStep2Active,
     },
     {
-      title: "Ofia Dispatch · Picked Up & In Transit",
+      title: isDispatchEnabled ? "Ofia Dispatch · Picked Up & In Transit" : "Out for Delivery",
       time: isStep3Done ? "Completed" : isStep3Active ? "On Road" : "Awaiting Handover",
       desc: isStep3Active
-        ? "Rider assigned: Chidi Okeke (Yamaha Force · Plate: KJA-482-XA). En route to delivery address."
+        ? (isDispatchEnabled
+            ? "Rider assigned: Chidi Okeke (Yamaha Force · Plate: KJA-482-XA). En route to delivery address."
+            : "Order is en route to your delivery address.")
         : isStep3Done
         ? "Parcel picked up and completed route."
-        : "Logistics rider assigned; awaiting atelier dispatch readiness.",
+        : (isDispatchEnabled
+            ? "Logistics rider assigned; awaiting atelier dispatch readiness."
+            : "Awaiting delivery handover from the merchant."),
       completed: isStep3Done,
       current: isStep3Active,
     },
@@ -338,7 +346,7 @@ function TrackingContent() {
           : "Recipient confirmed receipt. Order finalized."
         : isEscrowOrder
         ? `Recipient OTP verification code: ${order?.id ? order.id.slice(-4).toUpperCase() : "8291"}. Present to rider upon arrival.`
-        : "Delivery confirmation upon rider arrival.",
+        : "Delivery confirmation upon arrival.",
       completed: isStep4Done,
       current: false,
     },
@@ -473,7 +481,7 @@ function TrackingContent() {
             <div>
               <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-blue-50 text-blue-700 text-xs font-bold uppercase tracking-wider mb-2 border border-blue-200">
                 <Truck className="w-3.5 h-3.5" />
-                <span>Live GPS Dispatch Tracking</span>
+                <span>{isDispatchEnabled ? "Live GPS Dispatch Tracking" : "Order Status Tracking"}</span>
               </div>
               <h1 className="font-dropa text-2xl sm:text-3xl font-bold text-zinc-900">
                 Order #{order.orderNumber}
@@ -498,7 +506,7 @@ function TrackingContent() {
           <div className="space-y-6">
             <div className="flex items-center justify-between">
               <h2 className="text-xs font-bold uppercase tracking-wider text-stone-400">
-                Real-Time Dispatch Timeline
+                {isDispatchEnabled ? "Real-Time Dispatch Timeline" : "Order Progress Timeline"}
               </h2>
               <span className="text-[11px] text-stone-400 font-mono">
                 Storefront Channel: {order.channel}
@@ -599,8 +607,9 @@ function TrackingContent() {
                   Tender: <strong className="uppercase">{order.paymentMethod || "Card"}</strong> ·{" "}
                   Mode:{" "}
                   <strong className="uppercase">
-                    {paymentInfo?.transaction?.payment_mode ||
-                      (isEscrowOrder ? "protected_escrow" : "standard")}
+                    {isEscrowEnabled
+                      ? (paymentInfo?.transaction?.payment_mode || (isEscrowOrder ? "protected_escrow" : "standard"))
+                      : "standard"}
                   </strong>{" "}
                   · Ref:{" "}
                   <strong className="font-mono">
@@ -617,7 +626,7 @@ function TrackingContent() {
           </div>
 
           {/* Protected Payment (Escrow Custody, Buyer Confirmation & Dispute Actions) */}
-          {(isEscrowOrder || paymentInfo?.escrowCase) && (
+          {isEscrowEnabled && (isEscrowOrder || paymentInfo?.escrowCase) && (
             <div className="p-5 sm:p-6 rounded-2xl bg-blue-50/60 border border-blue-200 space-y-4">
               <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 border-b border-blue-200/80 pb-3">
                 <div className="flex items-center gap-2">
@@ -872,18 +881,20 @@ function TrackingContent() {
                 <div className="flex items-center gap-2">
                   <CheckCheck className="w-4 h-4 text-emerald-600" />
                   <span>
-                    Order confirmation dispatched to <strong>{order.customerEmail || order.customerPhone}</strong>
+                    {isDispatchEnabled
+                      ? <>Order confirmation dispatched to <strong>{order.customerEmail || order.customerPhone}</strong></>
+                      : <>Order confirmation sent to <strong>{order.customerEmail || order.customerPhone}</strong></>}
                   </span>
                 </div>
                 <span className="text-[10px] font-mono px-2 py-0.5 rounded bg-emerald-50 text-emerald-700 font-semibold border border-emerald-200">
-                  DISPATCHED
+                  {isDispatchEnabled ? "DISPATCHED" : "SENT"}
                 </span>
               </div>
             )}
           </div>
 
-          {/* Live GPS Radar & Telemetry Mobility Canvas */}
-          {(() => {
+          {/* Live GPS Radar & Telemetry Mobility Canvas (hidden when Ofia Dispatch is deactivated) */}
+          {isDispatchEnabled && (() => {
             const telemetry = dispatchInfo?.telemetry;
             const courier = dispatchInfo?.courier || {
               name: "Chidi Okeke",
@@ -1167,7 +1178,7 @@ function TrackingContent() {
             <div className="flex items-center gap-2">
               <ShieldCheck className="w-4 h-4 text-emerald-600 shrink-0" />
               <span>
-                {isEscrowOrder ? (
+                {isEscrowOrder && isEscrowEnabled ? (
                   <>Funds held securely in <strong>Ofia Escrow</strong> until successful recipient OTP verification.</>
                 ) : (
                   <>Direct merchant settlement verified. <strong>100% Cleared Payment</strong> credited to merchant wallet.</>

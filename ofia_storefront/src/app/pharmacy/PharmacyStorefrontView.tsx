@@ -26,7 +26,7 @@ import {
 } from "lucide-react";
 
 export default function PharmacyStorefrontView() {
-  const { store: dynamicStore, isFeatureEnabled, tenantSlug, handshake } = useStorefrontTenant();
+  const { store: dynamicStore, isFeatureEnabled, tenantSlug, handshake, isDispatchEnabled } = useStorefrontTenant();
   const store = dynamicStore || MOCK_STORES["pharmacy"];
   const config = handshake?.storefrontConfig;
   const { products, isLiveMerchantCatalog } = useStorefrontProducts("pharmacy");
@@ -161,13 +161,15 @@ export default function PharmacyStorefrontView() {
               <p className="text-xs text-stone-500 mt-0.5">Consultation & dosage advice</p>
             </div>
           </div>
-          <div className="p-5 rounded-2xl bg-white border border-stone-200/80 shadow-xs flex items-center gap-3.5">
-            <Clock className="w-7 h-7 text-teal-700 shrink-0" />
-            <div>
-              <h4 className="text-sm sm:text-base font-bold text-zinc-900">Emergency Dispatch</h4>
-              <p className="text-xs text-stone-500 mt-0.5">Rapid 45-min courier delivery</p>
+          {isDispatchEnabled && (
+            <div className="p-5 rounded-2xl bg-white border border-stone-200/80 shadow-xs flex items-center gap-3.5">
+              <Clock className="w-7 h-7 text-teal-700 shrink-0" />
+              <div>
+                <h4 className="text-sm sm:text-base font-bold text-zinc-900">Emergency Dispatch</h4>
+                <p className="text-xs text-stone-500 mt-0.5">Rapid 45-min courier delivery</p>
+              </div>
             </div>
-          </div>
+          )}
         </section>
 
         {/* Featured Medications Catalog */}

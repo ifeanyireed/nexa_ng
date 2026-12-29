@@ -51,6 +51,9 @@ export async function GET(request: NextRequest) {
       const r = rows[0];
       const customConfig = (r.storefront_config && typeof r.storefront_config === "object") ? r.storefront_config : {};
       const verticalKey: VerticalType = (r.vertical as VerticalType) || (customConfig.vertical as VerticalType) || detectTenantVerticalFromSlug(tenantSlug);
+      const rawShopSubs = (r.shop_sub_modules && typeof r.shop_sub_modules === "object") ? r.shop_sub_modules : {};
+      const isStorefrontDispatchEnabled = rawShopSubs.storefront_dispatch !== false;
+      const isStorefrontEscrowEnabled = rawShopSubs.storefront_escrow !== false;
 
       const handshake: TenantStorefrontHandshake = {
         tenantId: r.id || `org-${tenantSlug}`,
@@ -62,7 +65,7 @@ export async function GET(request: NextRequest) {
         provisioning: {
           isShopEnabled: true,
           planTier: (r.plan_tier as any) || "GROWTH",
-          shopSubModules: r.shop_sub_modules || {
+          shopSubModules: {
             pos: true,
             inventory: true,
             catalog: true,
@@ -70,6 +73,9 @@ export async function GET(request: NextRequest) {
             orders: true,
             store: true,
             referrals: true,
+            ...rawShopSubs,
+            storefront_dispatch: isStorefrontDispatchEnabled,
+            storefront_escrow: isStorefrontEscrowEnabled,
           },
         },
         storefrontConfig: {
@@ -88,7 +94,7 @@ export async function GET(request: NextRequest) {
             whatsapp: customConfig.contact?.whatsapp || "",
             operatingHours: customConfig.contact?.operatingHours || "Mon-Sat: 9am - 8pm WAT",
           },
-          allowEscrow: customConfig.allowEscrow,
+          allowEscrow: isStorefrontEscrowEnabled ? customConfig.allowEscrow : false,
           sectionVisibility: {
             hero: customConfig.sectionVisibility?.hero !== false,
             collections: customConfig.sectionVisibility?.collections !== false,
@@ -97,8 +103,10 @@ export async function GET(request: NextRequest) {
             services: customConfig.sectionVisibility?.services !== false,
             featureBanner: customConfig.sectionVisibility?.featureBanner !== false,
             reviews: customConfig.sectionVisibility?.reviews !== false,
-            dispatchBooking: customConfig.sectionVisibility?.dispatchBooking !== false,
-            escrowOption: customConfig.sectionVisibility?.escrowOption ?? customConfig.allowEscrow,
+            dispatchBooking: isStorefrontDispatchEnabled && customConfig.sectionVisibility?.dispatchBooking !== false,
+            escrowOption: isStorefrontEscrowEnabled
+              ? (customConfig.sectionVisibility?.escrowOption ?? customConfig.allowEscrow)
+              : false,
             announcement: customConfig.sectionVisibility?.announcement ?? customConfig.announcement?.enabled,
           },
           announcement: customConfig.announcement || { enabled: false, text: "", link: "" },
@@ -183,7 +191,7 @@ export async function GET(request: NextRequest) {
         provisioning: {
           isShopEnabled: orgData?.shopEnabled ?? true,
           planTier: orgData?.plan_tier || orgData?.planTier || "GROWTH",
-          shopSubModules: orgData?.shopSubModules || orgData?.shop_sub_modules || {
+          shopSubModules: {
             pos: true,
             inventory: true,
             catalog: true,
@@ -191,6 +199,9 @@ export async function GET(request: NextRequest) {
             orders: true,
             store: true,
             referrals: true,
+            storefront_dispatch: true,
+            storefront_escrow: true,
+            ...(orgData?.shopSubModules || orgData?.shop_sub_modules || {}),
           },
         },
         storefrontConfig: {

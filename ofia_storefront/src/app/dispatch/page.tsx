@@ -35,7 +35,7 @@ import { useStorefrontTenant } from "@/context/StorefrontTenantContext";
 function DispatchBookingContent() {
   const router = useRouter();
   const searchParams = useSearchParams();
-  const { tenantSlug, store, handshake } = useStorefrontTenant();
+  const { tenantSlug, store, handshake, isDispatchEnabled } = useStorefrontTenant();
 
   // Branding context
   const activeTenantSlug = (tenantSlug || searchParams.get("tenant") || "").toLowerCase().trim();
@@ -177,6 +177,29 @@ function DispatchBookingContent() {
       setIsSubmitting(false);
     }
   };
+
+  if (!isDispatchEnabled) {
+    return (
+      <div className="min-h-screen bg-stone-50 flex items-center justify-center p-6">
+        <div className="max-w-md w-full bg-white rounded-3xl border border-stone-200 shadow-sm p-8 text-center space-y-4">
+          <div className="w-12 h-12 rounded-2xl bg-stone-100 text-stone-500 flex items-center justify-center mx-auto">
+            <Package className="w-6 h-6" />
+          </div>
+          <h1 className="text-xl font-bold text-stone-900">Delivery Booking Unavailable</h1>
+          <p className="text-xs text-stone-600 leading-relaxed">
+            Courier booking is not enabled on this storefront. Please return to the store to browse products or manage your orders.
+          </p>
+          <Link
+            href={activeTenantSlug ? `/?tenant=${encodeURIComponent(activeTenantSlug)}` : "/"}
+            className="inline-flex items-center gap-2 px-5 py-2.5 rounded-full bg-zinc-900 text-white text-xs font-bold hover:bg-zinc-800 transition-colors"
+          >
+            <ChevronLeft className="w-4 h-4" />
+            <span>Back to Storefront</span>
+          </Link>
+        </div>
+      </div>
+    );
+  }
 
   return (
     <div className="min-h-screen bg-stone-50/60 text-[#111318] py-8 px-4 sm:px-6 lg:px-8">

@@ -222,6 +222,8 @@ export function getDefaultModulesForVertical(vertical: string = "retail", planTi
         orders: !isMobility,
         store: !isMobility,
         referrals: false,
+        storefront_dispatch: !isMobility,
+        storefront_escrow: !isMobility,
       },
       mobilitySubModules: {
         ops: isMobility,
@@ -271,6 +273,8 @@ export function getDefaultModulesForVertical(vertical: string = "retail", planTi
         orders: !isMobility,
         store: !isMobility,
         referrals: false,
+        storefront_dispatch: !isMobility,
+        storefront_escrow: !isMobility,
       },
       mobilitySubModules: {
         ops: isMobility,
@@ -320,6 +324,8 @@ export function getDefaultModulesForVertical(vertical: string = "retail", planTi
         orders: true,
         store: true,
         referrals: true,
+        storefront_dispatch: true,
+        storefront_escrow: true,
       },
       mobilitySubModules: {
         ops: isMobility || normTier === "ENTERPRISE",
@@ -378,6 +384,8 @@ export function getDefaultModulesForVertical(vertical: string = "retail", planTi
         orders: true,
         store: true,
         referrals: true,
+        storefront_dispatch: true,
+        storefront_escrow: true,
       },
       mobilitySubModules: {
         ops: false,
@@ -523,6 +531,8 @@ export function getDefaultModulesForVertical(vertical: string = "retail", planTi
       orders: true,
       store: true,
       referrals: true,
+      storefront_dispatch: true,
+      storefront_escrow: true,
     },
     mobilitySubModules: {
       ops: false,

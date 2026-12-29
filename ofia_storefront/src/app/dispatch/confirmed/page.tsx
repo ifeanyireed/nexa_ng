@@ -24,7 +24,7 @@ import { useStorefrontTenant } from "@/context/StorefrontTenantContext";
 function DispatchConfirmedContent() {
   const searchParams = useSearchParams();
   const router = useRouter();
-  const { tenantSlug, store } = useStorefrontTenant();
+  const { tenantSlug, store, isDispatchEnabled } = useStorefrontTenant();
 
   const waybillRef = searchParams.get("ref") || "OFIA-DP-782910";
   const deliveryOtp = searchParams.get("otp") || "4819";
@@ -56,6 +56,29 @@ function DispatchConfirmedContent() {
 
   const shareText = `Hi ${recipientName}, I have dispatched a parcel to you via ${storeDisplayName}.\n\n📦 Waybill: ${waybillRef}\n🔑 Delivery OTP: ${deliveryOtp}\n📍 Track Live Delivery: ${trackingUrl}`;
   const whatsappShareUrl = `https://wa.me/?text=${encodeURIComponent(shareText)}`;
+
+  if (!isDispatchEnabled) {
+    return (
+      <div className="min-h-screen bg-stone-50 flex items-center justify-center p-6">
+        <div className="max-w-md w-full bg-white rounded-3xl border border-stone-200 shadow-sm p-8 text-center space-y-4">
+          <div className="w-12 h-12 rounded-2xl bg-stone-100 text-stone-500 flex items-center justify-center mx-auto">
+            <Package className="w-6 h-6" />
+          </div>
+          <h1 className="text-xl font-bold text-stone-900">Delivery Booking Unavailable</h1>
+          <p className="text-xs text-stone-600 leading-relaxed">
+            Courier booking is not enabled on this storefront.
+          </p>
+          <Link
+            href={tenantSlug ? `/?tenant=${encodeURIComponent(tenantSlug)}` : "/"}
+            className="inline-flex items-center gap-2 px-5 py-2.5 rounded-full bg-zinc-900 text-white text-xs font-bold hover:bg-zinc-800 transition-colors"
+          >
+            <ChevronLeft className="w-4 h-4" />
+            <span>Back to Storefront</span>
+          </Link>
+        </div>
+      </div>
+    );
+  }
 
   return (
     <div className="min-h-screen bg-stone-50 py-12 px-4 sm:px-6 lg:px-8">

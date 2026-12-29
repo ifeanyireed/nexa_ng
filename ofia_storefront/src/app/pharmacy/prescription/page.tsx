@@ -24,7 +24,7 @@ function PrescriptionContent() {
   const searchParams = useSearchParams();
   const preselectedMed = searchParams.get("medication") || "";
 
-  const { store: dynamicStore, tenantSlug, isFeatureEnabled } = useStorefrontTenant();
+  const { store: dynamicStore, tenantSlug, isFeatureEnabled, isDispatchEnabled } = useStorefrontTenant();
   const store = dynamicStore || MOCK_STORES.pharmacy;
 
   const canUseServices = isFeatureEnabled("services");
@@ -102,7 +102,9 @@ function PrescriptionContent() {
                 Prescription Uploaded Successfully
               </h1>
               <p className="text-xs sm:text-sm text-stone-600 max-w-md mx-auto leading-relaxed">
-                Our resident clinical pharmacist is currently examining your script. We will send you an SMS and WhatsApp confirmation with your medication total and cold-chain dispatch ETA within 15 minutes.
+                {isDispatchEnabled
+                  ? "Our resident clinical pharmacist is currently examining your script. We will send you an SMS and WhatsApp confirmation with your medication total and cold-chain dispatch ETA within 15 minutes."
+                  : "Our resident clinical pharmacist is currently examining your script. We will send you an SMS and WhatsApp confirmation with your medication total and delivery ETA within 15 minutes."}
               </p>
             </div>
 
@@ -255,7 +257,7 @@ function PrescriptionContent() {
                       <span className="text-xs font-bold">One-Time Dispensing</span>
                     </div>
                     <p className="text-[11px] text-stone-500 mt-1 pl-6">
-                      Single fulfillment and immediate dispatch.
+                      {isDispatchEnabled ? "Single fulfillment and immediate dispatch." : "Single fulfillment and immediate delivery."}
                     </p>
                   </div>
 

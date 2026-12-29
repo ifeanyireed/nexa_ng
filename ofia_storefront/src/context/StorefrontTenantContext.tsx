@@ -26,6 +26,8 @@ interface StorefrontTenantContextType {
   store: VendorStore | null;
   vertical: VerticalType;
   isShopEnabled: boolean;
+  isDispatchEnabled: boolean;
+  isEscrowEnabled: boolean;
   isFeatureEnabled: (featureKey: string) => boolean;
   isLoading: boolean;
   tenantError: TenantResolutionError | null;
@@ -180,7 +182,13 @@ export function StorefrontTenantProvider({
             let activeHandshake: TenantStorefrontHandshake = data.handshake;
 
             // Merge local studio cache if present (preserves active tenant's real vertical)
+            // Authoritative SuperAdmin shop_sub_modules overrides cached studio toggles
             if (cachedStudioConfig) {
+              const adminDispatchEnabled =
+                activeHandshake.provisioning.shopSubModules?.storefront_dispatch !== false;
+              const adminEscrowEnabled =
+                activeHandshake.provisioning.shopSubModules?.storefront_escrow !== false;
+
               activeHandshake = {
                 ...activeHandshake,
                 storefrontConfig: {
@@ -196,10 +204,20 @@ export function StorefrontTenantProvider({
                     ...activeHandshake.storefrontConfig.contact,
                     ...(cachedStudioConfig.contact || {}),
                   },
-                  allowEscrow: cachedStudioConfig.allowEscrow ?? activeHandshake.storefrontConfig.allowEscrow,
+                  allowEscrow: adminEscrowEnabled
+                    ? (cachedStudioConfig.allowEscrow ?? activeHandshake.storefrontConfig.allowEscrow)
+                    : false,
                   sectionVisibility: {
                     ...activeHandshake.storefrontConfig.sectionVisibility,
                     ...(cachedStudioConfig.sectionVisibility || {}),
+                    dispatchBooking:
+                      adminDispatchEnabled &&
+                      (cachedStudioConfig.sectionVisibility?.dispatchBooking ??
+                        activeHandshake.storefrontConfig.sectionVisibility.dispatchBooking) !== false,
+                    escrowOption: adminEscrowEnabled
+                      ? (cachedStudioConfig.sectionVisibility?.escrowOption ??
+                        activeHandshake.storefrontConfig.sectionVisibility.escrowOption)
+                      : false,
                   },
                   announcement: activeHandshake.storefrontConfig.announcement || cachedStudioConfig.announcement,
                   header: activeHandshake.storefrontConfig.header || cachedStudioConfig.header,
@@ -279,22 +297,58 @@ export function StorefrontTenantProvider({
     return (initialVertical as VerticalType) || "fashion";
   }, [handshake, tenantSlug, initialVertical]);
 
-  // Dynamic store only exists when an authentic handshake is loaded.
-  // When no tenant is resolved, returns null so generic templates render their own vertical defaults
-  const store: VendorStore | null = useMemo(() => {
-    if (handshake) {
-      return buildDynamicVendorStore(handshake, MOCK_STORES[handshake.vertical]);
-    }
-    return null;
-  }, [handshake]);
-
   const isShopEnabled = useMemo(() => {
     if (!handshake) return true;
     return handshake.provisioning.isShopEnabled !== false;
   }, [handshake]);
 
+  const isDispatchEnabled = useMemo(() => {
+    if (!handshake) return true;
+    const subAllowed = handshake.provisioning.shopSubModules?.storefront_dispatch !== false;
+    const sectionAllowed = handshake.storefrontConfig.sectionVisibility?.dispatchBooking !== false;
+    return subAllowed && sectionAllowed;
+  }, [handshake]);
+
+  const isEscrowEnabled = useMemo(() => {
+    if (!handshake) return true;
+    return handshake.provisioning.shopSubModules?.storefront_escrow !== false;
+  }, [handshake]);
+
+  // Dynamic store only exists when an authentic handshake is loaded.
+  // When no tenant is resolved, returns null so generic templates render their own vertical defaults
+  const store: VendorStore | null = useMemo(() => {
+    if (handshake) {
+      const built = buildDynamicVendorStore(handshake, MOCK_STORES[handshake.vertical]);
+      if (!isDispatchEnabled || !isEscrowEnabled) {
+        return {
+          ...built,
+          badges: built.badges.filter(
+            (b) =>
+              (isDispatchEnabled || !/dispatch/i.test(b)) &&
+              (isEscrowEnabled || !/escrow/i.test(b))
+          ),
+          features: built.features.filter(
+            (f) =>
+              (isDispatchEnabled || !/dispatch/i.test(f)) &&
+              (isEscrowEnabled || !/escrow/i.test(f))
+          ),
+        };
+      }
+      return built;
+    }
+    return null;
+  }, [handshake, isDispatchEnabled, isEscrowEnabled]);
+
   const isFeatureEnabled = (featureKey: string): boolean => {
     if (!handshake) return true;
+
+    if (featureKey === "dispatchBooking" || featureKey === "dispatch" || featureKey === "storefront_dispatch") {
+      return isDispatchEnabled;
+    }
+
+    if (featureKey === "escrow" || featureKey === "escrowOption" || featureKey === "storefront_escrow") {
+      return isEscrowEnabled;
+    }
 
     // Check sub-module provisioning first
     if (featureKey in handshake.provisioning.shopSubModules) {
@@ -308,10 +362,6 @@ export function StorefrontTenantProvider({
       const isSubProvisioned = handshake.provisioning.shopSubModules.services !== false;
       const isSectionVisible = handshake.storefrontConfig.sectionVisibility.services !== false;
       return isSubProvisioned && isSectionVisible;
-    }
-
-    if (featureKey === "dispatchBooking" || featureKey === "dispatch") {
-      return handshake.storefrontConfig.sectionVisibility.dispatchBooking !== false;
     }
 
     if (featureKey === "reviews") {
@@ -332,11 +382,13 @@ export function StorefrontTenantProvider({
       store,
       vertical,
       isShopEnabled,
+      isDispatchEnabled,
+      isEscrowEnabled,
       isFeatureEnabled,
       isLoading,
       tenantError,
     }),
-    [tenantSlug, handshake, store, vertical, isShopEnabled, isLoading, tenantError]
+    [tenantSlug, handshake, store, vertical, isShopEnabled, isDispatchEnabled, isEscrowEnabled, isLoading, tenantError]
   );
 
   // 1. If tenant resolution failed with an unprovisioned slug error: render dedicated 404 view

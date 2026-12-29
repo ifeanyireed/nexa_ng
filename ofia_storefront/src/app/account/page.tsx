@@ -39,7 +39,7 @@ type AccountTab = "profile" | "addresses" | "orders" | "bookings";
 
 function AccountPageInner() {
   const searchParams = useSearchParams();
-  const { tenantSlug, store: dynamicStore, handshake } = useStorefrontTenant();
+  const { tenantSlug, store: dynamicStore, handshake, isEscrowEnabled } = useStorefrontTenant();
   const store = dynamicStore || MOCK_STORES.fashion;
   const config = handshake?.storefrontConfig;
 
@@ -847,7 +847,9 @@ function AccountPageInner() {
                     <div>
                       <h3 className="font-dropa text-lg sm:text-xl font-bold">Ofia Authenticated Customer</h3>
                       <p className="text-xs text-blue-200/80 mt-1 leading-relaxed">
-                        Your account saves your shipping addresses and keeps an active audit trail of your purchases across all Ofia storefronts with guaranteed escrow security.
+                        {isEscrowEnabled
+                          ? "Your account saves your shipping addresses and keeps an active audit trail of your purchases across all Ofia storefronts with guaranteed escrow security."
+                          : "Your account saves your shipping addresses and keeps an active audit trail of your purchases on this storefront."}
                       </p>
                     </div>
                     <div className="pt-2">
@@ -1150,7 +1152,7 @@ function AccountPageInner() {
                               >
                                 {ord.status}
                               </span>
-                              {ord.isEscrow && (
+                              {isEscrowEnabled && ord.isEscrow && (
                                 <span className="px-2.5 py-0.5 rounded-full text-[10px] font-bold bg-amber-50 text-amber-800 border border-amber-200">
                                   Escrow Vault Protected
                                 </span>

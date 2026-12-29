@@ -220,9 +220,21 @@ const VERTICAL_FOOTER_CONFIG: Record<
 
 export default function StoreFooter({ store }: StoreFooterProps) {
   const [logoError, setLogoError] = useState(false);
-  const { handshake } = useStorefrontTenant();
+  const { handshake, isDispatchEnabled } = useStorefrontTenant();
   const footerData = handshake?.storefrontConfig?.footer;
   const footerConfig = VERTICAL_FOOTER_CONFIG[store.vertical] || VERTICAL_FOOTER_CONFIG.fashion;
+
+  const visiblePages = footerConfig.pages
+    .filter((p) => isDispatchEnabled || !p.href.startsWith("/dispatch"))
+    .map((p) =>
+      !isDispatchEnabled && /dispatch/i.test(p.label)
+        ? { ...p, label: "Order Tracking" }
+        : p
+    );
+
+  const visibleServices = footerConfig.services.filter(
+    (s) => isDispatchEnabled || (!s.href.startsWith("/dispatch") && !/dispatch/i.test(s.label))
+  );
 
   return (
     <footer className="w-full bg-white text-zinc-900 pt-14 pb-10 border-t border-zinc-200 mt-20">
@@ -293,7 +305,7 @@ export default function StoreFooter({ store }: StoreFooterProps) {
               {footerConfig.pagesHeading}
             </h4>
             <ul className="space-y-2.5 text-xs text-stone-600 font-medium">
-              {footerConfig.pages.map((p) => (
+              {visiblePages.map((p) => (
                 <li key={p.label}>
                   <Link
                     href={p.href}
@@ -313,7 +325,7 @@ export default function StoreFooter({ store }: StoreFooterProps) {
               {footerConfig.servicesHeading}
             </h4>
             <ul className="space-y-2.5 text-xs text-stone-600 font-medium">
-              {footerConfig.services.map((s) => (
+              {visibleServices.map((s) => (
                 <li key={s.label}>
                   <Link
                     href={s.href}
@@ -375,7 +387,12 @@ export default function StoreFooter({ store }: StoreFooterProps) {
 
         {/* Bottom credits */}
         <div className="pt-8 border-t border-zinc-200 flex flex-col sm:flex-row items-center justify-between text-xs text-stone-500 gap-3">
-          <p>{footerData?.copyright || `© ${new Date().getFullYear()} ${toTitleCase(store.name)} · Powered by Ofia Commerce & Logistics Platform`}</p>
+          <p>
+            {footerData?.copyright ||
+              `© ${new Date().getFullYear()} ${toTitleCase(store.name)} · Powered by ${
+                isDispatchEnabled ? "Ofia Commerce & Logistics Platform" : "Ofia Commerce Platform"
+              }`}
+          </p>
           <div className="flex flex-wrap items-center gap-4 text-stone-500">
             <Link
               href={`/info?vertical=${store.vertical}`}

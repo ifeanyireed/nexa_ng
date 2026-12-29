@@ -4,6 +4,7 @@ import { Suspense } from "react";
 import { useSearchParams } from "next/navigation";
 import Link from "next/link";
 import { useCart } from "@/context/CartContext";
+import { useStorefrontTenant } from "@/context/StorefrontTenantContext";
 import { MOCK_STORES } from "@/data/mockStores";
 import { VerticalType } from "@/types/storefront";
 import StoreHeader from "@/components/common/StoreHeader";
@@ -26,9 +27,10 @@ import {
 function StoreInfoContent() {
   const searchParams = useSearchParams();
   const { activeVertical } = useCart();
+  const { store: dynamicStore, isDispatchEnabled, isEscrowEnabled } = useStorefrontTenant();
   const requestedVertical = (searchParams.get("vertical") as VerticalType) || activeVertical || "fashion";
   const vertical = MOCK_STORES[requestedVertical] ? requestedVertical : "fashion";
-  const store = MOCK_STORES[vertical] || MOCK_STORES["fashion"];
+  const store = dynamicStore || MOCK_STORES[vertical] || MOCK_STORES["fashion"];
 
   return (
     <div className="min-h-screen bg-white text-stone-900 flex flex-col justify-between">
@@ -88,7 +90,9 @@ function StoreInfoContent() {
               <span>Direct Customer Desk</span>
             </h3>
             <p className="text-xs text-stone-500 leading-relaxed">
-              Connect directly with verified store operators via WhatsApp or cellular dispatch.
+              {isDispatchEnabled
+                ? "Connect directly with verified store operators via WhatsApp or cellular dispatch."
+                : "Connect directly with verified store operators via WhatsApp or phone."}
             </p>
             <div className="space-y-2 pt-1">
               <a
@@ -105,7 +109,7 @@ function StoreInfoContent() {
                 className="w-full py-2.5 px-4 rounded-full border border-stone-300 bg-white hover:bg-stone-50 text-stone-800 font-bold text-xs flex items-center justify-center gap-2 transition-colors"
               >
                 <Phone className="w-3.5 h-3.5" />
-                <span>Call Store Dispatch</span>
+                <span>{isDispatchEnabled ? "Call Store Dispatch" : "Call Store"}</span>
               </a>
             </div>
           </div>
@@ -116,7 +120,9 @@ function StoreInfoContent() {
           <div className="bg-white p-6 sm:p-8 rounded-3xl border border-stone-200 shadow-sm space-y-6">
             <div className="flex items-center gap-2.5">
               <Clock className="w-5 h-5 text-stone-700" />
-              <h3 className="text-lg font-bold text-stone-900">Operating & Dispatch Hours</h3>
+              <h3 className="text-lg font-bold text-stone-900">
+                {isDispatchEnabled ? "Operating & Dispatch Hours" : "Operating Hours"}
+              </h3>
             </div>
 
             <div className="divide-y divide-stone-100 text-xs sm:text-sm">
@@ -130,7 +136,9 @@ function StoreInfoContent() {
               </div>
               <div className="py-2.5 flex justify-between items-center">
                 <span className="font-semibold text-stone-700">Sunday</span>
-                <span className="font-bold text-emerald-700">Online Orders Active (Dispatch Mon 8AM)</span>
+                <span className="font-bold text-emerald-700">
+                  {isDispatchEnabled ? "Online Orders Active (Dispatch Mon 8AM)" : "Online Orders Active"}
+                </span>
               </div>
               <div className="py-2.5 flex justify-between items-center">
                 <span className="font-semibold text-stone-700">Public Holidays</span>
@@ -141,7 +149,9 @@ function StoreInfoContent() {
             <div className="bg-emerald-50 border border-emerald-200/80 rounded-2xl p-4 flex items-center gap-3">
               <CheckCircle2 className="w-5 h-5 text-emerald-600 flex-shrink-0" />
               <p className="text-xs text-emerald-950 font-medium leading-relaxed">
-                Order fulfillment and rider dispatch run continuously during business hours with live GPS order tracking.
+                {isDispatchEnabled
+                  ? "Order fulfillment and rider dispatch run continuously during business hours with live GPS order tracking."
+                  : "Online orders are processed continuously during business hours."}
               </p>
             </div>
           </div>
@@ -154,19 +164,21 @@ function StoreInfoContent() {
             </div>
 
             <div className="space-y-3.5 text-xs text-stone-600 leading-relaxed">
-              <div className="flex items-start gap-3">
-                <div className="w-6 h-6 rounded-full bg-stone-100 text-stone-700 font-bold flex items-center justify-center flex-shrink-0 text-xs">
-                  1
+              {isDispatchEnabled && (
+                <div className="flex items-start gap-3">
+                  <div className="w-6 h-6 rounded-full bg-stone-100 text-stone-700 font-bold flex items-center justify-center flex-shrink-0 text-xs">
+                    1
+                  </div>
+                  <div>
+                    <h4 className="font-bold text-stone-900">Same-Day Intra-City Dispatch</h4>
+                    <p>Orders confirmed before 2:00 PM qualify for same-day delivery via Ofia Logistics network.</p>
+                  </div>
                 </div>
-                <div>
-                  <h4 className="font-bold text-stone-900">Same-Day Intra-City Dispatch</h4>
-                  <p>Orders confirmed before 2:00 PM qualify for same-day delivery via Ofia Logistics network.</p>
-                </div>
-              </div>
+              )}
 
               <div className="flex items-start gap-3">
                 <div className="w-6 h-6 rounded-full bg-stone-100 text-stone-700 font-bold flex items-center justify-center flex-shrink-0 text-xs">
-                  2
+                  {isDispatchEnabled ? "2" : "1"}
                 </div>
                 <div>
                   <h4 className="font-bold text-stone-900">Showroom / Storefront Pickup</h4>
@@ -176,11 +188,15 @@ function StoreInfoContent() {
 
               <div className="flex items-start gap-3">
                 <div className="w-6 h-6 rounded-full bg-stone-100 text-stone-700 font-bold flex items-center justify-center flex-shrink-0 text-xs">
-                  3
+                  {isDispatchEnabled ? "3" : "2"}
                 </div>
                 <div>
                   <h4 className="font-bold text-stone-900">Nationwide Interstate Transit</h4>
-                  <p>Interstate orders are dispatched through secure regional logistics hubs with 24–48hr delivery guarantees.</p>
+                  <p>
+                    {isDispatchEnabled
+                      ? "Interstate orders are dispatched through secure regional logistics hubs with 24–48hr delivery guarantees."
+                      : "Interstate orders are delivered nationwide with 24–48hr delivery estimates."}
+                  </p>
                 </div>
               </div>
             </div>
@@ -194,7 +210,7 @@ function StoreInfoContent() {
             <h3 className="text-lg font-bold text-stone-900">Customer Protection & Merchant Policies</h3>
           </div>
 
-          <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
+          <div className={`grid grid-cols-1 ${isEscrowEnabled ? "md:grid-cols-3" : "md:grid-cols-2"} gap-6`}>
             <div className="p-5 rounded-2xl bg-stone-50 border border-stone-200 space-y-2">
               <h4 className="font-bold text-sm text-stone-900">100% Authenticity Guarantee</h4>
               <p className="text-xs text-stone-600 leading-relaxed">
@@ -209,12 +225,14 @@ function StoreInfoContent() {
               </p>
             </div>
 
-            <div className="p-5 rounded-2xl bg-stone-50 border border-stone-200 space-y-2">
-              <h4 className="font-bold text-sm text-stone-900">Escrow Payment Protection</h4>
-              <p className="text-xs text-stone-600 leading-relaxed">
-                Your payment is safely held in escrow until successful delivery confirmation, backed by Ofia Platform Buyer Protection.
-              </p>
-            </div>
+            {isEscrowEnabled && (
+              <div className="p-5 rounded-2xl bg-stone-50 border border-stone-200 space-y-2">
+                <h4 className="font-bold text-sm text-stone-900">Escrow Payment Protection</h4>
+                <p className="text-xs text-stone-600 leading-relaxed">
+                  Your payment is safely held in escrow until successful delivery confirmation, backed by Ofia Platform Buyer Protection.
+                </p>
+              </div>
+            )}
           </div>
         </div>
       </main>

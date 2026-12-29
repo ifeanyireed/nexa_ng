@@ -16,9 +16,9 @@ function ConfirmationContent() {
   const searchParams = useSearchParams();
   const orderRef = searchParams.get("ref") || "";
   const customerName = searchParams.get("name") || "Customer";
-  const { tenantSlug: contextTenantSlug } = useStorefrontTenant();
+  const { tenantSlug: contextTenantSlug, isDispatchEnabled, isEscrowEnabled } = useStorefrontTenant();
   const tenantSlug = searchParams.get("tenant") || contextTenantSlug;
-  const isEscrow = searchParams.get("escrow") === "1";
+  const isEscrow = isEscrowEnabled && searchParams.get("escrow") === "1";
   const returnHref = tenantSlug ? "/" : "/templates";
   const returnLabel = tenantSlug ? `Back to Storefront` : "Explore All Templates";
 
@@ -36,21 +36,33 @@ function ConfirmationContent() {
           Payment Confirmed, {customerName}!
         </h1>
         <p className="text-stone-600 text-sm max-w-md mx-auto leading-relaxed">
-          Your order has been transmitted directly to the merchant atelier. A live GPS dispatch tracking link has been sent to your WhatsApp number.
+          {isDispatchEnabled
+            ? "Your order has been transmitted directly to the merchant atelier. A live GPS dispatch tracking link has been sent to your WhatsApp number."
+            : "Your order has been received by the merchant and a confirmation has been sent to your contact details."}
         </p>
       </div>
 
       <div className="p-5 rounded-2xl bg-stone-50 border border-stone-200 text-xs text-left space-y-3">
         <div className="flex items-center gap-2 text-stone-800 font-bold">
           <Truck className="w-4 h-4 text-blue-600" />
-          <span>Estimated Dispatch Timeline</span>
+          <span>{isDispatchEnabled ? "Estimated Dispatch Timeline" : "Order Fulfillment Timeline"}</span>
         </div>
         <p className="text-stone-600 leading-relaxed">
-          Standard orders are processed within 2-4 hours. You will receive an SMS and email notification once your rider picks up the parcel.
+          {isDispatchEnabled
+            ? "Standard orders are processed within 2-4 hours. You will receive an SMS and email notification once your rider picks up the parcel."
+            : "Standard orders are processed within 2-4 hours. The merchant will reach out regarding your order fulfillment."}
         </p>
         <div className="pt-2 border-t border-stone-200 flex items-center justify-between text-stone-500">
-          <span>{isEscrow ? "Escrow Protection: Active (Vault Secured)" : "Direct Settlement: Split Cleared (100% Paid)"}</span>
-          <span className="text-emerald-700 font-bold">{isEscrow ? "Held until Delivery OTP" : "Merchant Credited Directly"}</span>
+          <span>
+            {isEscrow
+              ? "Escrow Protection: Active (Vault Secured)"
+              : isEscrowEnabled
+              ? "Direct Settlement: Split Cleared (100% Paid)"
+              : "Payment Status: Confirmed (100% Paid)"}
+          </span>
+          <span className="text-emerald-700 font-bold">
+            {isEscrow ? "Held until Delivery OTP" : "Order Paid"}
+          </span>
         </div>
       </div>
 
@@ -60,7 +72,7 @@ function ConfirmationContent() {
           className="px-6 py-3 rounded-full bg-blue-600 hover:bg-blue-500 text-white font-bold text-xs flex items-center gap-2 shadow-lg shadow-blue-600/30 transition-colors"
         >
           <Truck className="w-4 h-4" />
-          <span>Track Live Dispatch</span>
+          <span>{isDispatchEnabled ? "Track Live Dispatch" : "View Order Status"}</span>
         </Link>
         <Link
           href={returnHref}

@@ -18,7 +18,7 @@ import {
 } from "lucide-react";
 
 export default function GadgetsCatalogPage() {
-  const { store: dynamicStore, tenantSlug } = useStorefrontTenant();
+  const { store: dynamicStore, tenantSlug, isDispatchEnabled } = useStorefrontTenant();
   const store = dynamicStore || MOCK_STORES.gadgets;
   const { products: liveGadgets } = useStorefrontProducts("gadgets");
   const allGadgets = liveGadgets || [];
@@ -92,7 +92,9 @@ export default function GadgetsCatalogPage() {
             Flagship Tech Hardware
           </h1>
           <p className="text-sm sm:text-base text-slate-600">
-            Official distributor stock with direct manufacturer warranties, verified IMEI/Serials, and express dispatch.
+            {isDispatchEnabled
+              ? "Official distributor stock with direct manufacturer warranties, verified IMEI/Serials, and express dispatch."
+              : "Official distributor stock with direct manufacturer warranties, verified IMEI/Serials, and express delivery."}
           </p>
         </div>
 

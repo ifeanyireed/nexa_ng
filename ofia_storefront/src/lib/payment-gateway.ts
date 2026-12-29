@@ -1,5 +1,6 @@
 import crypto from "crypto";
-import { getTenantSql } from "./tenant-db-resolver";
+import { neon } from "@neondatabase/serverless";
+import { getTenantSql, MASTER_REGISTRY_URL } from "./tenant-db-resolver";
 
 export type PaymentMode = "merchant_byok" | "ofia_managed" | "protected_escrow";
 export type PaymentProviderKey = "paystack" | "nomba" | "escrow_partner";
@@ -254,6 +255,23 @@ export async function getStorefrontPaymentOptions(tenantSlug: string) {
   const sql = await getTenantSql(cleanSlug);
   await ensureStorefrontPaymentTables(sql);
 
+  let adminEscrowAllowed = true;
+  try {
+    if (MASTER_REGISTRY_URL) {
+      const regSql = neon(MASTER_REGISTRY_URL);
+      const regRows = await regSql`
+        SELECT shop_sub_modules FROM platform_tenants
+        WHERE LOWER(slug) = ${cleanSlug}
+        LIMIT 1;
+      `;
+      if (regRows && regRows.length > 0 && regRows[0].shop_sub_modules?.storefront_escrow === false) {
+        adminEscrowAllowed = false;
+      }
+    }
+  } catch {
+    // fail open if registry lookup temporarily unavailable
+  }
+
   const rows = await sql`
     SELECT * FROM tenant_payment_settings
     WHERE LOWER(tenant_slug) = ${cleanSlug}
@@ -278,7 +296,7 @@ export async function getStorefrontPaymentOptions(tenantSlug: string) {
       },
       protectedPayment: {
         enabled: false, // hidden by default until the merchant turns it on
-        eligible: true,
+        eligible: adminEscrowAllowed,
         providerAvailable: escrowPartnerAvailable,
         providerName: "Ofia Approved Escrow Partner",
         protectionFeePct: 2.5,
@@ -313,8 +331,8 @@ export async function getStorefrontPaymentOptions(tenantSlug: string) {
       feePct: 0,
     },
     protectedPayment: {
-      enabled: r.protected_payments_enabled === true,
-      eligible: r.protected_payments_eligible !== false,
+      enabled: adminEscrowAllowed && r.protected_payments_enabled === true,
+      eligible: adminEscrowAllowed && r.protected_payments_eligible !== false,
       providerAvailable: escrowPartnerAvailable,
       providerName: r.escrow_provider || "Ofia Approved Escrow Partner",
       protectionFeePct: Number(r.protection_fee_pct ?? 2.5),

@@ -77,6 +77,8 @@ export const SHOP_SUB_MODULES: ShopSubModuleItem[] = [
   { key: "orders", label: "Omnichannel Orders", shortLabel: "Orders", description: "Cross-channel dispatch, payment capture & fulfillment states", iconName: "ClipboardList", path: "/erp/admin/shop/orders", badge: "Orders" },
   { key: "store", label: "My Store Studio", shortLabel: "Studio", description: "Visual storefront theme customization, banner & section layouts", iconName: "Palette", path: "/erp/admin/shop/store", badge: "Studio" },
   { key: "referrals", label: "Viral Referrals", shortLabel: "Referrals", description: "Customer affiliate referral codes, commissions & leaderboard", iconName: "Gift", path: "/erp/admin/shop/referrals", badge: "Growth" },
+  { key: "storefront_dispatch", label: "Storefront Ofia Dispatch", shortLabel: "Ofia Dispatch", description: "Show Ofia Dispatch booking, delivery & live GPS tracking on storefront", iconName: "Truck", path: "/erp/admin/shop/orders", badge: "Logistics" },
+  { key: "storefront_escrow", label: "Storefront Escrow Protection", shortLabel: "Escrow Feature", description: "Show Protected Payment (Escrow) checkout & protection badges on storefront", iconName: "ShieldCheck", path: "/erp/admin/shop/store", badge: "Escrow" },
 ];
 
 export interface MobilitySubModuleItem {
@@ -347,6 +349,8 @@ export const INITIAL_TENANTS: TenantOrg[] = [
       orders: true,
       store: true,
       referrals: true,
+      storefront_dispatch: true,
+      storefront_escrow: true,
     },
     mobilitySubModules: {
       ops: true,
@@ -409,6 +413,8 @@ export const INITIAL_TENANTS: TenantOrg[] = [
       orders: true,
       store: true,
       referrals: true,
+      storefront_dispatch: true,
+      storefront_escrow: true,
     },
     mobilitySubModules: {
       ops: true,
@@ -473,6 +479,8 @@ export const INITIAL_TENANTS: TenantOrg[] = [
       orders: true,
       store: true,
       referrals: true,
+      storefront_dispatch: true,
+      storefront_escrow: true,
     },
     mobilitySubModules: {
       ops: true,

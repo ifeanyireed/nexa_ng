@@ -1,10 +1,30 @@
 import { NextRequest, NextResponse } from "next/server";
-import { getTenantSql } from "@/lib/tenant-db-resolver";
+import { neon } from "@neondatabase/serverless";
+import { getTenantSql, MASTER_REGISTRY_URL } from "@/lib/tenant-db-resolver";
 import { saveStorefrontOrder } from "@/lib/commerce-orders-store";
 
 export const dynamic = "force-dynamic";
 
 const LOGISTICS_SERVICE_URL = process.env.LOGISTICS_SERVICE_URL || "http://localhost:8085";
+
+async function isStorefrontDispatchAllowed(tenantSlug: string): Promise<boolean> {
+  try {
+    if (!MASTER_REGISTRY_URL) return true;
+    const regSql = neon(MASTER_REGISTRY_URL);
+    const rows = await regSql`
+      SELECT shop_sub_modules
+      FROM platform_tenants
+      WHERE LOWER(slug) = ${tenantSlug}
+      LIMIT 1;
+    `;
+    if (rows && rows.length > 0 && rows[0].shop_sub_modules?.storefront_dispatch === false) {
+      return false;
+    }
+  } catch {
+    // fail open if registry lookup temporarily unavailable
+  }
+  return true;
+}
 
 async function ensureDispatchTables(sql: any) {
   if (!sql) return;
@@ -138,6 +158,13 @@ export async function GET(request: NextRequest) {
 
   const tenantSlug = rawTenant.toLowerCase().trim();
   const cleanRef = ref.trim().toLowerCase();
+  if (!(await isStorefrontDispatchAllowed(tenantSlug))) {
+    return NextResponse.json({
+      success: true,
+      disabled: true,
+      logistics: null,
+    });
+  }
   const sql = await getTenantSql(tenantSlug);
 
   try {
@@ -396,6 +423,17 @@ export async function POST(request: NextRequest) {
   }
 
   const tenantSlug = rawTenant.toLowerCase().trim();
+
+  if (!(await isStorefrontDispatchAllowed(tenantSlug))) {
+    return NextResponse.json(
+      {
+        success: false,
+        errorCode: "DISPATCH_DISABLED",
+        error: "Ofia Dispatch is deactivated for this storefront.",
+      },
+      { status: 403 }
+    );
+  }
 
   let body: any;
   try {

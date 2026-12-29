@@ -19,7 +19,7 @@ import {
 } from "lucide-react";
 
 export default function HardwareServicesPage() {
-  const { store: dynamicStore, tenantSlug, isFeatureEnabled } = useStorefrontTenant();
+  const { store: dynamicStore, tenantSlug, isFeatureEnabled, isDispatchEnabled } = useStorefrontTenant();
   const store = dynamicStore || MOCK_STORES.hardware;
 
   const services = MOCK_SERVICES.filter((s) => s.vertical === "hardware");
@@ -99,12 +99,14 @@ export default function HardwareServicesPage() {
                 Engineering Work Order #{orderRef || "ENG-82910"}
               </span>
               <h1 className="font-dropa text-2xl sm:text-3xl font-bold text-zinc-900 tracking-tight">
-                {activeTab === "book-service" ? "Field Engineering Service Booked" : "Contractor RFQ Dispatched"}
+                {activeTab === "book-service" ? "Field Engineering Service Booked" : (isDispatchEnabled ? "Contractor RFQ Dispatched" : "Contractor RFQ Sent")}
               </h1>
               <p className="text-xs sm:text-sm text-stone-600 max-w-md mx-auto leading-relaxed">
                 {activeTab === "book-service"
                   ? `Your site inspection appointment has been logged with ${currentService?.specialistName}. Our lead engineer will contact you 24 hours prior to confirm site access.`
-                  : "Our industrial project estimators are compiling your wholesale bill-of-materials quotation. Expect formal PDF dispatch to your email within 2 business hours."}
+                  : (isDispatchEnabled
+                      ? "Our industrial project estimators are compiling your wholesale bill-of-materials quotation. Expect formal PDF dispatch to your email within 2 business hours."
+                      : "Our industrial project estimators are compiling your wholesale bill-of-materials quotation. Expect a formal PDF quotation in your email within 2 business hours.")}
               </p>
             </div>
 
@@ -279,7 +281,7 @@ export default function HardwareServicesPage() {
 
                 <div>
                   <label className="text-xs font-medium text-stone-500 block mb-1">
-                    Physical Site Address for Engineer Dispatch
+                    {isDispatchEnabled ? "Physical Site Address for Engineer Dispatch" : "Physical Site Address for Engineer Visit"}
                   </label>
                   <input
                     type="text"

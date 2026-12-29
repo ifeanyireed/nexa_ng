@@ -24,7 +24,7 @@ import { useBuyerAuth } from "@/context/BuyerAuthContext";
 export default function CheckoutPage() {
   const router = useRouter();
   const { items, removeFromCart, updateQuantity, subtotal, clearCart, activeVertical } = useCart();
-  const { tenantSlug, handshake, store } = useStorefrontTenant();
+  const { tenantSlug, handshake, store, isDispatchEnabled, isEscrowEnabled } = useStorefrontTenant();
   const { buyer, isAuthenticated, isLoading: isAuthLoading, requireAuthModal, syncWithOrder } =
     useBuyerAuth();
 
@@ -89,10 +89,11 @@ export default function CheckoutPage() {
   }, [buyer]);
 
   // Escrow is opt-in if enabled in tenant payment settings or storefront config
-  // Hidden by default: only shown when the merchant turned it on AND the escrow provider keys are set in .env
+  // Hidden by default: only shown when Admin enables storefront_escrow AND the merchant turned it on AND the escrow provider keys are set in .env
   const escrowProviderAvailable = Boolean(paymentConfig?.protectedPayment?.providerAvailable);
   const tenantAllowsEscrow = Boolean(
-    paymentConfig?.protectedPayment &&
+    isEscrowEnabled &&
+      paymentConfig?.protectedPayment &&
       paymentConfig.protectedPayment.enabled &&
       paymentConfig.protectedPayment.eligible &&
       escrowProviderAvailable
@@ -116,7 +117,7 @@ export default function CheckoutPage() {
 
   const deliveryFee = 3500;
   const baseTotal = subtotal + (items.length > 0 ? deliveryFee : 0);
-  const isEscrowSelected = selectedRoute === "protected_escrow";
+  const isEscrowSelected = isEscrowEnabled && tenantAllowsEscrow && selectedRoute === "protected_escrow";
   const protectionFee = isEscrowSelected ? Math.round(baseTotal * (protectionFeePct / 100)) : 0;
   const walletCreditPreview = useWalletCredit ? Math.min(walletBalance, baseTotal) : 0;
   const grandTotal = baseTotal + protectionFee;
@@ -290,7 +291,9 @@ export default function CheckoutPage() {
                 Express Checkout
               </h1>
               <p className="text-xs text-stone-500">
-                Provide your dispatch contact and delivery destination in Nigeria or international.
+                {isDispatchEnabled
+                  ? "Provide your dispatch contact and delivery destination in Nigeria or international."
+                  : "Provide your contact and delivery destination in Nigeria or international."}
               </p>
             </div>
 
@@ -345,7 +348,7 @@ export default function CheckoutPage() {
 
                   <div>
                     <label className="text-[11px] font-bold text-stone-600 block mb-1">
-                      Phone Number (WhatsApp Dispatch)
+                      {isDispatchEnabled ? "Phone Number (WhatsApp Dispatch)" : "Phone Number (WhatsApp)"}
                     </label>
                     <input
                       type="tel"
@@ -486,7 +489,8 @@ export default function CheckoutPage() {
                   </label>
                 )}
 
-                {/* Payment Route Selection: Standard vs Protected Payment (Escrow) */}
+                {/* Payment Route Selection: Standard vs Protected Payment (Escrow) - hidden when Escrow is disabled */}
+                {tenantAllowsEscrow && (
                 <div className="space-y-3 pt-2 border-t border-stone-100">
                   <label className="text-[11px] font-bold text-stone-700 block">
                     Choose Payment Protection Route
@@ -516,16 +520,13 @@ export default function CheckoutPage() {
                     </div>
                   </div>
 
-                  {/* Option 2: Protected Payment (Escrow) - fully hidden unless enabled and configured */}
-                  {tenantAllowsEscrow && (
+                  {/* Option 2: Protected Payment (Escrow) */}
                   <div
                     onClick={() => {
                       if (tenantAllowsEscrow) setSelectedRoute("protected_escrow");
                     }}
                     className={`p-4 rounded-2xl border transition-all ${
-                      !tenantAllowsEscrow
-                        ? "border-stone-200 bg-stone-50 opacity-60 cursor-not-allowed"
-                        : selectedRoute === "protected_escrow"
+                      selectedRoute === "protected_escrow"
                         ? "border-blue-600 bg-blue-50/60 ring-2 ring-blue-600/20 cursor-pointer"
                         : "border-stone-200 hover:border-blue-300 cursor-pointer"
                     }`}
@@ -539,23 +540,13 @@ export default function CheckoutPage() {
                         <p className="text-[11px] text-stone-600 leading-relaxed">
                           Your funds are collected and held under the approved escrow partner&apos;s custody arrangement. The merchant receives release only after delivery is fulfilled and you confirm receipt. If an issue arises, you can report a problem on your order-details page to freeze release.
                         </p>
-                        {!tenantAllowsEscrow && (
-                          <p className="text-[11px] font-bold text-amber-700">
-                            Protected Payment is not enabled for this merchant storefront.
-                          </p>
-                        )}
-                        {tenantAllowsEscrow && !escrowProviderAvailable && (
-                          <p className="text-[11px] font-bold text-rose-700">
-                            Escrow partner is temporarily unavailable. Protected Payment cannot be initialized right now.
-                          </p>
-                        )}
                       </div>
                       <span className="text-[11px] font-bold text-blue-800 bg-blue-100 px-2.5 py-0.5 rounded-full border border-blue-200 shrink-0">
                         +{protectionFeePct}% Fee
                       </span>
                     </div>
 
-                    {selectedRoute === "protected_escrow" && tenantAllowsEscrow && (
+                    {selectedRoute === "protected_escrow" && (
                       <div className="mt-3 pt-3 border-t border-blue-200/80 space-y-2 text-[11px]">
                         <div className="flex justify-between text-blue-900 font-semibold">
                           <span>Escrow Protection Fee ({protectionFeePct}%)</span>
@@ -575,8 +566,8 @@ export default function CheckoutPage() {
                       </div>
                     )}
                   </div>
-                  )}
                 </div>
+                )}
 
                 {checkoutError && (
                   <div className="p-3.5 rounded-2xl bg-rose-50 border border-rose-200 text-rose-800 text-xs font-semibold">
@@ -679,7 +670,7 @@ export default function CheckoutPage() {
                     <span className="font-semibold text-stone-900">₦{subtotal.toLocaleString()}</span>
                   </div>
                   <div className="flex justify-between text-stone-600">
-                    <span>Ofia Dispatch Logistics</span>
+                    <span>{isDispatchEnabled ? "Ofia Dispatch Logistics" : "Delivery Fee"}</span>
                     <span className="font-semibold text-stone-900">₦{deliveryFee.toLocaleString()}</span>
                   </div>
                   {isEscrowSelected && (

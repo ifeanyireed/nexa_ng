@@ -24,7 +24,7 @@ import {
 } from "lucide-react";
 
 export default function GadgetsRepairsPage() {
-  const { store: dynamicStore, tenantSlug, isFeatureEnabled } = useStorefrontTenant();
+  const { store: dynamicStore, tenantSlug, isFeatureEnabled, isDispatchEnabled } = useStorefrontTenant();
   const store = dynamicStore || MOCK_STORES.gadgets;
 
   const canUseServices = isFeatureEnabled("services");
@@ -37,7 +37,7 @@ export default function GadgetsRepairsPage() {
     "Smartphone"
   );
   const [serviceOption, setServiceOption] = useState<"Lab Walk-in Diagnostics" | "Courier Express Dispatch Pickup">(
-    "Courier Express Dispatch Pickup"
+    isDispatchEnabled ? "Courier Express Dispatch Pickup" : "Lab Walk-in Diagnostics"
   );
   const [brandModel, setBrandModel] = useState("");
   const [issueCategory, setIssueCategory] = useState("OLED / Display Replacement");
@@ -358,21 +358,23 @@ export default function GadgetsRepairsPage() {
                 <span>2. Logistics & Pickup Option</span>
               </h2>
 
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                <button
-                  type="button"
-                  onClick={() => setServiceOption("Courier Express Dispatch Pickup")}
-                  className={`p-4 rounded-2xl border text-left transition-all ${
-                    serviceOption === "Courier Express Dispatch Pickup"
-                      ? "border-blue-600 bg-blue-50/60 ring-2 ring-blue-600/20"
-                      : "border-slate-200 hover:border-slate-300"
-                  }`}
-                >
-                  <div className="font-bold text-sm text-slate-900">Courier Express Dispatch Pickup</div>
-                  <div className="text-xs text-slate-500 mt-1">
-                    An Ofia Logistics verified rider collects your device in a tamper-evident box.
-                  </div>
-                </button>
+              <div className={`grid grid-cols-1 ${isDispatchEnabled ? "sm:grid-cols-2" : ""} gap-3`}>
+                {isDispatchEnabled && (
+                  <button
+                    type="button"
+                    onClick={() => setServiceOption("Courier Express Dispatch Pickup")}
+                    className={`p-4 rounded-2xl border text-left transition-all ${
+                      serviceOption === "Courier Express Dispatch Pickup"
+                        ? "border-blue-600 bg-blue-50/60 ring-2 ring-blue-600/20"
+                        : "border-slate-200 hover:border-slate-300"
+                    }`}
+                  >
+                    <div className="font-bold text-sm text-slate-900">Courier Express Dispatch Pickup</div>
+                    <div className="text-xs text-slate-500 mt-1">
+                      An Ofia Logistics verified rider collects your device in a tamper-evident box.
+                    </div>
+                  </button>
+                )}
 
                 <button
                   type="button"

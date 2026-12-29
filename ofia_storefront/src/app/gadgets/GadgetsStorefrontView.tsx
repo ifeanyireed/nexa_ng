@@ -25,7 +25,7 @@ import {
 } from "lucide-react";
 
 export default function GadgetsStorefrontView() {
-  const { store: dynamicStore, isFeatureEnabled, tenantSlug, handshake } = useStorefrontTenant();
+  const { store: dynamicStore, isFeatureEnabled, tenantSlug, handshake, isDispatchEnabled } = useStorefrontTenant();
   const store = dynamicStore || MOCK_STORES.gadgets;
   const config = handshake?.storefrontConfig;
   const { products: gadgetProducts, isLiveMerchantCatalog } = useStorefrontProducts("gadgets");
@@ -103,7 +103,7 @@ export default function GadgetsStorefrontView() {
               description={store.description || "Authorized retailer for flagship technology with guaranteed manufacturer warranties, trade-in credit, and express doorstep delivery."}
               ctaLabel={canBookServices ? "Book Hardware Diagnostics" : "Explore Tech Catalog"}
               ctaHref={canBookServices ? `/gadgets/compare${tenantQuery}` : `/gadgets/catalog${tenantQuery}`}
-              footnote="2-Year Hardware Warranty · Express Doorstep Dispatch"
+              footnote={isDispatchEnabled ? "2-Year Hardware Warranty · Express Doorstep Dispatch" : "2-Year Hardware Warranty · Express Doorstep Delivery"}
               image={store.coverImage || "https://images.unsplash.com/photo-1519389950473-47ba0277781c?auto=format&fit=crop&w=1200&q=80"}
               imageAlt={`${store.name} Flagship Technology`}
               badge={tenantSlug ? undefined : "Official Retail"}
@@ -144,7 +144,7 @@ export default function GadgetsStorefrontView() {
             <Truck className="w-7 h-7 text-blue-600 shrink-0" />
             <div>
               <h4 className="text-sm sm:text-base font-bold text-slate-900">Express Delivery</h4>
-              <p className="text-xs text-slate-500 mt-0.5">Same-day regional dispatch</p>
+              <p className="text-xs text-slate-500 mt-0.5">{isDispatchEnabled ? "Same-day regional dispatch" : "Same-day regional delivery"}</p>
             </div>
           </div>
           <div className="p-5 rounded-2xl bg-white border border-slate-200/80 shadow-xs flex items-center gap-3.5">

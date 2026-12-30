@@ -235,10 +235,23 @@ export const Footer = () => {
           whileInView={{ opacity: 1, y: 0 }}
           viewport={{ once: true }}
           transition={{ duration: 0.65, delay: 0.35, ease: [0.22, 1, 0.36, 1] }}
-          className="flex flex-col sm:flex-row items-center justify-between pt-8 border-t border-[var(--nexa-border)] text-xs text-nexa-text-muted"
+          className="flex flex-col sm:flex-row items-center justify-between gap-4 pt-8 border-t border-[var(--nexa-border)] text-xs text-nexa-text-muted"
         >
-          <p>© {new Date().getFullYear()} Ofia Technologies Ltd. All rights reserved.</p>
-          <p className="mt-3 sm:mt-0 flex items-center gap-1.5 font-medium">
+          <div className="flex flex-wrap items-center justify-center sm:justify-start gap-4">
+            <p>© {new Date().getFullYear()} Ofia Technologies Ltd. All rights reserved.</p>
+            <div className="flex items-center gap-3">
+              <Link href="/privacy" className="hover:text-nexa-brand transition-colors">
+                Privacy
+              </Link>
+              <Link href="/terms" className="hover:text-nexa-brand transition-colors">
+                Terms
+              </Link>
+              <Link href="/data-deletion" className="hover:text-nexa-brand transition-colors">
+                Data Deletion
+              </Link>
+            </div>
+          </div>
+          <p className="flex items-center gap-1.5 font-medium">
             Engineered with pride for Nigeria &amp; West Africa 🇳🇬
           </p>
         </motion.div>

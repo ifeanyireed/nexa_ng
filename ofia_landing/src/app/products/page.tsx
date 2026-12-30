@@ -20,6 +20,11 @@ import {
   Sparkles,
   Zap,
   PhoneCall,
+  Compass,
+  Share2,
+  Briefcase,
+  ShoppingBag,
+  DraftingCompass,
 } from "lucide-react";
 import { NexaCard } from "@/components/nexa/NexaCard";
 import { NexaButton } from "@/components/nexa/NexaButton";
@@ -44,10 +49,10 @@ interface ProductItem {
 
 const CATEGORIES = [
   { id: "all", label: "All Products & Managers" },
-  { id: "enterprise", label: "Enterprise & Finance" },
-  { id: "operations", label: "Facility Management" },
+  { id: "enterprise", label: "Enterprise, Finance & AI" },
+  { id: "operations", label: "Operations & Workforce" },
+  { id: "commerce", label: "Commerce, Retail & Social" },
   { id: "mobility", label: "Mobility, Fleet & Dispatch" },
-  { id: "commerce", label: "Commerce & Retail" },
   { id: "verticals", label: "Specialized Industry Suites" },
 ];
 
@@ -62,14 +67,14 @@ const PRODUCTS: ProductItem[] = [
     categoryLabel: "Growth & Customer Lifecycle",
     badge: "Omnichannel CRM",
     badgeVariant: "brand",
-    tagline: "Automated lead pipeline, customer engagement & marketing campaigns",
+    tagline: "Lead pipelines, Sales Closer Desk, PDF proposals & email blasts",
     description:
-      "End-to-end customer relationship and growth automation engine. Capture inbound leads, track multi-stage visual deal pipelines, run segmented email and WhatsApp marketing broadcasts, and automate customer lifecycle interactions from initial touchpoint to repeat retention.",
+      "End-to-end customer relationship and growth automation engine. Capture inbound leads, track multi-stage visual deal pipelines, run a dedicated Sales Closer Desk with call logging and PDF quotations, and execute segmented email and WhatsApp broadcasts from initial touchpoint to repeat retention.",
     features: [
       "Visual Kanban deal pipeline with deal stages and revenue forecasting",
-      "Omnichannel lead capture with automated SDR triage & qualification",
-      "Targeted audience marketing lists with WhatsApp & email broadcast tools",
-      "Complete customer interaction timeline (calls, emails, meetings, tasks)",
+      "Dedicated Sales Closer Desk with assigned leads, Call Logger & follow-up queues",
+      "Branded PDF quotations, proposals & automated pipeline handoffs",
+      "Audience marketing lists with SMTP sender profiles, email blasts & WhatsApp broadcasts",
       "Real-time sales velocity, lead conversion funnels & campaign ROI analytics",
     ],
     icon: <Target className="w-6 h-6" />,
@@ -88,15 +93,15 @@ const PRODUCTS: ProductItem[] = [
     categoryLabel: "Human Capital",
     badge: "360° Appraisals",
     badgeVariant: "purple",
-    tagline: "People operations, performance appraisal cycles, OKRs & governance",
+    tagline: "People operations, 360° appraisals, HR calendar & awards voting",
     description:
-      "Modern workforce governance and human capital operations. Structure quarterly 360-degree milestone review cycles, calibrate supervisor scorecards, align departmental OKR objective banks, and organize company hierarchies with dynamic permission inheritance.",
+      "Modern workforce governance and human capital operations. Structure quarterly 360-degree milestone review cycles, calibrate supervisor scorecards, align departmental OKR objective banks, run employee awards ceremonies, and manage leave workflows and company calendars.",
     features: [
       "Structured milestone 360 review cycles with manager calibration desk",
       "Enterprise OKR Objectives Bank with weighted key results scoring",
-      "Dynamic organizational department hierarchies & granular tab permissions",
-      "Employee self-service portal, peer reviews, quests & growth roadmap",
-      "Leave administration, attendance monitoring, and staff directory records",
+      "HR Calendar & Leave Workflows (leave balances, study leave, global blackouts & custom categories)",
+      "Employee Awards & Voting with live ceremony boards & Hall of Fame",
+      "Dynamic department hierarchies, granular permissions, peer reviews & team quests",
     ],
     icon: <Users className="w-6 h-6" />,
     iconBg: "bg-purple-500/10",
@@ -114,15 +119,15 @@ const PRODUCTS: ProductItem[] = [
     categoryLabel: "Financial Governance",
     badge: "FIRS Tax Compliant",
     badgeVariant: "emerald",
-    tagline: "Double-entry ledgers, automated Nigerian tax compliance & banking",
+    tagline: "Multi-company ledgers, AP/AR portals, payroll & FIRS 7.5% VAT",
     description:
-      "Comprehensive corporate accounting and financial reporting built for Nigerian compliance. Automated double-entry general ledger, FIRS 7.5% VAT and withholding tax (WHT) calculations, real-time bank reconciliation, multi-currency invoicing, and real-time P&L reporting.",
+      "Comprehensive corporate accounting and financial reporting built for Nigerian compliance. Run multi-company subsidiary consolidation, dedicated AP/AR role portals, double-entry general ledger, FIRS 7.5% VAT and WHT remittances, payroll, fixed assets, budget planning, and real-time bank reconciliation.",
     features: [
-      "Automated FIRS 7.5% VAT and WHT remittance reporting",
-      "Double-entry General Ledger, Chart of Accounts, and instant Trial Balance",
-      "Automated bank statement reconciliation with discrepancy & variance flags",
-      "Invoices, estimates, retainers, and aged payables/receivables",
-      "Multi-branch ledger consolidation, audit logs, and real-time P&L / balance sheet",
+      "Multi-company & subsidiary consolidation (Shared Group or Independent Subsidiary COA)",
+      "Dedicated Accounts Payable (AP) & Accounts Receivable (AR) role portals",
+      "Automated FIRS 7.5% VAT and WHT remittance reporting with audit trails",
+      "Double-entry General Ledger, Chart of Accounts, Fixed Assets & Budget Planner",
+      "Payroll processing, bank reconciliation, invoices, retainers & real-time P&L / balance sheet",
     ],
     icon: <CreditCard className="w-6 h-6" />,
     iconBg: "bg-emerald-500/10",
@@ -131,7 +136,59 @@ const PRODUCTS: ProductItem[] = [
   },
 
   // ==========================================
-  // 4. Facility Manager
+  // 4. Strategy & Operations
+  // ==========================================
+  {
+    id: "strategy-operations",
+    name: "Strategy & Operations",
+    category: "operations",
+    categoryLabel: "Executive Execution OS",
+    badge: "GM Command OS",
+    badgeVariant: "brand",
+    tagline: "Annual mission roadmap, campaign calendar, checkpoints & field ops",
+    description:
+      "Dedicated General Manager-owned command center unifying annual mission planning, departmental execution, and verified financial outcomes across MD, GM, Manager, and Employee views from one shared record.",
+    features: [
+      "11-stage Annual Mission Setup Wizard with Initial Setup & Ongoing Plan Management modes",
+      "5-level execution hierarchy (Mission → Objective → Dept Mission → Assignment → Deliverable)",
+      "Integrated Strategic Campaign Calendar linked directly to CRM, Social & Accounting",
+      "Monthly Checkpoints with evidence verification, fairness safeguards & read-only HR sync",
+      "Field Operations desk for agent directories, territories & verified commission payouts",
+    ],
+    icon: <Compass className="w-6 h-6" />,
+    iconBg: "bg-indigo-500/10",
+    iconColor: "text-indigo-600",
+    href: "/pricing",
+  },
+
+  // ==========================================
+  // 5. Ofia Workforce Manager OS
+  // ==========================================
+  {
+    id: "workforce-os",
+    name: "Ofia Workforce Manager OS",
+    category: "operations",
+    categoryLabel: "Outsourcing & Talent OS",
+    badge: "Workforce OS",
+    badgeVariant: "purple",
+    tagline: "Recruitment, Academy LMS, GPS attendance, deployment & client portal",
+    description:
+      "End-to-end workforce management and staff outsourcing operating system. Source candidates through your public careers portal, train and certify talent in the Academy LMS, deploy staff to client sites, and give corporate clients live visibility.",
+    features: [
+      "Recruitment pipelines & public careers portal (applications, assessments, offers & onboarding)",
+      "Talent Academy LMS with assessments & cryptographic certificate verification",
+      "GPS time & attendance monitoring, work tasks & competency matrix tracking",
+      "Staff deployment, service delivery logs & compensation/costing analytics",
+      "Dedicated Corporate Client Stakeholder Portal for deployed workforce contracts",
+    ],
+    icon: <Briefcase className="w-6 h-6" />,
+    iconBg: "bg-violet-500/10",
+    iconColor: "text-violet-600",
+    href: "/pricing",
+  },
+
+  // ==========================================
+  // 6. Facility Manager
   // ==========================================
   {
     id: "facility-manager",
@@ -247,12 +304,12 @@ const PRODUCTS: ProductItem[] = [
     badgeVariant: "purple",
     tagline: "Omnichannel retail operating desk with 6 core commerce submodules",
     description:
-      "Complete commerce and retail management hub. Seamlessly manage physical storefronts, cashier registers, multi-warehouse stock, and online web stores with specialized submodules that keep stock, sales, and orders synchronized in real time.",
+      "Complete commerce and retail management hub. Seamlessly manage physical storefronts, cashier registers, multi-warehouse stock, and online web stores with specialized submodules and configurable Ofia Dispatch and Protected Escrow toggles that keep stock, sales, and orders synchronized in real time.",
     features: [
       "Catalog & Listings: Multi-variant product catalog, attributes & SKU categorization",
       "Point of Sale (POS): Offline-first cashier billing, barcode scanning & thermal receipts",
       "Inventory Management (IMS): Multi-warehouse stock tracking, transfers & reorder alerts",
-      "Orders & Fulfillment: Unified omnichannel order pipeline & dispatch waybills",
+      "Orders & Fulfillment: Unified order pipeline with toggleable Ofia Dispatch & Escrow checkout",
       "Services & Bookings: Appointment scheduling, service calendars & staff allocation",
       "Store Studio & Referrals: Branded storefront customization, affiliate codes & loyalty",
     ],
@@ -263,7 +320,85 @@ const PRODUCTS: ProductItem[] = [
   },
 
   // ==========================================
-  // 9. Hospital Manager
+  // 9. Social Media Manager
+  // ==========================================
+  {
+    id: "social-media-manager",
+    name: "Social Media Manager",
+    category: "commerce",
+    categoryLabel: "Commerce-Native Social Hub",
+    badge: "15-Feature Suite",
+    badgeVariant: "purple",
+    tagline: "Multi-brand publishing, DM-to-order automation, AI studio & verified ROI",
+    description:
+      "Commerce- and ERP-native social operating hub wired directly into Shop, CRM, Strategy, and Accounting. Manage multiple brands and channels with guided setup, auto-sync live inventory, convert DMs into orders, and prove real collected revenue ROAS.",
+    features: [
+      "Multi-brand & multi-channel OAuth vault (Instagram, Facebook, TikTok, X, LinkedIn, YouTube & WhatsApp)",
+      "4-step Social Setup Wizard, visual content calendar & role-based approval workflows",
+      "Live Shop catalog sync (with stock-zero auto-pause) & DM-to-order keyword automation",
+      "Unified Social Inbox with 1-click CRM & Sales Closer handoff plus AI Content Studio",
+      "Dynamic Link-in-Bio micro-storefront, creator/affiliate payouts, employee advocacy & Accounting ROI",
+    ],
+    icon: <Share2 className="w-6 h-6" />,
+    iconBg: "bg-pink-500/10",
+    iconColor: "text-pink-600",
+    href: "/pricing",
+  },
+
+  // ==========================================
+  // 10. Marketplace Manager
+  // ==========================================
+  {
+    id: "marketplace-manager",
+    name: "Marketplace Manager",
+    category: "commerce",
+    categoryLabel: "Multi-Merchant Discovery",
+    badge: "Ofia Compass",
+    badgeVariant: "amber",
+    tagline: "Public marketplace listings, bookings, deals, articles & escrow wallet",
+    description:
+      "Publish products, services, promotions, and thought-leadership articles to the Ofia Marketplace & Compass discovery network. Capture inbound marketplace leads, manage availability, message buyers, and settle proceeds into your earnings wallet.",
+    features: [
+      "Public directory storefront & product listings synchronized with Shop inventory",
+      "Service bookings, live availability calendars & direct customer messaging",
+      "Inbound marketplace lead capture, promotional deals & published articles hub",
+      "Escrow-protected earnings wallet with payout tracking & reconciliation",
+      "Marketplace traffic, conversion & listing performance analytics",
+    ],
+    icon: <ShoppingBag className="w-6 h-6" />,
+    iconBg: "bg-orange-500/10",
+    iconColor: "text-orange-600",
+    href: "/pricing",
+  },
+
+  // ==========================================
+  // 11. AEC Practice Manager
+  // ==========================================
+  {
+    id: "aec-practice-manager",
+    name: "AEC Practice Manager",
+    category: "verticals",
+    categoryLabel: "Architecture & Engineering",
+    badge: "AEC Practice OS",
+    badgeVariant: "brand",
+    tagline: "RIBA stage gates, QR drawing register, scale-of-fees, IPCs & site ops",
+    description:
+      "Project-centric practice operating layer built for Architecture and Engineering Consultancies. Manage design stage gates, controlled drawing revisions, ARCON/COREN/NIQS fee milestones synced to Accounting, site supervision, contractor IPCs, and statutory permits.",
+    features: [
+      "RIBA 0–7 & engineering stage-gate delivery with 1-click CRM won-deal project conversion",
+      "Drawing register (WIP → AFC → As-Built), numbered PDF transmittals & public QR verification",
+      "ARCON/COREN/NIQS scale-of-fees & variations synced to Accounting (FIRS 7.5% VAT + WHT)",
+      "Geo-tagged site reports, RFIs, submittals, AI/EI, snags & Principal-certified Contractor IPCs",
+      "Studio timesheets & Project P&L, sub-consultant AP bills, LASPPPA/LASBCA/FCDA permits & client/collaborator portals",
+    ],
+    icon: <DraftingCompass className="w-6 h-6" />,
+    iconBg: "bg-sky-500/10",
+    iconColor: "text-sky-600",
+    href: "/pricing",
+  },
+
+  // ==========================================
+  // 12. Hospital Manager
   // ==========================================
   {
     id: "hospital-manager",
@@ -341,24 +476,24 @@ const PRODUCTS: ProductItem[] = [
   },
 
   // ==========================================
-  // 12. Ofia Voice Agent
+  // 17. Ofia Voice AI
   // ==========================================
   {
     id: "voice-agent",
-    name: "Ofia Voice Agent",
+    name: "Ofia Voice AI",
     category: "enterprise",
-    categoryLabel: "Autonomous Sales & Telephony",
-    badge: "AI Voice Engine",
+    categoryLabel: "Multi-Agent Voice OS",
+    badge: "AI Employees",
     badgeVariant: "brand",
-    tagline: "Autonomous AI telephone outreach, B2B qualification & CRM logging",
+    tagline: "4 commercial AI Employees across 6 verticals with live ERP tool calling",
     description:
-      "Enterprise conversational voice intelligence powered by Google Gemini and Voicebip Nigerian telecom infrastructure (+234). Places authorized outbound phone calls to corporate prospects, navigates natural objections, scores lead intent, and automatically records audio, turn-by-turn transcripts, and qualification summaries directly into CRM.",
+      "Multi-agent enterprise Voice OS powered by Voicebip (+234) inbound & outbound telephony. Deploy AI Receptionist, AI Sales, AI Customer Success, and AI Operations employees that execute live mid-call actions across Shop, Bookings, CRM, Accounting, and Dispatch with strict vertical compliance guardrails.",
     features: [
-      "Voicebip enterprise telephony carrier with verified Nigerian PSTN routes (+234)",
-      "Adaptive conversational AI tuned for Nigerian corporate B2B sales cadence",
-      "Full turn-by-turn dialogue transcription & automated executive summaries",
-      "Automatic qualification scoring (0–100) & instant CRM pipeline updates",
-      "Built-in compliance: mandatory AI disclosures & WAT business calling hours window",
+      "4 AI Employee products: AI Receptionist, AI Sales, AI Customer Success & AI Operations",
+      "6 vertical templates (Retail, Hospitality, Healthcare, Real Estate, Professional Services & Logistics)",
+      "Live mid-call ERP tool calling into inventory, orders, room availability, dispatch & invoices",
+      "Voicebip (+234) inbound & outbound telephony, DNC opt-outs, clinical & availability guardrails",
+      "8 configurable sub-modules, per-minute usage metering, BYOK telephony & interactive demo sandbox",
     ],
     icon: <PhoneCall className="w-6 h-6" />,
     iconBg: "bg-blue-500/10",
@@ -386,6 +521,12 @@ export default function ProductsPage() {
             setSelectedCategory("mobility");
           } else if (cat === "ai" || cat === "voice") {
             setSelectedCategory("enterprise");
+          } else if (cat === "social" || cat === "marketplace") {
+            setSelectedCategory("commerce");
+          } else if (cat === "strategy" || cat === "workforce") {
+            setSelectedCategory("operations");
+          } else if (cat === "aec") {
+            setSelectedCategory("verticals");
           }
         }
       };
@@ -442,7 +583,7 @@ export default function ProductsPage() {
             transition={{ duration: 0.75, delay: 0.15, ease: [0.22, 1, 0.36, 1] }}
             className="text-4xl sm:text-5xl lg:text-6xl font-extrabold text-display tracking-tight text-slate-900 mb-6"
           >
-            Eleven Specialized Products,{" "}
+            {PRODUCTS.length} Specialized Products,{" "}
             <span className="text-nexa-brand">One Unified Operating System.</span>
           </motion.h1>
 
@@ -452,7 +593,7 @@ export default function ProductsPage() {
             transition={{ duration: 0.75, delay: 0.28, ease: [0.22, 1, 0.36, 1] }}
             className="text-lg sm:text-xl text-nexa-text-secondary leading-relaxed"
           >
-            From CRM, HR, and accounting to fleet, dispatch, mobility, shop operations, and specialized industry managers — explore the complete suite of products powering modern African enterprise.
+            From CRM, HR, accounting, Strategy &amp; Operations, Social Media Manager, Multi-Agent Voice AI, and Workforce OS to fleet, dispatch, mobility, shop operations, and specialized suites like AEC Practice, Healthcare, Education, and Hospitality — explore the complete suite powering modern African enterprise.
           </motion.p>
 
           {/* CATEGORY FILTER CHIPS */}
@@ -600,7 +741,7 @@ export default function ProductsPage() {
                   transition={{ duration: 0.75, delay: 0.35, ease: [0.22, 1, 0.36, 1] }}
                   className="text-slate-300 text-sm sm:text-base leading-relaxed max-w-2xl"
                 >
-                  Add inventory once: it reflects across your storefront, counter POS, warehouse ledger, and dispatch routes. Book a courier, schedule student transit, or log guest reservations: operations and accounting update in real time. Zero CSV exports, zero manual re-entry.
+                  Add inventory once: it reflects across your storefront, counter POS, Social catalog, and warehouse ledger. Convert a social DM into a CRM lead or order, sync AEC fee milestones straight to Accounting, or let Voice AI query live stock and bookings in real time. Zero CSV exports, zero manual re-entry.
                 </motion.p>
               </div>
 
@@ -620,7 +761,7 @@ export default function ProductsPage() {
                     View Pricing &amp; Plans
                   </NexaButton>
                 </Link>
-                <Link href="/pricing" className="w-full">
+                <Link href="/onboarding" className="w-full">
                   <NexaButton
                     variant="white"
                     size="lg"

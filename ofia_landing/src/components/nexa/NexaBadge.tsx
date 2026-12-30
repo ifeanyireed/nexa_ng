@@ -13,6 +13,7 @@ export type NexaBadgeVariant =
   | "neutral"
   | "verified"
   | "purple"
+  | "emerald"
   | "green"
   | "cyan"
   | "amber"
@@ -38,6 +39,7 @@ export const NexaBadge = ({
     brand: "bg-[#0069FF]/10 text-[#0069FF] border border-[#0069FF]/20",
     secondary: "bg-[var(--nexa-bg-surface)] text-[var(--nexa-text-primary)] border border-[var(--nexa-border)]",
     success: "bg-[#0E9F6E]/10 text-[#0E9F6E] border border-[#0E9F6E]/20",
+    emerald: "bg-[#0E9F6E]/10 text-[#0E9F6E] border border-[#0E9F6E]/20",
     green: "bg-[#0E9F6E]/10 text-[#0E9F6E] border border-[#0E9F6E]/20",
     purple: "bg-[#9061F9]/10 text-[#9061F9] border border-[#9061F9]/20",
     cyan: "bg-[#0694A2]/10 text-[#0694A2] border border-[#0694A2]/20",
@@ -54,6 +56,7 @@ export const NexaBadge = ({
     brand: "bg-[#0069FF]",
     secondary: "bg-[var(--nexa-text-secondary)]",
     success: "bg-[#0E9F6E]",
+    emerald: "bg-[#0E9F6E]",
     green: "bg-[#0E9F6E]",
     purple: "bg-[#9061F9]",
     cyan: "bg-[#0694A2]",

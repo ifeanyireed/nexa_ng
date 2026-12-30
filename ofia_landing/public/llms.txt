@@ -7,7 +7,7 @@ Built by Ofia Technologies Ltd, Ofia enables African merchants, service provider
 ## Public Pages
 
 - [Home](https://ofia.ng/): Platform overview and multi-tenant commerce architecture.
-- [Products](https://ofia.ng/products): Storefronts, POS, ERP, AI GTM Workforce, and Logistics Dispatch modules.
+- [Products](https://ofia.ng/products): Storefronts, POS, ERP, Strategy & Operations, Social Media Manager, Multi-Agent Voice AI, Workforce OS, Marketplace Manager, AEC Practice Manager, Mobility, and Logistics Dispatch modules.
 - [Pricing](https://ofia.ng/pricing): Transparent plans with a 14-day risk-free trial on `<slug>.ofia.shop` and `<slug>.ofia.ng`.
 - [Onboarding](https://ofia.ng/onboarding): Instant provisioning for merchant ERP workspaces and storefronts.
 - [Blog](https://ofia.ng/blog): African commerce, retail operations, logistics, and ERP insights.

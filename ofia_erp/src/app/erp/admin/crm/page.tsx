@@ -45,6 +45,8 @@ import {
 } from "@/lib/crm-service";
 import { crmFetch } from "@/lib/crm-client";
 import { CrmMissionTargetsPanel } from "@/components/strategy/CrmMissionTargetsPanel";
+import { CrmCalendarEvent, crmCalendarFetch, ACTIVITY_TYPE_META } from "@/lib/crm-calendar-client";
+import { ScheduleActivityModal } from "@/components/crm/ScheduleActivityModal";
 
 export default function CrmDashboardPage() {
   const [deals, setDeals] = useState<CrmDeal[]>([]);
@@ -52,6 +54,9 @@ export default function CrmDashboardPage() {
   const [blasts, setBlasts] = useState<CrmEmailBlast[]>([]);
   const [lists, setLists] = useState<CrmEmailList[]>([]);
   const [quotations, setQuotations] = useState<CrmQuotation[]>([]);
+  const [calendarEvents, setCalendarEvents] = useState<CrmCalendarEvent[]>([]);
+  const [overdueReminders, setOverdueReminders] = useState(0);
+  const [isQuickScheduleOpen, setIsQuickScheduleOpen] = useState(false);
   const [isLoading, setIsLoading] = useState(true);
   const [isDeletingDealId, setIsDeletingDealId] = useState<string | null>(null);
 
@@ -90,6 +95,21 @@ export default function CrmDashboardPage() {
 
         if (quotesRes?.quotations) setQuotations(quotesRes.quotations);
         else setQuotations([]);
+
+        try {
+          const [calRes, remRes] = await Promise.all([
+            crmCalendarFetch<{ events: CrmCalendarEvent[] }>("/api/erp/crm/calendar"),
+            crmCalendarFetch<{ overdueCount: number }>("/api/erp/crm/calendar/reminders"),
+          ]);
+          if (calRes?.events) {
+            setCalendarEvents(
+              calRes.events
+                .filter((e) => !["completed", "cancelled"].includes(e.status))
+                .slice(0, 4)
+            );
+          }
+          if (remRes?.overdueCount) setOverdueReminders(remRes.overdueCount);
+        } catch {}
       } catch (err) {
         console.warn("Using offline CRM state:", err);
       } finally {
@@ -469,6 +489,66 @@ export default function CrmDashboardPage() {
             </div>
           </div>
         </div>
+
+        {/* TODAY'S SALES SCHEDULE & REMINDERS WIDGET */}
+        <NexaCard padding="md" className="border-[var(--nexa-border)]">
+          <div className="flex flex-wrap items-center justify-between gap-2 mb-3">
+            <div className="flex items-center gap-2">
+              <Calendar className="w-4 h-4 text-[#1A56DB]" />
+              <h3 className="text-sm font-extrabold text-[var(--nexa-text-primary)]">
+                Upcoming Sales Schedule &amp; Reminders
+              </h3>
+              {overdueReminders > 0 && (
+                <NexaBadge variant="danger" size="sm">
+                  {overdueReminders} Overdue
+                </NexaBadge>
+              )}
+            </div>
+            <div className="flex items-center gap-2">
+              <NexaButton variant="secondary" size="sm" onClick={() => setIsQuickScheduleOpen(true)}>
+                <Plus className="w-3.5 h-3.5 mr-1" /> Schedule Activity
+              </NexaButton>
+              <Link
+                href="/erp/admin/crm/calendar"
+                className="text-xs font-bold text-[#1A56DB] hover:underline flex items-center gap-1"
+              >
+                Open Full Calendar <ArrowRight className="w-3.5 h-3.5" />
+              </Link>
+            </div>
+          </div>
+
+          {calendarEvents.length === 0 ? (
+            <p className="text-xs text-[var(--nexa-text-muted)] py-3">
+              No upcoming sales activities scheduled yet. Plan calls, demos, and automated reminders in the Sales Calendar.
+            </p>
+          ) : (
+            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-3">
+              {calendarEvents.map((ev) => {
+                const meta = ACTIVITY_TYPE_META[ev.activityType] || ACTIVITY_TYPE_META.task;
+                return (
+                  <Link
+                    key={ev.id}
+                    href="/erp/admin/crm/calendar"
+                    className="p-3 rounded-xl border border-[var(--nexa-border)] bg-[var(--nexa-bg-base)] hover:border-[#1A56DB] transition-all space-y-1"
+                  >
+                    <div className="flex items-center justify-between gap-1">
+                      <span className={`px-1.5 py-0.5 rounded text-[10px] font-bold border ${meta.badgeClass}`}>
+                        {meta.label}
+                      </span>
+                      <span className="text-[10px] font-semibold text-[var(--nexa-text-muted)]">
+                        {new Date(ev.startAt).toLocaleDateString("en-NG", { month: "short", day: "numeric" })}
+                      </span>
+                    </div>
+                    <p className="text-xs font-bold text-[var(--nexa-text-primary)] truncate">{ev.title}</p>
+                    <p className="text-[11px] text-[var(--nexa-text-muted)] truncate">
+                      {ev.companyName || ev.contactName || ev.ownerName}
+                    </p>
+                  </Link>
+                );
+              })}
+            </div>
+          )}
+        </NexaCard>
       </div>
 
       {/* CREATE DEAL MODAL */}
@@ -545,6 +625,12 @@ export default function CrmDashboardPage() {
           </div>
         </form>
       </NexaModal>
+
+      <ScheduleActivityModal
+        isOpen={isQuickScheduleOpen}
+        onClose={() => setIsQuickScheduleOpen(false)}
+        onSaved={(ev) => setCalendarEvents((prev) => [ev, ...prev].slice(0, 4))}
+      />
     </ErpAdminShell>
   );
 }

@@ -336,6 +336,7 @@ function isRouteAllowedForRole(role: string, pathname: string, assignedPages: st
     }
     return (
       pathname.startsWith("/erp/admin/crm/sales_closer") ||
+      pathname.startsWith("/erp/admin/crm/calendar") ||
       pathname.startsWith("/erp/admin/crm/quotations") ||
       pathname.startsWith("/erp/admin/crm/pipeline") ||
       pathname.startsWith("/erp/admin/crm/contacts") ||

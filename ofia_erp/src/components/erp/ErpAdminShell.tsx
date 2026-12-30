@@ -997,13 +997,85 @@ export function ErpAdminShell({
     }
   }, [tenantName, title, pathname, originPortal]);
 
-  const notifications = [
-    { id: "1", title: "New AI Lead Qualified", message: "Adeyemi from Lagos verified interest in ERP Enterprise.", type: "AI", time: "2m ago", isRead: false },
-    { id: "2", title: "Low Stock Alert: SKU-8492", message: "Solar Inverter 5kVa down to 3 units in Ikeja Depot.", type: "IMS", time: "14m ago", isRead: false },
-    { id: "3", title: "POS Shift Closed", message: "Terminal 01 closed with ₦420,500 total balanced cash/card.", type: "POS", time: "1h ago", isRead: true },
-  ];
+  const [liveReminders, setLiveReminders] = useState<
+    { id: string; eventId: string; title: string; message: string; type: string; time: string; isRead: boolean }[]
+  >([]);
+  const [liveUnreadCount, setLiveUnreadCount] = useState(0);
 
-  const unreadCount = notifications.filter((n) => !n.isRead).length;
+  const loadLiveReminders = useCallback(async () => {
+    try {
+      const slug = (extractSubdomainOrParam() || "").trim().toLowerCase();
+      if (!slug) return;
+      const res = await fetch(`/api/erp/crm/calendar/reminders?tenant=${encodeURIComponent(slug)}`, {
+        headers: {
+          "x-tenant-slug": slug,
+          ...(userId ? { "x-user-id": String(userId) } : {}),
+          ...(userEmail ? { "x-user-email": String(userEmail) } : {}),
+          ...(currentRole ? { "x-user-role": String(currentRole) } : {}),
+        },
+        cache: "no-store",
+      });
+      if (!res.ok) return;
+      const data = await res.json().catch(() => null);
+      if (!data?.success || !Array.isArray(data.reminders)) return;
+
+      const mapped = data.reminders
+        .filter((r: any) => r.channel === "in_app" && ["sent", "read"].includes(r.status))
+        .slice(0, 15)
+        .map((r: any) => ({
+          id: String(r.id),
+          eventId: String(r.eventId || ""),
+          title: String(r.eventTitle || "Sales Reminder"),
+          message: [
+            r.companyName || r.contactName,
+            r.eventStartAt
+              ? new Date(r.eventStartAt).toLocaleString("en-NG", {
+                  month: "short",
+                  day: "numeric",
+                  hour: "2-digit",
+                  minute: "2-digit",
+                })
+              : "",
+          ]
+            .filter(Boolean)
+            .join(" • ") || "Open Sales Calendar to view details.",
+          type: String(r.activityType || "CRM").replace(/_/g, " ").toUpperCase(),
+          time: r.sentAt
+            ? new Date(r.sentAt).toLocaleTimeString("en-NG", { hour: "2-digit", minute: "2-digit" })
+            : "",
+          isRead: r.status === "read",
+        }));
+
+      setLiveReminders(mapped);
+      setLiveUnreadCount(Number(data.unreadCount || 0));
+    } catch {}
+  }, [userId, userEmail, currentRole]);
+
+  useEffect(() => {
+    loadLiveReminders();
+    const timer = setInterval(loadLiveReminders, 60_000);
+    return () => clearInterval(timer);
+  }, [loadLiveReminders]);
+
+  const handleMarkAllRemindersRead = async () => {
+    try {
+      const slug = (extractSubdomainOrParam() || "").trim().toLowerCase();
+      if (!slug) return;
+      await fetch(`/api/erp/crm/calendar/reminders?tenant=${encodeURIComponent(slug)}`, {
+        method: "PATCH",
+        headers: {
+          "Content-Type": "application/json",
+          "x-tenant-slug": slug,
+        },
+        body: JSON.stringify({ action: "read_all" }),
+      });
+      setLiveReminders((prev) => prev.map((n) => ({ ...n, isRead: true })));
+      setLiveUnreadCount(0);
+    } catch {}
+  };
+
+  const notifications = liveReminders;
+  const unreadCount = liveUnreadCount;
 
   useEffect(() => {
     const handleClickOutside = (event: MouseEvent) => {
@@ -1234,6 +1306,7 @@ export function ErpAdminShell({
       if (currentRole === "sales_closer") {
         return [
           { label: "My Assigned Leads", href: "/erp/admin/crm/sales_closer", icon: <Target className="w-3.5 h-3.5" />, badge: "Closer" },
+          { label: "Sales Calendar", href: "/erp/admin/crm/calendar", icon: <Calendar className="w-3.5 h-3.5" />, badge: "Reminders" },
           { label: "Call Logger", href: "/erp/admin/crm/sales_closer/calls", icon: <PhoneCall className="w-3.5 h-3.5" />, badge: "Calls" },
           { label: "Quotations", href: "/erp/admin/crm/quotations", icon: <FileText className="w-3.5 h-3.5" />, badge: "Quotes" },
           { label: "Deals Pipeline", href: "/erp/admin/crm/pipeline", icon: <TrendingUp className="w-3.5 h-3.5" /> },
@@ -1242,6 +1315,7 @@ export function ErpAdminShell({
       }
       return [
         { label: "Command Center", href: "/erp/admin/crm", icon: <BarChart3 className="w-3.5 h-3.5" /> },
+        { label: "Sales Calendar", href: "/erp/admin/crm/calendar", icon: <Calendar className="w-3.5 h-3.5" />, badge: "Reminders" },
         { label: "Sales Closer Desk", href: "/erp/admin/crm/sales_closer", icon: <Target className="w-3.5 h-3.5" />, badge: "Closer" },
         { label: "Audience Lists", href: "/erp/admin/crm/lists", icon: <Users className="w-3.5 h-3.5" /> },
         { label: "Email Blasts", href: "/erp/admin/crm/marketing", icon: <Send className="w-3.5 h-3.5" />, badge: "Email" },
@@ -1679,6 +1753,7 @@ export function ErpAdminShell({
     if (activeModKey === "crm" && currentRole === "sales_closer") {
       const closerAllowed = new Set([
         "/erp/admin/crm/sales_closer",
+        "/erp/admin/crm/calendar",
         "/erp/admin/crm/sales_closer/calls",
         "/erp/admin/crm/quotations",
         "/erp/admin/crm/pipeline",
@@ -2357,34 +2432,59 @@ export function ErpAdminShell({
               <div className="absolute left-full bottom-0 ml-3 w-80 sm:w-96 bg-nexa-bg-surface border border-nexa-border rounded-3xl shadow-2xl z-[100] overflow-hidden flex flex-col max-h-[500px]">
                 <div className="p-4 border-b border-nexa-border flex items-center justify-between bg-nexa-bg-base/50">
                   <span className="font-extrabold text-sm text-display">ERP Live Alerts</span>
-                  <span className="text-xs text-[#1A56DB] font-bold">Real-Time Sync</span>
+                  {unreadCount > 0 ? (
+                    <button
+                      type="button"
+                      onClick={handleMarkAllRemindersRead}
+                      className="text-xs text-[#1A56DB] font-bold hover:underline cursor-pointer"
+                    >
+                      Mark all read
+                    </button>
+                  ) : (
+                    <Link
+                      href="/erp/admin/crm/calendar"
+                      onClick={() => setIsNotifOpen(false)}
+                      className="text-xs text-[#1A56DB] font-bold hover:underline"
+                    >
+                      Sales Calendar
+                    </Link>
+                  )}
                 </div>
 
                 <div className="flex-1 overflow-y-auto divide-y divide-nexa-border max-h-[350px]">
-                  {notifications.map((notif) => (
-                    <div
-                      key={notif.id}
-                      className={cn(
-                        "p-4 transition-colors flex gap-3 items-start relative group hover:bg-nexa-bg-base/30",
-                        !notif.isRead && "bg-nexa-brand/5 dark:bg-nexa-brand/10"
-                      )}
-                    >
-                      <div className="flex-1">
-                        <div className="flex items-center gap-2 mb-1">
-                          <span className="text-[10px] font-extrabold px-2.5 py-0.5 rounded-full border uppercase tracking-wider bg-blue-500/10 text-blue-500 border-blue-500/20">
-                            {notif.type}
-                          </span>
-                          <span className="text-[10px] text-nexa-text-muted font-semibold">
-                            {notif.time}
-                          </span>
-                        </div>
-                        <h4 className="text-xs font-bold text-nexa-text-primary">{notif.title}</h4>
-                        <p className="text-xs text-nexa-text-secondary mt-0.5 leading-relaxed">
-                          {notif.message}
-                        </p>
-                      </div>
+                  {notifications.length === 0 ? (
+                    <div className="p-8 text-center text-xs text-nexa-text-muted">
+                      <Bell className="w-7 h-7 mx-auto mb-2 opacity-20" />
+                      <p>No active alerts right now.</p>
                     </div>
-                  ))}
+                  ) : (
+                    notifications.map((notif) => (
+                      <Link
+                        key={notif.id}
+                        href="/erp/admin/crm/calendar"
+                        onClick={() => setIsNotifOpen(false)}
+                        className={cn(
+                          "p-4 transition-colors flex gap-3 items-start relative group hover:bg-nexa-bg-base/30",
+                          !notif.isRead && "bg-nexa-brand/5 dark:bg-nexa-brand/10"
+                        )}
+                      >
+                        <div className="flex-1">
+                          <div className="flex items-center gap-2 mb-1">
+                            <span className="text-[10px] font-extrabold px-2.5 py-0.5 rounded-full border uppercase tracking-wider bg-blue-500/10 text-blue-500 border-blue-500/20">
+                              {notif.type}
+                            </span>
+                            <span className="text-[10px] text-nexa-text-muted font-semibold">
+                              {notif.time}
+                            </span>
+                          </div>
+                          <h4 className="text-xs font-bold text-nexa-text-primary">{notif.title}</h4>
+                          <p className="text-xs text-nexa-text-secondary mt-0.5 leading-relaxed">
+                            {notif.message}
+                          </p>
+                        </div>
+                      </Link>
+                    ))
+                  )}
                 </div>
               </div>
             )}

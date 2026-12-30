@@ -2099,6 +2099,88 @@ export async function bootstrapDedicatedTenantSchema(connectionString: string): 
       );
       CREATE UNIQUE INDEX IF NOT EXISTS idx_aec_ext_token ON aec_external_links(token_hash);
       CREATE INDEX IF NOT EXISTS idx_aec_ext_tenant_proj ON aec_external_links(LOWER(tenant_slug), project_id, expires_at);
+
+      -- CRM Sales Calendar & Multi-Channel Reminders
+      CREATE TABLE IF NOT EXISTS crm_calendar_events (
+        id VARCHAR(100) PRIMARY KEY,
+        tenant_slug VARCHAR(191) NOT NULL,
+        tenant_id VARCHAR(191) DEFAULT '',
+        title VARCHAR(255) NOT NULL,
+        description TEXT DEFAULT '',
+        activity_type VARCHAR(48) NOT NULL DEFAULT 'call',
+        priority VARCHAR(24) NOT NULL DEFAULT 'medium',
+        status VARCHAR(32) NOT NULL DEFAULT 'scheduled',
+        start_at TIMESTAMPTZ NOT NULL,
+        end_at TIMESTAMPTZ NOT NULL,
+        all_day BOOLEAN NOT NULL DEFAULT FALSE,
+        timezone VARCHAR(64) NOT NULL DEFAULT 'Africa/Lagos',
+        location VARCHAR(255) DEFAULT '',
+        meeting_link VARCHAR(500) DEFAULT '',
+        lead_id VARCHAR(191) DEFAULT '',
+        deal_id VARCHAR(191) DEFAULT '',
+        account_id VARCHAR(191) DEFAULT '',
+        quotation_id VARCHAR(191) DEFAULT '',
+        activity_id VARCHAR(191) DEFAULT '',
+        contact_name VARCHAR(255) DEFAULT '',
+        company_name VARCHAR(255) DEFAULT '',
+        owner_id VARCHAR(191) NOT NULL DEFAULT '',
+        owner_name VARCHAR(255) DEFAULT '',
+        owner_email VARCHAR(255) DEFAULT '',
+        owner_phone VARCHAR(64) DEFAULT '',
+        attendee_ids JSONB NOT NULL DEFAULT '[]'::jsonb,
+        visibility VARCHAR(32) NOT NULL DEFAULT 'team',
+        recurrence VARCHAR(32) NOT NULL DEFAULT 'none',
+        recurrence_until DATE DEFAULT NULL,
+        reminder_offsets JSONB NOT NULL DEFAULT '[30]'::jsonb,
+        reminder_channels JSONB NOT NULL DEFAULT '["in_app","email"]'::jsonb,
+        snoozed_until TIMESTAMPTZ DEFAULT NULL,
+        completed_at TIMESTAMPTZ DEFAULT NULL,
+        outcome_notes TEXT DEFAULT '',
+        created_by VARCHAR(191) DEFAULT '',
+        created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+        updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+      );
+      CREATE INDEX IF NOT EXISTS idx_crm_cal_evt_tenant_start ON crm_calendar_events (LOWER(tenant_slug), start_at ASC);
+      CREATE INDEX IF NOT EXISTS idx_crm_cal_evt_tenant_status ON crm_calendar_events (LOWER(tenant_slug), status);
+      CREATE INDEX IF NOT EXISTS idx_crm_cal_evt_tenant_owner_start ON crm_calendar_events (LOWER(tenant_slug), LOWER(owner_id), start_at ASC);
+
+      CREATE TABLE IF NOT EXISTS crm_calendar_reminders (
+        id VARCHAR(100) PRIMARY KEY,
+        tenant_slug VARCHAR(191) NOT NULL,
+        tenant_id VARCHAR(191) DEFAULT '',
+        event_id VARCHAR(100) NOT NULL,
+        dedup_key VARCHAR(255) NOT NULL,
+        offset_minutes INT NOT NULL DEFAULT 30,
+        channel VARCHAR(32) NOT NULL DEFAULT 'in_app',
+        recipient_user_id VARCHAR(191) NOT NULL DEFAULT '',
+        recipient_email VARCHAR(255) DEFAULT '',
+        recipient_phone VARCHAR(64) DEFAULT '',
+        scheduled_for TIMESTAMPTZ NOT NULL,
+        status VARCHAR(32) NOT NULL DEFAULT 'pending',
+        sent_at TIMESTAMPTZ DEFAULT NULL,
+        read_at TIMESTAMPTZ DEFAULT NULL,
+        error_message TEXT DEFAULT '',
+        created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+        UNIQUE (tenant_slug, dedup_key)
+      );
+      CREATE INDEX IF NOT EXISTS idx_crm_cal_rem_tenant_due ON crm_calendar_reminders (LOWER(tenant_slug), status, scheduled_for ASC);
+      CREATE INDEX IF NOT EXISTS idx_crm_cal_rem_tenant_user ON crm_calendar_reminders (LOWER(tenant_slug), LOWER(recipient_user_id), status);
+      CREATE INDEX IF NOT EXISTS idx_crm_cal_rem_tenant_event ON crm_calendar_reminders (LOWER(tenant_slug), event_id);
+
+      CREATE TABLE IF NOT EXISTS crm_whatsapp_settings (
+        tenant_slug VARCHAR(191) PRIMARY KEY,
+        tenant_id VARCHAR(191) DEFAULT '',
+        enabled BOOLEAN NOT NULL DEFAULT FALSE,
+        phone_number_id VARCHAR(191) DEFAULT '',
+        waba_id VARCHAR(191) DEFAULT '',
+        access_token_encrypted TEXT DEFAULT '',
+        template_name VARCHAR(191) DEFAULT '',
+        template_language VARCHAR(32) DEFAULT 'en_US',
+        default_country_code VARCHAR(16) DEFAULT '234',
+        updated_by VARCHAR(191) DEFAULT '',
+        updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+      );
+      CREATE INDEX IF NOT EXISTS idx_crm_wa_settings_tenant ON crm_whatsapp_settings (LOWER(tenant_slug));
     `;
 
     return {

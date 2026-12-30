@@ -23,6 +23,7 @@ import { NexaInput } from "@/components/nexa/NexaInput";
 import { NexaModal } from "@/components/nexa/NexaModal";
 import { CrmDeal } from "@/lib/crm-service";
 import { crmFetch } from "@/lib/crm-client";
+import { ScheduleActivityModal } from "@/components/crm/ScheduleActivityModal";
 
 const STAGES: { key: CrmDeal["stage"]; label: string; color: string }[] = [
   { key: "LEAD", label: "Lead Discovery", color: "border-slate-500/40 text-slate-500" },
@@ -47,6 +48,7 @@ export default function DealsPipelinePage() {
   const [phone, setPhone] = useState("");
   const [val, setVal] = useState("₦5,000,000");
   const [stage, setStage] = useState<CrmDeal["stage"]>("QUALIFIED");
+  const [scheduleDeal, setScheduleDeal] = useState<CrmDeal | null>(null);
 
   useEffect(() => {
     async function loadDeals() {
@@ -273,7 +275,19 @@ export default function DealsPipelinePage() {
 
                         <div className="pt-2.5 border-t border-[var(--nexa-border)] flex items-center justify-between">
                           <span className="text-xs font-extrabold text-[#1A56DB]">{deal.value}</span>
-                          <select
+                          <div className="flex items-center gap-1.5">
+                            <button
+                              type="button"
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                setScheduleDeal(deal);
+                              }}
+                              title="Schedule follow-up activity"
+                              className="p-1.5 rounded-md border border-[var(--nexa-border)] bg-[var(--nexa-bg-surface)] text-[var(--nexa-text-muted)] hover:text-[#1A56DB] hover:border-[#1A56DB] transition-colors cursor-pointer"
+                            >
+                              <Calendar className="w-3.5 h-3.5" />
+                            </button>
+                            <select
                             value={deal.stage}
                             onChange={(e) => handleStageChange(deal.id, e.target.value as any)}
                             className="text-[10px] bg-[var(--nexa-bg-surface)] border border-[var(--nexa-border)] rounded-md px-2 py-1 font-bold cursor-pointer hover:border-[#1A56DB] transition-colors"
@@ -284,6 +298,7 @@ export default function DealsPipelinePage() {
                             <option value="NEGOTIATION">NEGOTIATION</option>
                             <option value="WON">WON</option>
                           </select>
+                          </div>
                         </div>
                       </NexaCard>
                     ))}
@@ -376,6 +391,24 @@ export default function DealsPipelinePage() {
           </div>
         </form>
       </NexaModal>
+
+      <ScheduleActivityModal
+        isOpen={Boolean(scheduleDeal)}
+        onClose={() => setScheduleDeal(null)}
+        onSaved={() => setScheduleDeal(null)}
+        prefill={
+          scheduleDeal
+            ? {
+                dealId: scheduleDeal.id,
+                companyName: scheduleDeal.company,
+                contactName: scheduleDeal.contactName,
+                title: `Follow up: ${scheduleDeal.title}`,
+                activityType: "follow_up",
+                ownerPhone: scheduleDeal.phone,
+              }
+            : undefined
+        }
+      />
     </ErpAdminShell>
   );
 }

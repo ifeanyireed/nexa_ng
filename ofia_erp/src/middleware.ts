@@ -542,6 +542,7 @@ export async function middleware(request: NextRequest) {
       pathname.startsWith("/api/auth/") ||
       pathname.startsWith("/api/v1/auth/") ||
       pathname.startsWith("/api/erp/social/cron/") ||
+      pathname.startsWith("/api/erp/crm/cron/") ||
       pathname.startsWith("/api/erp/crm/calendar/cron") ||
       pathname.startsWith("/api/webhooks/social/") ||
       pathname.startsWith("/api/webhooks/whatsapp") ||

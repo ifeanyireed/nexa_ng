@@ -8,7 +8,7 @@
   "crons": [
     {
       "path": "/api/erp/crm/calendar/cron?all=true",
-      "schedule": "*/5 * * * *"
+      "schedule": "0 8 * * *"
     }
   ]
 }

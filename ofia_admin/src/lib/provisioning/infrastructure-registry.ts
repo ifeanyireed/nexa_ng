@@ -113,6 +113,7 @@ export async function ensureInfrastructureRegistry(): Promise<void> {
         verification_status VARCHAR(50) NOT NULL DEFAULT 'unverified',
         claim_status VARCHAR(50) NOT NULL DEFAULT 'not_started',
         customer_email VARCHAR(255) NOT NULL,
+        -- DEPRECATED: live credentials are stored exclusively in platform_tenants (single source of truth)
         credential_vault_ref TEXT DEFAULT '',
         claim_url TEXT DEFAULT '',
         claim_user_code VARCHAR(50) DEFAULT '',

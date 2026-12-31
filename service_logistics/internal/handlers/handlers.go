@@ -848,7 +848,7 @@ func (h *LogisticsHandler) RiderReportException(w http.ResponseWriter, r *http.R
 // 3. REAL-TIME TELEMETRY & GPS HARVESTING
 // -----------------------------------------------------------------------------
 
-// RiderIngestTelemetry receives background GPS coordinates from mobile_rider (10s on trip, 30s idle)
+// RiderIngestTelemetry receives background GPS coordinates from mobile_dispatch_rider (10s on trip, 30s idle)
 func (h *LogisticsHandler) RiderIngestTelemetry(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Content-Type", "application/json")
 	tdb, _, err := h.resolveTenantDB(r)

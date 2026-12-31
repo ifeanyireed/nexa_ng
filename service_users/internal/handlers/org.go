@@ -14,13 +14,19 @@ import (
 	"github.com/google/uuid"
 	"gorm.io/driver/postgres"
 	"gorm.io/gorm"
+	appdb "nexa/user_subscription_service/internal/db"
 	"nexa/user_subscription_service/internal/middleware"
 	"nexa/user_subscription_service/internal/models"
 	"nexa/user_subscription_service/internal/redis"
 )
 
+type tenantUserPoolEntry struct {
+	dsn string
+	gdb *gorm.DB
+}
+
 var (
-	tenantUserDBPools sync.Map // map[string]*gorm.DB
+	tenantUserDBPools = make(map[string]*tenantUserPoolEntry)
 	tenantUserDBMu    sync.Mutex
 )
 
@@ -144,17 +150,6 @@ func (h *OrgHandler) CreateOrg(w http.ResponseWriter, r *http.Request) {
 		}
 		h.db.Create(&sub)
 
-		if req.DatabaseURL != "" || req.CloudinaryURL != "" {
-			h.db.Exec(`INSERT INTO tenant_infrastructures (tenant_slug, database_url, cloudinary_url, is_custom_db, is_custom_storage, migration_status, created_at, updated_at)
-				VALUES ($1, $2, $3, $4, $5, 'COMPLETED', NOW(), NOW())
-				ON CONFLICT (tenant_slug) DO UPDATE SET
-					database_url = EXCLUDED.database_url,
-					cloudinary_url = EXCLUDED.cloudinary_url,
-					is_custom_db = $4,
-					is_custom_storage = $5,
-					updated_at = NOW()`,
-				slug, req.DatabaseURL, req.CloudinaryURL, req.DatabaseURL != "", req.CloudinaryURL != "")
-		}
 		h.attachInfrastructure(&org)
 	}
 
@@ -164,11 +159,15 @@ func (h *OrgHandler) CreateOrg(w http.ResponseWriter, r *http.Request) {
 }
 
 func (h *OrgHandler) attachInfrastructure(org *models.Organization) {
-	if h.db == nil || org == nil || org.Slug == "" {
+	if org == nil || org.Slug == "" {
 		return
 	}
-	var infra models.TenantInfrastructure
-	if err := h.db.Where("LOWER(tenant_slug) = LOWER(?)", org.Slug).First(&infra).Error; err == nil {
+	infra, err := appdb.ResolveTenantInfrastructure(org.Slug)
+	if err != nil {
+		log.Printf("⚠️ [service_users] Failed to resolve infrastructure for tenant '%s': %v", org.Slug, err)
+		return
+	}
+	if infra != nil {
 		org.DatabaseURL = infra.DatabaseURL
 		org.CloudinaryURL = infra.CloudinaryURL
 		org.IsCustomDB = infra.IsCustomDB
@@ -215,20 +214,6 @@ func (h *OrgHandler) UpdateOrgProfile(w http.ResponseWriter, r *http.Request) {
 	if err := json.NewDecoder(r.Body).Decode(&rawMap); err != nil {
 		http.Error(w, `{"error": "Invalid request body"}`, http.StatusBadRequest)
 		return
-	}
-
-	dbURL := ""
-	if v, ok := rawMap["database_url"].(string); ok {
-		dbURL = strings.TrimSpace(v)
-	} else if v, ok := rawMap["databaseUrl"].(string); ok {
-		dbURL = strings.TrimSpace(v)
-	}
-
-	cloudinaryURL := ""
-	if v, ok := rawMap["cloudinary_url"].(string); ok {
-		cloudinaryURL = strings.TrimSpace(v)
-	} else if v, ok := rawMap["cloudinaryUrl"].(string); ok {
-		cloudinaryURL = strings.TrimSpace(v)
 	}
 
 	updateFields := make(map[string]interface{})
@@ -372,18 +357,6 @@ func (h *OrgHandler) UpdateOrgProfile(w http.ResponseWriter, r *http.Request) {
 				})
 			}
 
-			if dbURL != "" || cloudinaryURL != "" {
-				h.db.Exec(`INSERT INTO tenant_infrastructures (tenant_slug, database_url, cloudinary_url, is_custom_db, is_custom_storage, migration_status, created_at, updated_at)
-					VALUES ($1, $2, $3, $4, $5, 'COMPLETED', NOW(), NOW())
-					ON CONFLICT (tenant_slug) DO UPDATE SET
-						database_url = CASE WHEN EXCLUDED.database_url != '' THEN EXCLUDED.database_url ELSE tenant_infrastructures.database_url END,
-						cloudinary_url = CASE WHEN EXCLUDED.cloudinary_url != '' THEN EXCLUDED.cloudinary_url ELSE tenant_infrastructures.cloudinary_url END,
-						is_custom_db = CASE WHEN EXCLUDED.database_url != '' THEN true ELSE tenant_infrastructures.is_custom_db END,
-						is_custom_storage = CASE WHEN EXCLUDED.cloudinary_url != '' THEN true ELSE tenant_infrastructures.is_custom_storage END,
-						updated_at = NOW()`,
-					org.Slug, dbURL, cloudinaryURL, dbURL != "", cloudinaryURL != "")
-			}
-
 			var updated models.Organization
 			h.db.Preload("Subscription").Preload("Owner").First(&updated, "id = ?", org.ID)
 			h.attachInfrastructure(&updated)
@@ -441,18 +414,6 @@ func (h *OrgHandler) UpdateOrgProfile(w http.ResponseWriter, r *http.Request) {
 			}
 			_ = h.db.Create(&sub)
 
-			if dbURL != "" || cloudinaryURL != "" {
-				h.db.Exec(`INSERT INTO tenant_infrastructures (tenant_slug, database_url, cloudinary_url, is_custom_db, is_custom_storage, migration_status, created_at, updated_at)
-					VALUES ($1, $2, $3, $4, $5, 'COMPLETED', NOW(), NOW())
-					ON CONFLICT (tenant_slug) DO UPDATE SET
-						database_url = EXCLUDED.database_url,
-						cloudinary_url = EXCLUDED.cloudinary_url,
-						is_custom_db = $4,
-						is_custom_storage = $5,
-						updated_at = NOW()`,
-					slug, dbURL, cloudinaryURL, dbURL != "", cloudinaryURL != "")
-			}
-
 			var created models.Organization
 			h.db.Preload("Subscription").Preload("Owner").First(&created, "id = ?", newOrg.ID)
 			h.attachInfrastructure(&created)
@@ -477,19 +438,17 @@ func (h *OrgHandler) getTenantGorm(org *models.Organization) *gorm.DB {
 	if org == nil || !org.IsCustomDB || org.DatabaseURL == "" {
 		return nil
 	}
-	slug := strings.ToLower(org.Slug)
-	if val, ok := tenantUserDBPools.Load(slug); ok {
-		return val.(*gorm.DB)
-	}
+	slug := strings.ToLower(strings.TrimSpace(org.Slug))
+	targetDSN := strings.TrimSpace(org.DatabaseURL)
 
 	tenantUserDBMu.Lock()
 	defer tenantUserDBMu.Unlock()
 
-	if val, ok := tenantUserDBPools.Load(slug); ok {
-		return val.(*gorm.DB)
+	if existing, ok := tenantUserDBPools[slug]; ok && existing != nil && existing.dsn == targetDSN {
+		return existing.gdb
 	}
 
-	gdb, err := gorm.Open(postgres.Open(org.DatabaseURL), &gorm.Config{
+	gdb, err := gorm.Open(postgres.Open(targetDSN), &gorm.Config{
 		DisableForeignKeyConstraintWhenMigrating: true,
 	})
 	if err != nil {
@@ -498,7 +457,17 @@ func (h *OrgHandler) getTenantGorm(org *models.Organization) *gorm.DB {
 	}
 
 	_ = gdb.AutoMigrate(&models.TenantRolePermission{})
-	tenantUserDBPools.Store(slug, gdb)
+	oldEntry := tenantUserDBPools[slug]
+	tenantUserDBPools[slug] = &tenantUserPoolEntry{dsn: targetDSN, gdb: gdb}
+
+	if oldEntry != nil && oldEntry.gdb != nil {
+		if oldSQLDB, err := oldEntry.gdb.DB(); err == nil && oldSQLDB != nil {
+			log.Printf("🔄 service_users: Rotating dedicated DB pool for tenant '%s' after credential update; draining old pool for 5s", slug)
+			time.AfterFunc(5*time.Second, func() {
+				_ = oldSQLDB.Close()
+			})
+		}
+	}
 	return gdb
 }
 

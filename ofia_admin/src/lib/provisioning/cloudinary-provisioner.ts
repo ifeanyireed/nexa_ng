@@ -119,7 +119,6 @@ export async function provisionCloudinaryAccount(params: {
         verificationStatus: "unverified",
         claimStatus: "verification_pending",
         customerEmail: ownerEmail,
-        decryptedCredential: cloudinaryUrl,
         metadata: {
           external_id: data.external_id,
           plan_name: data.plan_name,
@@ -243,7 +242,6 @@ export async function connectExistingCloudinaryAccount(params: {
     verificationStatus: "verified",
     claimStatus: "connected",
     customerEmail,
-    decryptedCredential: cloudinaryUrl.trim(),
     lastConnectionTestAt: new Date().toISOString(),
     lastConnectionTestStatus: "HEALTHY",
     metadata: {

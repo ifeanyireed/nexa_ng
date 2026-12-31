@@ -4,10 +4,12 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"log"
 	"strings"
 	"time"
 
 	"gorm.io/gorm"
+	appdb "nexa/user_subscription_service/internal/db"
 	"nexa/user_subscription_service/internal/models"
 )
 
@@ -229,18 +231,22 @@ func (s *SubscriptionService) SyncTenantModulesForTier(org *models.Organization,
 		normStatus = "Past Due"
 	}
 
-	// 1. Update platform_tenants table in Master Postgres if present
-	_ = s.db.Exec(`
-		UPDATE platform_tenants
-		SET plan_tier = $1,
-		    status = $2,
-		    mrr = $3,
-		    erp_modules = $4::jsonb,
-		    shop_sub_modules = $5::jsonb,
-		    mobility_sub_modules = $6::jsonb,
-		    updated_at = NOW()
-		WHERE LOWER(slug) = LOWER($7) OR id = $8
-	`, string(tier), normStatus, int(limits.MonthlyPriceNGN), string(erpJSON), string(shopJSON), string(mobJSON), org.Slug, org.ID)
+	// 1. Update platform_tenants table in Master Postgres if configured
+	if appdb.MasterDB != nil {
+		_ = appdb.MasterDB.Exec(`
+			UPDATE platform_tenants
+			SET plan_tier = $1,
+			    status = $2,
+			    mrr = $3,
+			    erp_modules = $4::jsonb,
+			    shop_sub_modules = $5::jsonb,
+			    mobility_sub_modules = $6::jsonb,
+			    updated_at = NOW()
+			WHERE LOWER(slug) = LOWER($7) OR id = $8
+		`, string(tier), normStatus, int(limits.MonthlyPriceNGN), string(erpJSON), string(shopJSON), string(mobJSON), org.Slug, org.ID)
+	} else {
+		log.Printf("⚠️ [service_users] Skipping platform_tenants sync for '%s': MASTER_DATABASE_URL is not configured", org.Slug)
+	}
 
 	// 2. Update Organization.shop_sub_modules
 	_ = s.db.Model(&models.Organization{}).Where("id = ?", org.ID).Updates(map[string]interface{}{

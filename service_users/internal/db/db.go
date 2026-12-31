@@ -77,6 +77,7 @@ func InitDB() *gorm.DB {
 
 	seedSuperAdmins(DB)
 	seedBlogContent(DB)
+	InitMasterDB()
 
 	log.Println("Database connection initialized successfully for service_users")
 	return DB

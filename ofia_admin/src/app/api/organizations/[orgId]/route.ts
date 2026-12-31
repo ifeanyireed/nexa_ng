@@ -63,21 +63,25 @@ export async function PUT(
   }
   try {
     const rawBody = await request.text();
+    let forwardedBody = rawBody;
 
-    // 1. Persist database URL and mode into Neon platform_tenants
+    // 1. Persist database/cloudinary URLs exclusively in Master platform_tenants (single source of truth)
     try {
       const parsed = JSON.parse(rawBody);
       const sql = neon(MASTER_CONNECTION_STRING);
       const dbUrl = (parsed.database_url || parsed.databaseUrl || "").trim();
+      const cloudinaryUrl = (parsed.cloudinary_url || parsed.cloudinaryUrl || "").trim();
       const dbMode = "DEDICATED";
       const isCustom = true;
 
       const [updated] = await sql`
         UPDATE platform_tenants
-        SET database_url = ${dbUrl},
+        SET database_url = CASE WHEN ${Boolean(dbUrl)} THEN ${dbUrl} ELSE database_url END,
+            cloudinary_url = CASE WHEN ${Boolean(cloudinaryUrl)} THEN ${cloudinaryUrl} ELSE cloudinary_url END,
             db_mode = ${dbMode},
             is_custom_db = ${isCustom},
-            name = COALESCE(${parsed.name}, name),
+            is_custom_storage = CASE WHEN ${Boolean(cloudinaryUrl)} THEN true ELSE is_custom_storage END,
+            name = COALESCE(${parsed.name ?? null}, name),
             updated_at = NOW()
         WHERE id = ${rawOrg} OR LOWER(slug) = ${rawOrg.toLowerCase()}
         RETURNING slug;
@@ -86,16 +90,23 @@ export async function PUT(
       if (updated?.slug) {
         invalidateTenantDbCache(updated.slug);
       }
+
+      // Strip infrastructure credentials before forwarding org profile updates to service_users
+      delete parsed.database_url;
+      delete parsed.databaseUrl;
+      delete parsed.cloudinary_url;
+      delete parsed.cloudinaryUrl;
+      forwardedBody = JSON.stringify(parsed);
     } catch {}
 
-    // 2. Forward to microservice
+    // 2. Forward org profile fields (without credentials) to service_users
     const res = await fetch(`${USER_BASE}/organizations/${encodeURIComponent(orgId)}`, {
       method: "PUT",
       headers: {
         "Content-Type": "application/json",
         ...(request.headers.get("authorization") ? { authorization: request.headers.get("authorization")! } : {}),
       },
-      body: rawBody,
+      body: forwardedBody,
       signal: AbortSignal.timeout(10000),
     });
 

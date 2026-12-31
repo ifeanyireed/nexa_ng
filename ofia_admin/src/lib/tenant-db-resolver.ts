@@ -124,39 +124,37 @@ export async function getTenantDatabaseConfig(tenantSlug: string): Promise<Tenan
       const row = rows[0];
       const customUrl = (row.database_url || "").trim();
       if (!customUrl) {
-        console.warn(
-          `[Tenant DB Resolver] Architectural Warning: Tenant '${cleanSlug}' operates in DEDICATED mode but has not configured a standalone database_url in ofia_admin.`
+        throw new Error(
+          `[Tenant DB Resolver] No dedicated database_url configured for tenant '${cleanSlug}' in platform_tenants.`
         );
       }
-      const dedicatedUrl = customUrl || MASTER_REGISTRY_URL;
 
       const config: TenantDbConfig = {
         tenantSlug: row.slug || cleanSlug,
         dbMode: "DEDICATED",
-        connectionString: dedicatedUrl,
-        isCustom: Boolean(customUrl),
+        connectionString: customUrl,
+        isCustom: true,
         resolvedAt: new Date().toISOString(),
       };
 
       // Cache for 60 seconds
       dbConfigCache.set(cleanSlug, { config, expiresAt: now + 60000 });
+      if (config.tenantSlug && config.tenantSlug.toLowerCase() !== cleanSlug) {
+        dbConfigCache.set(config.tenantSlug.toLowerCase(), {
+          config,
+          expiresAt: now + 60000,
+        });
+      }
       return config;
     }
   } catch (err) {
-    console.warn(`[Tenant DB Resolver] Lookup failed for tenant '${cleanSlug}' in registry:`, err);
+    console.error(`[Tenant DB Resolver] Lookup failed for tenant '${cleanSlug}' in registry:`, err);
+    throw err;
   }
 
-  // Default dedicated configuration for registered tenant
-  const dedicatedConfig: TenantDbConfig = {
-    tenantSlug: cleanSlug,
-    dbMode: "DEDICATED",
-    connectionString: MASTER_REGISTRY_URL,
-    isCustom: false,
-    resolvedAt: new Date().toISOString(),
-  };
-
-  dbConfigCache.set(cleanSlug, { config: dedicatedConfig, expiresAt: now + 30000 });
-  return dedicatedConfig;
+  throw new Error(
+    `[Tenant DB Resolver] No dedicated database_url configured for tenant '${cleanSlug}' in platform_tenants.`
+  );
 }
 
 /**
@@ -187,13 +185,19 @@ export function invalidateTenantDbCache(tenantSlug: string) {
   if (!cleanSlug) return;
   const stripped = cleanSlug.replace(/^www\./, "");
   const variants = new Set([cleanSlug, stripped, `www.${stripped}`]);
+  for (const [key, entry] of dbConfigCache.entries()) {
+    if (variants.has(key) || entry.config.tenantSlug.toLowerCase() === cleanSlug) {
+      dbConfigCache.delete(key);
+      variants.add(key);
+    }
+  }
+  const services = ["storefront", "admin", "erp", "logistics", "users"];
   for (const key of variants) {
     dbConfigCache.delete(key);
-    // Invalidate shared Redis cache across all services & storefronts
-    const storefrontKey = buildGlobalKey("storefront", "tenant_db", key);
-    const adminKey = buildGlobalKey("admin", "tenant_db", key);
-    redisDel(storefrontKey).catch(() => {});
-    redisDel(adminKey).catch(() => {});
+    // Invalidate shared Redis cache across all web apps & Go microservices
+    for (const svc of services) {
+      redisDel(buildGlobalKey(svc, "tenant_db", key)).catch(() => {});
+    }
   }
 }
 

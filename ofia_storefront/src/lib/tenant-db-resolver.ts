@@ -59,6 +59,8 @@ export async function getTenantDatabaseConfig(tenantSlug: string): Promise<Tenan
   }
 
   const registrySql = getRegistrySql();
+  const strippedDomain = cleanSlug.replace(/^www\./, "");
+  const wwwDomain = `www.${strippedDomain}`;
 
   try {
     const rows = await registrySql`
@@ -66,15 +68,23 @@ export async function getTenantDatabaseConfig(tenantSlug: string): Promise<Tenan
       FROM platform_tenants
       WHERE LOWER(slug) = ${cleanSlug}
          OR REPLACE(LOWER(slug), '-', '') = REPLACE(${cleanSlug}, '-', '')
+         OR LOWER(domain) = ${cleanSlug}
+         OR LOWER(domain) = ${strippedDomain}
+         OR LOWER(domain) = ${wwwDomain}
       LIMIT 1;
     `;
 
     if (rows && rows.length > 0) {
       const row = rows[0];
-      const dedicatedUrl = (row.database_url || "").trim() || MASTER_REGISTRY_URL;
+      const dedicatedUrl = (row.database_url || "").trim();
+      if (!dedicatedUrl) {
+        throw new Error(
+          `[Storefront DB Resolver] No dedicated database_url configured for tenant '${cleanSlug}' in platform_tenants.`
+        );
+      }
 
       const config: TenantDbConfig = {
-        tenantSlug: cleanSlug,
+        tenantSlug: row.slug || cleanSlug,
         dbMode: "DEDICATED",
         connectionString: dedicatedUrl,
         vertical: row.vertical || undefined,
@@ -83,24 +93,18 @@ export async function getTenantDatabaseConfig(tenantSlug: string): Promise<Tenan
       };
 
       dbConfigCache.set(cleanSlug, { config, expiresAt: now + 60000 });
-      // Cache in Redis with 5-minute TTL
-      await redisSet(redisCacheKey, config, 300);
+      // Cache in Redis with 60-second TTL for fast credential rotation propagation
+      await redisSet(redisCacheKey, config, 60);
       return config;
     }
   } catch (err) {
-    console.warn(`[Storefront DB Resolver] Lookup failed for tenant '${cleanSlug}' in registry:`, err);
+    console.error(`[Storefront DB Resolver] Lookup failed for tenant '${cleanSlug}' in registry:`, err);
+    throw err;
   }
 
-  const dedicatedConfig: TenantDbConfig = {
-    tenantSlug: cleanSlug,
-    dbMode: "DEDICATED",
-    connectionString: MASTER_REGISTRY_URL,
-    isCustom: true,
-    resolvedAt: new Date().toISOString(),
-  };
-
-  dbConfigCache.set(cleanSlug, { config: dedicatedConfig, expiresAt: now + 30000 });
-  return dedicatedConfig;
+  throw new Error(
+    `[Storefront DB Resolver] No dedicated database_url configured for tenant '${cleanSlug}' in platform_tenants.`
+  );
 }
 
 /**

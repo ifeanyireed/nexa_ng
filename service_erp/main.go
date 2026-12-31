@@ -47,6 +47,7 @@ func main() {
 	// Initialize Resilient Redis Client
 	redisClient = redis.NewClient("erp")
 	defer redisClient.Close()
+	handlers.SetRedisClient(redisClient)
 
 	// Initialize database connection
 	database, err := db.InitDB()

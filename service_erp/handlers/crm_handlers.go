@@ -2125,9 +2125,9 @@ func ProcessDueScheduledBlasts(targetDB *sql.DB) int {
 
 	totalDispatched := processSingleDBDueBlasts(activeDB, "")
 
-	// Also check all custom tenant databases registered in tenant_infrastructures
+	// Also check all custom tenant databases registered in platform_tenants
 	if db != nil {
-		rows, err := db.Query(`SELECT tenant_slug FROM tenant_infrastructures WHERE is_custom_db = true`)
+		rows, err := db.Query(`SELECT slug FROM platform_tenants WHERE COALESCE(database_url, '') <> '' AND LOWER(COALESCE(status, 'active')) <> 'deleted'`)
 		if err == nil {
 			defer rows.Close()
 			for rows.Next() {

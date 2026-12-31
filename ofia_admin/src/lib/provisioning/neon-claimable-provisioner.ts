@@ -11,6 +11,19 @@ import { createPlatformTransporter } from "@/lib/email-service";
 
 const CLAIMABLE_BASE_URL = "https://claimable.neon.tech/v1";
 
+async function getTenantDatabaseUrlFromMaster(cleanSlug: string): Promise<string> {
+  if (!MASTER_CONNECTION_STRING) return "";
+  try {
+    const sql = neon(MASTER_CONNECTION_STRING);
+    const rows = await sql`
+      SELECT database_url FROM platform_tenants WHERE LOWER(slug) = ${cleanSlug} LIMIT 1;
+    `;
+    return (rows?.[0]?.database_url || "").trim();
+  } catch {
+    return "";
+  }
+}
+
 export interface NeonProvisioningResult {
   success: boolean;
   projectId?: string;
@@ -192,7 +205,6 @@ export async function provisionNeonClaimableDatabase(params: {
       verificationStatus: "verified",
       claimStatus: "claim_pending",
       customerEmail: ownerEmail,
-      decryptedCredential: databaseUrl,
       claimUrl,
       claimUserCode: userCode,
       claimExpiresAt,
@@ -420,10 +432,11 @@ export async function checkNeonClaimStatus(tenantSlug: string): Promise<NeonClai
     const reconciled = Boolean(data.reconciled);
     const state = data.state || (reconciled ? "claimed" : "pending");
 
-    // Test active connection to verify database health
+    // Test active connection to verify database health using platform_tenants (single source of truth)
     let connectionStatus: "HEALTHY" | "FAILED" = "HEALTHY";
-    if (neonInfra.decryptedCredential) {
-      const ping = await testDatabaseConnection(neonInfra.decryptedCredential);
+    const liveDbUrl = await getTenantDatabaseUrlFromMaster(cleanSlug) || neonInfra.decryptedCredential;
+    if (liveDbUrl) {
+      const ping = await testDatabaseConnection(liveDbUrl);
       connectionStatus = ping.success ? "HEALTHY" : "FAILED";
     }
 
@@ -473,8 +486,9 @@ export async function checkNeonClaimStatus(tenantSlug: string): Promise<NeonClai
   } catch (err: any) {
     // If token exchange returned 401 or project was claimed and old identity was rotated,
     // test if database connection is still healthy!
-    if (neonInfra.decryptedCredential) {
-      const ping = await testDatabaseConnection(neonInfra.decryptedCredential);
+    const liveDbUrl = await getTenantDatabaseUrlFromMaster(cleanSlug) || neonInfra.decryptedCredential;
+    if (liveDbUrl) {
+      const ping = await testDatabaseConnection(liveDbUrl);
       if (ping.success) {
         return {
           state: "claimed",

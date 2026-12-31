@@ -1,11 +1,13 @@
 package handlers
 
 import (
+	"context"
 	"database/sql"
 	"encoding/json"
 	"fmt"
 	"log"
 	"net/http"
+	"service_erp/pkg/redis"
 	"strings"
 	"sync"
 	"time"
@@ -17,30 +19,110 @@ import (
 
 var DB *gorm.DB
 var db *sql.DB
+var erpRedis *redis.Client
 
-// Multi-tenant project pools cache
+type tenantProjectEntry struct {
+	databaseURL   string
+	cloudinaryURL string
+	expiresAt     time.Time
+}
+
+type tenantPoolBundle struct {
+	dsn    string
+	sqlDB  *sql.DB
+	gormDB *gorm.DB
+}
+
+// Multi-tenant project pools cache (60s URL TTL + DSN-checked pool rotation)
 var (
-	tenantSqlPools  sync.Map // map[string]*sql.DB
-	tenantGormPools sync.Map // map[string]*gorm.DB
-	poolMu          sync.Mutex
-
-	// Dedicated tenant database projects (Project-level isolation cache - populated dynamically from tenant_infrastructures)
-	tenantProjectRegistry = make(map[string]string)
-
-	// Dedicated tenant Cloudinary storage projects cache - populated dynamically from tenant_infrastructures
-	tenantStorageRegistry = make(map[string]string)
+	poolMu             sync.Mutex
+	tenantProjectTTL   = 60 * time.Second
+	tenantProjectCache = make(map[string]tenantProjectEntry)
+	tenantPools        = make(map[string]*tenantPoolBundle)
 )
+
+func SetRedisClient(rc *redis.Client) {
+	erpRedis = rc
+}
 
 func RegisterTenantProject(slug string, databaseURL string, cloudinaryURL string) {
 	norm := strings.ToLower(strings.TrimSpace(slug))
-	if norm != "" && databaseURL != "" {
+	if norm != "" && strings.TrimSpace(databaseURL) != "" {
 		poolMu.Lock()
-		tenantProjectRegistry[norm] = databaseURL
-		if cloudinaryURL != "" {
-			tenantStorageRegistry[norm] = cloudinaryURL
+		tenantProjectCache[norm] = tenantProjectEntry{
+			databaseURL:   strings.TrimSpace(databaseURL),
+			cloudinaryURL: strings.TrimSpace(cloudinaryURL),
+			expiresAt:     time.Now().Add(tenantProjectTTL),
 		}
 		poolMu.Unlock()
 	}
+}
+
+func InvalidateTenantProjectCache(slug string) {
+	norm := strings.ToLower(strings.TrimSpace(slug))
+	if norm == "" {
+		return
+	}
+	poolMu.Lock()
+	delete(tenantProjectCache, norm)
+	poolMu.Unlock()
+}
+
+func resolveTenantProject(norm string) (string, string, bool) {
+	now := time.Now()
+	poolMu.Lock()
+	if entry, ok := tenantProjectCache[norm]; ok && entry.databaseURL != "" && now.Before(entry.expiresAt) {
+		poolMu.Unlock()
+		return entry.databaseURL, entry.cloudinaryURL, true
+	}
+	poolMu.Unlock()
+
+	var fetchedURL, fetchedStorage string
+
+	// 1. Check Redis cache (60s TTL, aligned with ofia_admin invalidation)
+	if erpRedis != nil && erpRedis.IsAvailable() {
+		var cachedURL string
+		cacheKey := erpRedis.BuildGlobalKey("tenant_db", norm)
+		if err := erpRedis.Get(context.Background(), cacheKey, &cachedURL); err == nil && strings.TrimSpace(cachedURL) != "" {
+			fetchedURL = strings.TrimSpace(cachedURL)
+		}
+	}
+
+	// 2. Query single source of truth: platform_tenants on Master DB
+	if fetchedURL == "" && db != nil {
+		var sqlURL, sqlStorage sql.NullString
+		err := db.QueryRow(`
+			SELECT COALESCE(database_url, ''), COALESCE(cloudinary_url, '')
+			FROM platform_tenants
+			WHERE LOWER(slug) = $1
+			   OR REPLACE(LOWER(slug), '-', '') = REPLACE($1, '-', '')
+			   OR LOWER(id) = $1
+			   OR LOWER(domain) = $1
+			LIMIT 1`, norm).Scan(&sqlURL, &sqlStorage)
+		if err == nil && sqlURL.Valid && strings.TrimSpace(sqlURL.String) != "" {
+			fetchedURL = strings.TrimSpace(sqlURL.String)
+			fetchedStorage = strings.TrimSpace(sqlStorage.String)
+		}
+	}
+
+	if fetchedURL == "" {
+		return "", "", false
+	}
+
+	poolMu.Lock()
+	tenantProjectCache[norm] = tenantProjectEntry{
+		databaseURL:   fetchedURL,
+		cloudinaryURL: fetchedStorage,
+		expiresAt:     time.Now().Add(tenantProjectTTL),
+	}
+	poolMu.Unlock()
+
+	if erpRedis != nil && erpRedis.IsAvailable() {
+		cacheKey := erpRedis.BuildGlobalKey("tenant_db", norm)
+		_ = erpRedis.Set(context.Background(), cacheKey, fetchedURL, tenantProjectTTL)
+	}
+
+	return fetchedURL, fetchedStorage, true
 }
 
 func extractTenantSlug(r *http.Request) string {
@@ -94,54 +176,23 @@ func requireTenantSlug(w http.ResponseWriter, r *http.Request) string {
 	return slug
 }
 
-func getDBForSlug(slug string) *sql.DB {
+func getTenantPoolBundle(slug string) *tenantPoolBundle {
 	norm := strings.ToLower(strings.TrimSpace(slug))
 	if norm == "" {
 		return nil
 	}
 
-	targetURL, ok := tenantProjectRegistry[norm]
-	if !ok || targetURL == "" {
-		if db != nil {
-			var fetchedURL, fetchedStorage sql.NullString
-			// 1. Check platform_tenants registry
-			err := db.QueryRow(`
-				SELECT database_url, cloudinary_url 
-				FROM platform_tenants
-				WHERE (LOWER(slug) = $1 OR LOWER(id) = $1)
-				LIMIT 1`, norm).Scan(&fetchedURL, &fetchedStorage)
-			
-			// 2. Fallback check on tenant_infrastructures
-			if err != nil || !fetchedURL.Valid || fetchedURL.String == "" {
-				_ = db.QueryRow(`
-					SELECT database_url, cloudinary_url 
-					FROM tenant_infrastructures 
-					WHERE LOWER(tenant_slug) = $1 
-					LIMIT 1`, norm).Scan(&fetchedURL, &fetchedStorage)
-			}
-
-			if fetchedURL.Valid && fetchedURL.String != "" {
-				RegisterTenantProject(norm, fetchedURL.String, fetchedStorage.String)
-				targetURL = fetchedURL.String
-				ok = true
-			}
-		}
-	}
-
+	targetURL, _, ok := resolveTenantProject(norm)
 	if !ok || targetURL == "" {
 		log.Printf("❌ Strict Multi-Tenancy: No dedicated database configured for tenant '%s'. Fallback to primary database is strictly forbidden.", norm)
 		return nil
 	}
 
-	if val, ok := tenantSqlPools.Load(norm); ok {
-		return val.(*sql.DB)
-	}
-
 	poolMu.Lock()
 	defer poolMu.Unlock()
 
-	if val, ok := tenantSqlPools.Load(norm); ok {
-		return val.(*sql.DB)
+	if existing, ok := tenantPools[norm]; ok && existing != nil && existing.dsn == targetURL {
+		return existing
 	}
 
 	log.Printf("🐘 Initializing dedicated Neon project database pool for tenant '%s'...", norm)
@@ -168,9 +219,26 @@ func getDBForSlug(slug string) *sql.DB {
 	EnsureCRMTablesOnDB(sDB)
 	EnsureFinanceTablesOnDB(sDB)
 
-	tenantSqlPools.Store(norm, sDB)
-	tenantGormPools.Store(norm, gdb)
-	return sDB
+	oldBundle := tenantPools[norm]
+	bundle := &tenantPoolBundle{dsn: targetURL, sqlDB: sDB, gormDB: gdb}
+	tenantPools[norm] = bundle
+
+	if oldBundle != nil && oldBundle.sqlDB != nil {
+		log.Printf("🔄 service_erp: Rotating dedicated DB pool for tenant '%s' after credential update; draining old pool for 5s", norm)
+		oldSQL := oldBundle.sqlDB
+		time.AfterFunc(5*time.Second, func() {
+			_ = oldSQL.Close()
+		})
+	}
+	return bundle
+}
+
+func getDBForSlug(slug string) *sql.DB {
+	bundle := getTenantPoolBundle(slug)
+	if bundle == nil {
+		return nil
+	}
+	return bundle.sqlDB
 }
 
 func getDB(r *http.Request) *sql.DB {
@@ -201,22 +269,12 @@ func getGorm(r *http.Request) *gorm.DB {
 		return nil
 	}
 
-	if val, ok := tenantGormPools.Load(slug); ok {
-		return val.(*gorm.DB)
-	}
-
-	sDB := getDB(r)
-	if sDB == nil {
-		log.Printf("❌ Strict Multi-Tenancy: getGorm failed for tenant '%s'. Fallback to platform DB is disabled.", slug)
+	bundle := getTenantPoolBundle(slug)
+	if bundle == nil {
+		log.Printf("❌ Strict Multi-Tenancy: getGorm could not load dedicated pool for tenant '%s'. Fallback to platform DB is disabled.", slug)
 		return nil
 	}
-
-	if val, ok := tenantGormPools.Load(slug); ok {
-		return val.(*gorm.DB)
-	}
-
-	log.Printf("❌ Strict Multi-Tenancy: getGorm could not load dedicated pool for tenant '%s'. Fallback to platform DB is disabled.", slug)
-	return nil
+	return bundle.gormDB
 }
 
 func requireTenantGorm(w http.ResponseWriter, r *http.Request) (*gorm.DB, string) {
